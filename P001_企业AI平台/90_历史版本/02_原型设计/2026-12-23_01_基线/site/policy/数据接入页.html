@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据接入 · 模拟数据环境（SYNTHETIC/TEST · 未接真实台账）</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft YaHei UI","Segoe UI",system-ui,-apple-system,"PingFang SC",sans-serif}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(1200px 700px at 12% -5%, rgba(214,228,245,.55), transparent 60%),
+    radial-gradient(900px 600px at 95% 15%, rgba(246,232,214,.5), transparent 55%),
+    radial-gradient(900px 700px at 50% 110%, rgba(224,238,230,.45), transparent 60%),
+    #eef1f6;
+  color:#1b2432;font-size:13px;height:100vh;overflow:hidden;
+}
+.rail{position:fixed;left:0;top:0;bottom:0;width:62px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-right:1px solid rgba(180,195,210,.35);z-index:90;display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:6px}
+.rail-logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(145deg,#2563eb,#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-bottom:8px}
+.rail-btn{width:40px;height:40px;border-radius:11px;border:none;background:transparent;color:#64788c;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rail-btn:hover,.rail-btn.active{background:#e8f1fc;color:#1d4ed8}
+.rail-spacer{flex:1}
+.rail-foot{writing-mode:vertical-rl;font-size:9px;color:#b26a00;letter-spacing:.08em;padding:6px 0}
+
+.main{position:fixed;inset:0 0 0 62px;z-index:10;overflow-y:auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:16px 28px 0;gap:12px;flex-wrap:wrap}
+.brand-text h1{font-size:13.5px;font-weight:600;color:#1b2432}
+.brand-text span{font-size:10.5px;color:#8a99a8}
+.top-pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:10.5px;padding:4px 11px;border-radius:999px;border:1px solid;display:inline-flex;align-items:center;gap:5px}
+.pill.test{background:#fff4e6;color:#9a5b22;border-color:#ecc99a}
+.pill.legacy{background:#f1f0ec;color:#6b6258;border-color:#d9d3c7}
+.pill.scope{background:#eef4fb;color:#33597e;border-color:#c4d8ea}
+
+.banner{max-width:1180px;margin:14px auto 0;background:rgba(255,255,255,.78);border:1px solid rgba(220,190,150,.45);border-left:3px solid #d47a5a;border-radius:14px;padding:12px 16px;font-size:11.5px;line-height:1.7;color:#5c4a3a}
+.banner b{color:#9a5b22}
+.api-banner{max-width:1180px;margin:10px auto 0;border-radius:12px;padding:9px 14px;font-size:11px;line-height:1.6;display:none}
+.api-banner.err{display:block;background:#fdecec;border:1px solid #f3c7c7;color:#b34141}
+.api-banner.ok{display:block;background:#e8f6ef;border:1px solid #b9e3cf;color:#2f7a55}
+
+.sub-tabs-row{display:flex;justify-content:center;padding:14px 22px 0}
+.sub-tabs{display:inline-flex;background:rgba(255,255,255,.6);border:1px solid rgba(170,190,210,.35);border-radius:999px;padding:3px;gap:2px}
+.sub-tab{border:none;background:transparent;padding:6px 14px;border-radius:999px;font-size:11.5px;color:#5d7285;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.sub-tab.active{background:#2563eb;color:#fff}
+.sub-tab .cnt{font-size:9.5px;background:rgba(255,255,255,.18);border-radius:999px;padding:0 6px}
+
+.view{display:none;max-width:1180px;margin:0 auto;padding:14px 26px 60px}
+.view.active{display:block}
+
+/* 向导 */
+.wizard-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:920px){.wizard-grid{grid-template-columns:1fr}}
+.wiz-card{background:rgba(255,255,255,.74);border:1px solid rgba(206,222,238,.7);border-radius:16px;padding:16px 18px}
+.wiz-card h3{font-size:12px;font-weight:600;color:#2563eb;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.wiz-step{font-size:10px;color:#fff;background:#2563eb;border-radius:999px;padding:1px 8px}
+.wiz-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.wiz-row label{font-size:11px;color:#42586d;min-width:74px}
+.wiz-row select,.wiz-row input[type=file]{border:1px solid rgba(160,180,200,.42);background:rgba(255,255,255,.78);color:#42586d;font-size:11px;padding:6px 10px;border-radius:9px;outline:none}
+.wiz-row input[type=file]{font-size:10.5px}
+.btn{border:1px solid #2563eb;background:#2563eb;color:#fff;font-size:11.5px;padding:7px 16px;border-radius:10px;cursor:pointer}
+.btn.ghost{background:#fff;color:#2563eb}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.wiz-err{font-size:11px;color:#b34141;background:#fdecec;border:1px solid #f3c7c7;border-radius:10px;padding:8px 12px;margin-top:8px;display:none}
+.wiz-err.show{display:block}
+.preview-box{font-size:11.5px;line-height:1.8;color:#42586d}
+.preview-box .kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px}
+.preview-box .kv b{color:#1b2432}
+.mapping-card{border:1px solid #b9e3cf;background:#f2faf5;border-radius:12px;padding:12px 14px;margin-top:10px}
+.mapping-card .m-row{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:#42586d;margin:4px 0}
+.result-card{border:1px solid #c4d8ea;background:#f3f8fd;border-radius:12px;padding:14px 16px;margin-top:12px}
+.result-card h3{font-size:12px;color:#1d4ed8;margin-bottom:8px}
+.result-card .kv{display:grid;grid-template-columns:130px 1fr;gap:5px 12px;font-size:11.5px}
+.result-card .kv b{color:#1b2432}
+.badge{font-size:10px;padding:2px 9px;border-radius:999px;font-weight:600;display:inline-flex;align-items:center}
+.badge.ok{background:#e8f6ef;color:#2f7a55;border:1px solid #b9e3cf}
+.badge.warn{background:#fff6e6;color:#b4701e;border:1px solid #f0d5ab}
+.badge.bad{background:#fdecec;color:#b34141;border:1px solid #f3c7c7}
+.badge.lock{background:#fbeee6;color:#9a5b22;border:1px solid #ecc99a}
+
+.table-wrap{background:rgba(255,255,255,.74);border:1px solid rgba(206,222,238,.7);border-radius:16px;overflow:hidden;box-shadow:0 14px 34px -18px rgba(45,65,85,.18)}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+thead th{background:rgba(238,244,251,.85);color:#46607a;font-weight:500;text-align:left;padding:9px 12px;white-space:nowrap}
+tbody td{padding:9px 12px;border-top:1px solid rgba(214,226,238,.6);vertical-align:middle}
+tbody tr:hover{background:#f7fbff}
+.mono{font-family:ui-monospace,'Cascadia Code',Consolas,monospace;font-size:10.5px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 8px;border-radius:999px;font-weight:600;white-space:nowrap}
+.tag.synthetic{background:#e8f3ee;color:#2f7a55;border:1px solid #b9e3cf}
+.tag.legacy{background:#f1f0ec;color:#6b6258;border:1px solid #d9d3c7}
+.filter-row{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.filter-row label{font-size:11px;color:#6c7d8e}
+.filter-row select{border:1px solid rgba(160,180,200,.42);background:rgba(255,255,255,.78);color:#42586d;font-size:11px;padding:5px 10px;border-radius:9px;outline:none}
+.diff-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+@media(max-width:920px){.diff-summary{grid-template-columns:repeat(2,1fr)}}
+.sum-card{background:rgba(255,255,255,.74);border:1px solid rgba(206,222,238,.7);border-radius:14px;padding:13px 15px}
+.sum-card .num{font-size:20px;font-weight:600;color:#1e3041}
+.sum-card .lbl{font-size:10.5px;color:#8494a4;margin-top:2px}
+.sum-card.added .num{color:#2f7a55}
+.sum-card.removed .num{color:#b34141}
+.sum-card.changed .num{color:#b4701e}
+.sum-card.first .num{color:#64788c}
+.alert-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(max-width:920px){.alert-grid{grid-template-columns:1fr}}
+.alert-section-title{grid-column:1/-1;font-size:12px;font-weight:600;color:#5d7285;margin:6px 0 2px}
+.alert-card{background:rgba(255,255,255,.74);border:1px solid rgba(232,204,158,.6);border-left:3px solid #d47a5a;border-radius:15px;padding:14px 16px}
+.alert-card.plain{border-left-color:#b9c8d6;border-color:rgba(206,222,238,.7)}
+.alert-card .a-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.alert-card .a-pair{font-size:12px;font-weight:600;color:#1e3041}
+.alert-card .a-detail{font-size:11.5px;line-height:1.7;color:#54687c}
+.alert-card .a-foot{margin-top:9px;font-size:10.5px;color:#8a6a3a;display:flex;gap:8px;flex-wrap:wrap}
+.badge.add{background:#e8f6ef;color:#2f7a55;border:1px solid #b9e3cf}
+.badge.del{background:#fdecec;color:#b34141;border:1px solid #f3c7c7}
+.badge.rename{background:#fff6e6;color:#b4701e;border:1px solid #f0d5ab}
+.badge.type{background:#eee9fb;color:#6b4fa3;border:1px solid #d7c9f0}
+.badge.unit{background:#e9f1fb;color:#33597e;border:1px solid #c4d8ea}
+.badge.none{background:#f1f0ec;color:#6b6258;border:1px solid #d9d3c7}
+.quality-tabs{display:inline-flex;background:rgba(255,255,255,.6);border:1px solid rgba(170,190,210,.35);border-radius:999px;padding:3px;gap:2px;margin-bottom:12px}
+.quality-tab{border:none;background:transparent;padding:5px 12px;border-radius:999px;font-size:11px;color:#5d7285;cursor:pointer}
+.quality-tab.active{background:#2563eb;color:#fff}
+.old-value{color:#b34141}
+.new-value{color:#2f7a55}
+.foot-note{max-width:1180px;margin:18px auto 0;font-size:10.5px;color:#93a2b1;line-height:1.7;padding:0 26px}
+.empty-state{padding:26px;text-align:center;color:#93a2b1;font-size:11.5px}
+
+/* 统一平台导航桥（独立页挂载点，菜单唯一来源见 assets/platform-nav.js） */
+#pnavMount{position:fixed;left:62px;right:0;top:0;z-index:80}
+.pn-bar{display:flex;align-items:center;gap:10px;padding:10px 22px}
+.pn-toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid #c4d8ea;background:#fff;color:#1d4ed8;border-radius:10px;padding:7px 13px;font-size:11.5px;cursor:pointer}
+.pn-menu{position:absolute;top:48px;left:22px;background:#fff;border:1px solid #d6e4f2;border-radius:14px;box-shadow:0 18px 40px -20px rgba(45,65,85,.32);padding:10px 12px;min-width:256px;max-height:70vh;overflow:auto;z-index:90}
+.pn-menu[hidden]{display:none}
+.pn-back{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#1d4ed8;padding:8px 10px;border-radius:10px;cursor:pointer}
+.pn-back:hover{background:#eef4fb}
+.pn-item,.pn-sub{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#33475c;padding:7px 10px;border-radius:10px;cursor:pointer}
+.pn-item:hover,.pn-sub:hover{background:#eef4fb}
+.pn-group{margin-top:6px}
+.pn-ghead{display:flex;align-items:center;gap:8px;font-size:11px;color:#8494a4;font-weight:600;padding:6px 10px 4px}
+.pn-subs{display:flex;flex-direction:column}
+</style>
+</head>
+<body>
+
+<div id="pnavMount"></div>
+
+<nav class="rail" aria-label="平台快捷导航">
+  <div class="rail-logo">策</div>
+  <button class="rail-btn" id="railTaskhub" title="任务中心"><i class="fas fa-list-check"></i></button>
+  <button class="rail-btn" id="railAi" title="AI 辅助分析决策"><i class="fas fa-comment-dots"></i></button>
+  <button class="rail-btn active" title="业务建模 · 数据接入（当前页）"><i class="fas fa-arrow-right-to-bracket"></i></button>
+  <button class="rail-btn" id="railObj" title="业务对象管理"><i class="fas fa-cubes"></i></button>
+  <button class="rail-btn" id="railMetric" title="业务指标管理"><i class="fas fa-ruler-combined"></i></button>
+  <button class="rail-btn" id="railMore" title="画像 / 策略 / 看板等更多模块"><i class="fas fa-ellipsis"></i></button>
+  <div class="rail-spacer"></div>
+  <div class="rail-foot">SYNTHETIC · TEST · 未接真实台账</div>
+</nav>
+
+<main class="main">
+  <header class="topbar">
+    <div class="brand-text">
+      <h1>业务建模 · 数据接入</h1>
+      <span>模拟数据环境 · 尚未接入真实台账（SYNTHETIC/TEST）</span>
+    </div>
+    <div class="top-pills">
+      <span class="pill test">● SYNTHETIC / TEST</span>
+      <span class="pill test">未接真实台账</span>
+      <span class="pill scope">source_type=synthetic · 仅机制验收</span>
+    </div>
+  </header>
+
+  <div class="banner">
+    <b>当前为模拟数据环境，尚未接入真实台账。</b>本页对象、批次、版本、计数、差异、结构告警与质量清单均来自同源接口，全部为合成测试数据（<code>source_type=synthetic</code>）；历史试算批次标 <code>legacy</code>，<b>不作为真实业务结论</b>。结构告警到位 ≠ 立项确认 ≠ 真实台账到位 ≠ 已接真实数据。
+  </div>
+  <div id="apiBanner" class="api-banner"></div>
+
+  <div class="sub-tabs-row">
+    <div class="sub-tabs" role="tablist">
+      <button class="sub-tab active" data-view="wizard">导入向导 <span class="cnt" id="cntWizard"></span></button>
+      <button class="sub-tab" data-view="batch">批次列表 <span class="cnt" id="cntBatch"></span></button>
+      <button class="sub-tab" data-view="diff">版本对比 <span class="cnt" id="cntDiff"></span></button>
+      <button class="sub-tab" data-view="alert">结构变化告警 <span class="cnt" id="cntAlert"></span></button>
+      <button class="sub-tab" data-view="quality">质量问题 <span class="cnt" id="cntQuality"></span></button>
+    </div>
+  </div>
+
+  <!-- ① 导入向导 -->
+  <section class="view active" id="view-wizard">
+    <div class="wizard-grid">
+      <div class="wiz-card">
+        <h3><span class="wiz-step">1</span> 选择文件与对象</h3>
+        <div class="wiz-row">
+          <label>文件（≤8MB）</label>
+          <input type="file" id="fileInput" accept=".xlsx,.csv" />
+        </div>
+        <div class="wiz-row">
+          <label>示例数据集（模拟）</label>
+          <select id="fixtureSelect">
+            <option value="">— 选择模拟示例数据 —</option>
+            <option value="物料主数据_202612.xlsx">物料主数据_202612.xlsx（mat.master v1 · 幂等命中）</option>
+            <option value="物料主数据_202612_v2.xlsx">物料主数据_202612_v2.xlsx（mat.master v2 · 2 新增 / 3 改值）</option>
+            <option value="库存台账_202612.xlsx">库存台账_202612.xlsx（结构告警 · 阻断）</option>
+            <option value="s4_改类型.csv">s4_改类型.csv（表头无差异 · 改类型阻断）</option>
+            <option value="s5_改单位.csv">s5_改单位.csv（表头无差异 · 改单位阻断）</option>
+            <option value="其他-不支持类型.txt">其他-不支持类型.txt（类型校验兜底）</option>
+            <option value="其他-超大文件.bin">其他-超大文件.bin（8MB 超限兜底）</option>
+          </select>
+        </div>
+        <div class="wiz-row">
+          <label>object_key</label>
+          <select id="objectSelect"><option value="">— 请选择仿真对象 —</option></select>
+        </div>
+        <div class="wiz-row">
+          <button class="btn ghost" id="btnPreview">解析预览</button>
+          <span style="font-size:10.5px;color:#8a99a8">预览含编码、表头、列结构、总行数、坏行预估、结构告警、可导性</span>
+        </div>
+        <div id="wizErr" class="wiz-err"></div>
+      </div>
+
+      <div class="wiz-card">
+        <h3><span class="wiz-step">2</span> 解析预览</h3>
+        <div id="previewBox" class="preview-box"><div class="empty-state">选择文件与对象后点击「解析预览」。</div></div>
+        <div class="mapping-card" id="mappingCard" style="display:none">
+          <div class="m-row"><span>映射版本：<b id="mapVersion">—</b></span><span>状态：<b id="mapStatus">—</b></span><span id="mapTestTag"></span></div>
+          <div class="m-row" style="color:#6b7d8e">仿真映射仅用于 synthetic 测试；新 confirmed 映射带 `synthetic_test_only:true`，不声明类型/单位口径，非生产映射。</div>
+          <div class="wiz-row" style="margin-top:10px">
+            <button class="btn" id="btnImport" disabled>确认并导入（仅 synthetic 测试）</button>
+          </div>
+        </div>
+        <div class="result-card" id="resultCard" style="display:none">
+          <h3>导入结果 <span id="resultTag"></span></h3>
+          <div class="kv" id="resultBody"></div>
+        </div>
+      </div>
+    </div>
+    <p class="foot-note">说明：上传仅接受 `.xlsx` / `.csv`，上限 8MB（8388608 字节）；超限或类型不符在前端清晰报错，不假装大文件能力。对象清单来自 `/api/v1/source-objects`；预览/确认/导入走统一服务同源接口。批次 `source_version=v-&lt;12hex&gt;` 由内容哈希派生；幂等命中既有版本时不新增 meta 行。映射确认与导入仅作用于 synthetic 测试数据，不写真实台账。</p>
+  </section>
+
+  <!-- ② 批次列表 -->
+  <section class="view" id="view-batch">
+    <div class="filter-row">
+      <label>来源类型：</label>
+      <select id="filterType">
+        <option value="all">全部</option>
+        <option value="synthetic">synthetic（骨架合成）</option>
+        <option value="legacy">legacy（存量试算）</option>
+      </select>
+      <label style="margin-left:auto">主键为示例口径，非生产口径；生产主键待业务方书面指定。</label>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>object_key</th><th>来源标记</th><th>source_version</th><th>编码</th><th>映射版本</th>
+            <th>列指纹（前 12）</th><th>总行 / 有效行</th><th>坏行 / 重复 / 冲突</th><th>导入时间</th>
+          </tr>
+        </thead>
+        <tbody id="batchBody"></tbody>
+      </table>
+    </div>
+    <p class="foot-note">说明：未知或未登记旧行按 `legacy` 处理，不得默认为真实来源。`total_rows` 为文件解析总行数，`valid_rows` 不计坏行/重复/冲突行；`created_at` 为批次登记时间。存量旧标识原样保留、不按前缀推断新旧或真实性。</p>
+  </section>
+
+  <!-- ③ 版本对比 -->
+  <section class="view" id="view-diff">
+    <div class="filter-row">
+      <label>版本对：</label>
+      <select id="diffSelect"></select>
+    </div>
+    <div class="diff-summary" id="diffSummary"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>主键</th><th>变化列</th><th>旧值</th><th>→ 新值</th><th>类型</th></tr>
+        </thead>
+        <tbody id="diffBody"></tbody>
+      </table>
+    </div>
+    <p class="foot-note">说明：差异按主键集合定位到「主键 + 列 + 旧值→新值」；接口只给摘要时，新增/删除行展示主键，单元格值不补造。无上一版本时标 `first_version`，不伪造差异。增量导入不覆盖旧批次、不改旧行；版本由内容哈希派生（`v-&lt;content_sha256 前 12 位&gt;`），不用时间戳或「最新」代替版本。详情/子资源必须显式带 `version`，缺参 400，无默认最新版本。</p>
+  </section>
+
+  <!-- ④ 结构变化告警 -->
+  <section class="view" id="view-alert">
+    <div class="alert-grid" id="alertGrid"></div>
+    <p class="foot-note">说明：列指纹＝有序「列名:类型:单位」集合的哈希。<b>表头无差异的改类型（s4）/ 改单位（s5）同样由列指纹检出</b>，不得以「表头一致」跳过；列顺序变化不视为结构变化（按列名匹配），仅记录变更事实。触发结构变化时：旧映射被锁定，拒绝按旧映射静默解析，须显式确认新 `mapping_version` 后才能解析。被拒样本 s1–s5（含 s4/s5 表头无差异用例）与 stock.ledger 12 月版经 `/rejected` 只读路由展示，阻断导入、未登记为批次。</p>
+  </section>
+
+  <!-- ⑤ 质量问题 -->
+  <section class="view" id="view-quality">
+    <div class="filter-row">
+      <label>批次：</label>
+      <select id="qualitySelect"></select>
+    </div>
+    <div class="quality-tabs" role="tablist">
+      <button class="quality-tab active" data-q="bad">bad_rows（坏行）</button>
+      <button class="quality-tab" data-q="conflict">冲突（同主键不同值）</button>
+      <button class="quality-tab" data-q="dup">重复组</button>
+    </div>
+
+    <div class="table-wrap" id="qBad">
+      <table>
+        <thead><tr><th>行号</th><th>主键</th><th>原因</th></tr></thead>
+        <tbody id="badBody"></tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap" id="qConflict" style="display:none">
+      <table>
+        <thead><tr><th>主键</th><th>组内行号</th><th>关键单元格（差异值）</th><th>处理口径</th></tr></thead>
+        <tbody id="conflictBody"></tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap" id="qDup" style="display:none">
+      <table>
+        <thead><tr><th>主键</th><th>组内条数</th><th>保留首行</th><th>其余 duplicate 行号</th></tr></thead>
+        <tbody id="dupBody"></tbody>
+      </table>
+    </div>
+
+    <p class="foot-note">说明：坏行隔离——类型不符 / 必填缺失 / 单位无法归一的行进 `bad_rows` 清单，批次不整体失败，不计入有效行数。冲突不自动覆盖，标 `conflict`，由业务方决定采信哪版（一期只登记 + 提示，不做自动裁决）。批次内完全重复行计数并给重复组清单，默认保留首行、其余标 `duplicate`；去重主键列集合随批次登记，保证可复算。</p>
+  </section>
+</main>
+
+<script src="assets/platform-nav.js?v=20261219nav2"></script>
+<script>
+/* 统一平台导航桥：独立页挂载顶部导航条；侧栏快捷入口走桥路由（菜单唯一来源 NAV_MENU）。
+   导航切换不重复触发导入/重算/推演；返回平台由桥 backToPlatform 接管。 */
+(function () {
+  var PN = window.PlatformNav;
+  if (!PN) return;
+  PN.mountStandalone('pnavMount');
+  var targets = {
+    railTaskhub: { view: 'taskhub' },
+    railAi: { view: 'ai' },
+    railObj: { view: 'bizobj' },
+    railMetric: { view: 'bizmetric' }
+  };
+  Object.keys(targets).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.onclick = function () { PN.navigate(targets[id]); };
+  });
+  var more = document.getElementById('railMore');
+  if (more) more.onclick = function () { var t = document.getElementById('pnToggle'); if (t) t.click(); };
+})();
+</script>
+<script>
+/* =========================================================================
+ * 任务 37 B 侧数据接入页 · 取数经统一服务同源接口
+ * 路由（与 36 同族；新增写接口以 A《接口契约.md》为准，占位期先本地仿真）：
+ *   GET  /api/v1/health
+ *   GET  /api/v1/source-objects            仿真对象清单（object_key / 主键 / 必填）
+ *   GET  /api/v1/source-batches
+ *   GET  /api/v1/source-batches/{object_key}?version=     （version 必填，缺省 400）
+ *   GET  /api/v1/source-batches/{object_key}/structure?version=
+ *   GET  /api/v1/source-batches/{object_key}/bad-rows?version=
+ *   GET  /api/v1/source-batches/{object_key}/duplicates?version=
+ *   GET  /api/v1/source-batches/{object_key}/conflicts?version=
+ *   GET  /api/v1/source-batches/{object_key}/rejected
+ *   POST /api/v1/imports                    预览 / 映射确认 / 导入（契约待 A 落定）
+ * 未登记对象 404，投影按 legacy，不默认真实来源。
+ * ========================================================================= */
+const API = "/api/v1";
+const MAX_BODY = 8388608; // 8MB
+const state = {
+  connected: false,
+  objects: [],
+  batches: [],
+  rejected: [],
+  detail: {},          // key = object_key/version → { bad_rows, dup_groups, conflict_groups }
+  preview: null,
+  result: null,
+  imported: new Set() // 已命中版本（幂等口径占位）
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 仿真占位数据集（统一服务未就绪时使用；全部 SYNTHETIC/TEST） ---------- */
+const SAMPLE_OBJECTS = [
+  { object_key: "mat.master", label: "物料主数据", pk: ["物料编码"], required: ["物料编码"] },
+  { object_key: "stock.ledger", label: "库存台账", pk: ["物料编码", "工厂"], required: ["物料编码", "工厂"] },
+  { object_key: "pur.order", label: "采购订单", pk: ["EBELN", "EBELP"], required: ["EBELN", "EBELP"] },
+  { object_key: "pur.detail", label: "采购订单明细", pk: ["EBELN", "EBELP"], required: ["EBELN", "EBELP"] },
+  { object_key: "mat.ledger", label: "物料台账", pk: ["物料编码"], required: ["物料编码"] },
+  { object_key: "mat.movement", label: "物料移动", pk: ["物料编码", "凭证号"], required: ["物料编码", "凭证号"] },
+  { object_key: "bom.list", label: "BOM 清单", pk: ["物料编码", "组件编码"], required: ["物料编码", "组件编码"] },
+  { object_key: "vendor.master", label: "供应商主数据", pk: ["供应商编码"], required: ["供应商编码"] },
+  { object_key: "vendor.quality", label: "供应商交付质量", pk: ["供应商编码", "期间"], required: ["供应商编码", "期间"] },
+  { object_key: "struct.sample", label: "结构样本", pk: ["样本编码"], required: ["样本编码"] },
+  { object_key: "caliber.demo", label: "口径样本", pk: ["指标编码"], required: ["指标编码"] }
+];
+
+const SAMPLE_BATCHES = [
+  { object_key: "bom.list", source_version: "v-a681285bb70b", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "f3c1a9b2d4e6", created_at: "2026-12-18 10:12:33",
+    counts: { total_rows: 220, valid_rows: 220, bad_rows: 0, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "caliber.demo", source_version: "v-8c471bd62570", encoding: "UTF-8", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "77e2a0b1c5d8", created_at: "2026-12-18 10:13:02",
+    counts: { total_rows: 4, valid_rows: 4, bad_rows: 0, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "mat.ledger", source_version: "v-6c0852315975", encoding: "UTF-8-BOM", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "9d4c2a71f0b3", created_at: "2026-12-18 10:14:11",
+    counts: { total_rows: 14, valid_rows: 10, bad_rows: 4, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "mat.master", source_version: "v-bcde3be20687", encoding: "xlsx", source_type: "synthetic", mapping_version: "sim-1", column_fingerprint: "1a2b3c4d5e6f", created_at: "2026-12-18 10:15:40",
+    counts: { total_rows: 182, valid_rows: 180, bad_rows: 0, duplicate_rows: 2, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "mat.master", source_version: "v-a42a03139df3", encoding: "xlsx", source_type: "synthetic", mapping_version: "sim-1", column_fingerprint: "7f8e9d0c1b2a", created_at: "2026-12-18 10:16:55",
+    counts: { total_rows: 184, valid_rows: 182, bad_rows: 0, duplicate_rows: 1, conflict_rows: 1 },
+    diff_summary: { prev_version: "v-bcde3be20687", added_count: 2, removed_count: 0, changed_count: 3,
+      added: [{ key: ["M-100181"] }, { key: ["M-100182"] }], removed: [],
+      changed: [
+        { key: ["M-100001"], changes: [{ column: "状态", old: "有效", new: "冻结" }] },
+        { key: ["M-100005"], changes: [{ column: "提前期(天)", old: "37", new: "45" }] },
+        { key: ["M-100010"], changes: [{ column: "品类", old: "原材料", new: "成品" }] }
+      ] } },
+  { object_key: "mat.movement", source_version: "v-3573dd809acd", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "c2b3a4d5e6f7", created_at: "2026-12-18 10:17:20",
+    counts: { total_rows: 10, valid_rows: 8, bad_rows: 2, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "pur.detail", source_version: "v-3fcf64fc843e", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "e8f9a0b1c2d3", created_at: "2026-12-18 10:18:05",
+    counts: { total_rows: 601, valid_rows: 122, bad_rows: 0, duplicate_rows: 1, conflict_rows: 479 },
+    diff_summary: { first_version: true } },
+  { object_key: "pur.order", source_version: "v-673d67c63d0b", encoding: "GBK", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "a1b2c3d4e5f6", created_at: "2026-12-18 10:18:48",
+    counts: { total_rows: 18, valid_rows: 13, bad_rows: 2, duplicate_rows: 2, conflict_rows: 1 },
+    diff_summary: { first_version: true } },
+  { object_key: "pur.order", source_version: "v-4dedc75679fa", encoding: "GBK", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "b2c3d4e5f6a7", created_at: "2026-12-18 10:19:30",
+    counts: { total_rows: 18, valid_rows: 13, bad_rows: 2, duplicate_rows: 2, conflict_rows: 1 },
+    diff_summary: { prev_version: "v-673d67c63d0b", added_count: 1, removed_count: 1, changed_count: 1,
+      added: [{ key: ["4500000140", "00010"] }], removed: [{ key: ["4500000130", "00010"] }],
+      changed: [{ key: ["4500000123", "00010"], changes: [{ column: "MENGE", old: "100.000", new: "105.000" }] }] } },
+  { object_key: "stock.ledger", source_version: "v-0f646cf91c64", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "d4e5f6a7b8c9", created_at: "2026-12-18 10:20:11",
+    counts: { total_rows: 260, valid_rows: 244, bad_rows: 0, duplicate_rows: 0, conflict_rows: 16 },
+    diff_summary: { first_version: true } },
+  { object_key: "struct.sample", source_version: "v-186c4df85407", encoding: "UTF-8", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "f5a6b7c8d9e0", created_at: "2026-12-18 10:20:52",
+    counts: { total_rows: 3, valid_rows: 3, bad_rows: 0, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "vendor.master", source_version: "v-9fcd71330b7a", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "0a1b2c3d4e5f", created_at: "2026-12-18 10:21:30",
+    counts: { total_rows: 100, valid_rows: 100, bad_rows: 0, duplicate_rows: 0, conflict_rows: 0 },
+    diff_summary: { first_version: true } },
+  { object_key: "vendor.quality", source_version: "v-06fd71756eda", encoding: "xlsx", source_type: "synthetic", mapping_version: "map-1", column_fingerprint: "6f5e4d3c2b1a", created_at: "2026-12-18 10:22:08",
+    counts: { total_rows: 420, valid_rows: 390, bad_rows: 0, duplicate_rows: 0, conflict_rows: 30 },
+    diff_summary: { first_version: true } }
+];
+
+const SAMPLE_REJECTED = [
+  { object_key: "struct.sample", source_version: "s1", reason: "added_column",
+    structure_alerts: { added: ["CHARG"], removed: [], renamed: [], type_change: [], unit_change: [] },
+    canon_version: "canon-1.1", counts: { total_rows: 3, valid_rows: 3 } },
+  { object_key: "struct.sample", source_version: "s2", reason: "removed_column",
+    structure_alerts: { added: [], removed: ["ERSDA"], renamed: [], type_change: [], unit_change: [] },
+    canon_version: "canon-1.1", counts: { total_rows: 3, valid_rows: 3 } },
+  { object_key: "struct.sample", source_version: "s3", reason: "renamed_column",
+    structure_alerts: { added: [], removed: [], renamed: [{ from: "MATNR", to: "MATERIAL_NO" }], type_change: [], unit_change: [] },
+    canon_version: "canon-1.1", counts: { total_rows: 3, valid_rows: 3 } },
+  { object_key: "struct.sample", source_version: "s4", reason: "type_change_no_header_diff",
+    structure_alerts: { added: [], removed: [], renamed: [], type_change: [{ column: "MENGE", prev_type: "number", observed_type: "text" }], unit_change: [] },
+    canon_version: "canon-1.1", counts: { total_rows: 3, valid_rows: 3 } },
+  { object_key: "struct.sample", source_version: "s5", reason: "unit_change_no_header_diff",
+    structure_alerts: { added: [], removed: [], renamed: [], type_change: [], unit_change: [{ column: "MEINS", prev_unit: "EA", observed_unit: "ST" }] },
+    canon_version: "canon-1.1", counts: { total_rows: 3, valid_rows: 3 } },
+  { object_key: "stock.ledger", source_version: "v-a523df7a8c83", reason: "structure_change_december",
+    structure_alerts: { added: ["占用/预留数量"], removed: ["预留数量", "库龄天数"], renamed: [], type_change: [], unit_change: [{ column: "单位", prev_unit: "箱", observed_unit: "件" }] },
+    canon_version: "canon-1.1", counts: { total_rows: 260, valid_rows: 244 } }
+];
+
+const SAMPLE_DETAIL = {
+  "pur.order/v-4dedc75679fa": {
+    bad_rows: [
+      { row_no: 16, key: ["4500000132", "00010"], reasons: ["required_empty:NETPR"] },
+      { row_no: 18, key: ["4500000134", "00010"], reasons: ["not_number:MENGE"] }
+    ],
+    dup_groups: [
+      { keep: { row_no: 14, key: ["4500000199", "00010"] }, duplicates: [{ row_no: 15 }, { row_no: 16 }] }
+    ],
+    conflict_groups: [
+      { key: ["4500000123", "00010"], rows: [{ row_no: 4, cells: { MENGE: "100.000" } }, { row_no: 13, cells: { MENGE: "120.000" } }] }
+    ]
+  },
+  "pur.order/v-673d67c63d0b": {
+    bad_rows: [
+      { row_no: 16, key: ["4500000132", "00010"], reasons: ["required_empty:NETPR"] },
+      { row_no: 18, key: ["4500000134", "00010"], reasons: ["not_number:MENGE"] }
+    ],
+    dup_groups: [
+      { keep: { row_no: 14, key: ["4500000199", "00010"] }, duplicates: [{ row_no: 15 }, { row_no: 16 }] }
+    ],
+    conflict_groups: [
+      { key: ["4500000123", "00010"], rows: [{ row_no: 4, cells: { MENGE: "100.000" } }, { row_no: 13, cells: { MENGE: "120.000" } }] }
+    ]
+  },
+  "mat.ledger/v-6c0852315975": {
+    bad_rows: [
+      { row_no: 5, key: ["M-100003"], reasons: ["not_number:数量"] },
+      { row_no: 8, key: ["M-100007"], reasons: ["required_empty:批次"] },
+      { row_no: 11, key: ["M-100011"], reasons: ["not_number:数量"] },
+      { row_no: 13, key: ["M-100013"], reasons: ["unit_unresolved:单位"] }
+    ],
+    dup_groups: [], conflict_groups: []
+  },
+  "mat.movement/v-3573dd809acd": {
+    bad_rows: [
+      { row_no: 3, key: ["M-100002", "1000023"], reasons: ["required_empty:移动类型"] },
+      { row_no: 7, key: ["M-100009", "1000027"], reasons: ["not_number:数量"] }
+    ],
+    dup_groups: [], conflict_groups: []
+  },
+  "stock.ledger/v-0f646cf91c64": { bad_rows: [], dup_groups: [], conflict_groups: [] },
+  "pur.detail/v-3fcf64fc843e": { bad_rows: [], dup_groups: [], conflict_groups: [] },
+  "vendor.quality/v-06fd71756eda": { bad_rows: [], dup_groups: [], conflict_groups: [] }
+};
+
+/* 仿真夹具 → 预览/结果映射（占位期） */
+const FIXTURE_MAP = {
+  "物料主数据_202612.xlsx": {
+    object_key: "mat.master", version: "v-bcde3be20687", idempotent: true, blocked: false,
+    preview: { encoding: "xlsx", columns: ["物料编码", "物料名称", "品类", "规格", "基本单位", "默认供应商编码", "提前期(天)", "是否关键料", "是否单源", "替代物料编码", "状态"], total_rows: 182, valid_estimate: 180, bad_estimate: 0, alerts: [], importable: true },
+    result: { total_rows: 182, valid_rows: 180, bad_rows: 0, duplicate_rows: 2, conflict_rows: 0, mapping_version: "sim-1" }
+  },
+  "物料主数据_202612_v2.xlsx": {
+    object_key: "mat.master", version: "v-a42a03139df3", idempotent: false, blocked: false,
+    preview: { encoding: "xlsx", columns: ["物料编码", "物料名称", "品类", "规格", "基本单位", "默认供应商编码", "提前期(天)", "是否关键料", "是否单源", "替代物料编码", "状态"], total_rows: 184, valid_estimate: 182, bad_estimate: 0, alerts: [], importable: true },
+    result: { total_rows: 184, valid_rows: 182, bad_rows: 0, duplicate_rows: 1, conflict_rows: 1, mapping_version: "sim-1" }
+  },
+  "库存台账_202612.xlsx": {
+    object_key: "stock.ledger", version: "v-a523df7a8c83", idempotent: false, blocked: true,
+    preview: { encoding: "xlsx", columns: ["物料编码", "工厂", "库存数量", "单位", "库龄天数", "预留数量"], total_rows: 260, valid_estimate: 244, bad_estimate: 0,
+      alerts: { added: ["占用/预留数量"], removed: ["预留数量", "库龄天数"], renamed: [], type_change: [], unit_change: [{ column: "单位", prev_unit: "箱", observed_unit: "件" }] }, importable: false },
+    result: null
+  },
+  "s4_改类型.csv": {
+    object_key: "struct.sample", version: "s4", idempotent: false, blocked: true,
+    preview: { encoding: "UTF-8", columns: ["MATNR", "MENGE", "MEINS"], total_rows: 3, valid_estimate: 3, bad_estimate: 0,
+      alerts: { added: [], removed: [], renamed: [], type_change: [{ column: "MENGE", prev_type: "number", observed_type: "text" }], unit_change: [] }, importable: false },
+    result: null
+  },
+  "s5_改单位.csv": {
+    object_key: "struct.sample", version: "s5", idempotent: false, blocked: true,
+    preview: { encoding: "UTF-8", columns: ["MATNR", "MENGE", "MEINS"], total_rows: 3, valid_estimate: 3, bad_estimate: 0,
+      alerts: { added: [], removed: [], renamed: [], type_change: [], unit_change: [{ column: "MEINS", prev_unit: "EA", observed_unit: "ST" }] }, importable: false },
+    result: null
+  }
+};
+
+/* ---------- API 层 ---------- */
+async function api(method, path, body) {
+  const opts = { method, headers: { Accept: "application/json" } };
+  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(API + path, opts);
+  const text = await r.text();
+  let parsed = {};
+  try { parsed = text ? JSON.parse(text) : {}; } catch { parsed = { error: "响应非 JSON", raw: text.slice(0, 120) }; }
+  return { status: r.status, body: parsed };
+}
+
+function tagOf(type) {
+  return type === "legacy"
+    ? '<span class="tag legacy">legacy · 存量试算</span>'
+    : '<span class="tag synthetic">synthetic · 骨架合成</span>';
+}
+function fmtTime(ts) {
+  if (!ts) return "—";
+  const m = String(ts).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  return m ? `${m[1]} ${m[2]}` : String(ts);
+}
+function setBanner(kind, text) {
+  const el = $("apiBanner");
+  el.className = "api-banner " + kind;
+  el.textContent = text;
+}
+function showErr(msg) {
+  const el = $("wizErr");
+  el.textContent = msg;
+  el.classList.add("show");
+}
+function clearErr() {
+  $("wizErr").classList.remove("show");
+  $("wizErr").textContent = "";
+}
+
+/* ---------- ① 批次列表 ---------- */
+function renderBatches() {
+  const filter = $("filterType").value;
+  const rows = state.batches.filter(b => filter === "all" || b.source_type === filter);
+  if (!rows.length) {
+    $("batchBody").innerHTML = '<tr><td colspan="9"><div class="empty-state">当前筛选无批次</div></td></tr>';
+  } else {
+    $("batchBody").innerHTML = rows.map(b => `
+      <tr>
+        <td class="mono">${b.object_key}</td>
+        <td>${tagOf(b.source_type)}</td>
+        <td class="mono">${b.source_version}</td>
+        <td>${b.encoding || "—"}</td>
+        <td>${b.mapping_version || "—"}</td>
+        <td class="mono">${(b.column_fingerprint || "").slice(0, 12)}</td>
+        <td>${b.counts.total_rows} / ${b.counts.valid_rows}</td>
+        <td>${b.counts.bad_rows} / ${b.counts.duplicate_rows} / ${b.counts.conflict_rows}</td>
+        <td class="mono">${fmtTime(b.created_at)}</td>
+      </tr>`).join("");
+  }
+  $("cntBatch").textContent = rows.length;
+}
+
+/* ---------- ② 版本对比 ---------- */
+function renderDiffSelect() {
+  $("diffSelect").innerHTML = state.batches.map((b, i) =>
+    `<option value="${i}">${b.object_key} · ${b.source_version}</option>`).join("");
+  const withPrev = state.batches.findIndex(x => !(x.diff_summary || {}).first_version);
+  if (withPrev >= 0) $("diffSelect").value = String(withPrev);
+  renderDiff();
+}
+function renderDiff() {
+  const idx = Number($("diffSelect").value);
+  if (Number.isNaN(idx) || !state.batches[idx]) {
+    $("diffBody").innerHTML = '<tr><td colspan="5"><div class="empty-state">无版本对</div></td></tr>';
+    return;
+  }
+  const b = state.batches[idx];
+  const d = b.diff_summary || {};
+  const added = d.added || [], removed = d.removed || [], changed = d.changed || [];
+  $("diffSummary").innerHTML = `
+    <div class="sum-card added"><div class="num">${d.added_count != null ? d.added_count : added.length}</div><div class="lbl">新增行数</div></div>
+    <div class="sum-card removed"><div class="num">${d.removed_count != null ? d.removed_count : removed.length}</div><div class="lbl">删除行数</div></div>
+    <div class="sum-card changed"><div class="num">${d.changed_count != null ? d.changed_count : changed.length}</div><div class="lbl">改值行数</div></div>
+    <div class="sum-card first"><div class="num">${d.first_version ? "first_version" : "上一版 " + (d.prev_version || "—")}</div><div class="lbl">对照口径</div></div>`;
+
+  const rows = [];
+  changed.forEach(c => (c.changes || []).forEach(ch => rows.push({
+    pk: (c.key || []).join("/"), col: ch.column, old: ch.old, new: ch.new, kind: "改值"
+  })));
+  added.forEach(a => rows.push({ pk: (a.key || []).join("/"), col: "（新增行）", old: "—", new: "新行（接口未给单元格值）", kind: "新增" }));
+  removed.forEach(r => rows.push({ pk: (r.key || []).join("/"), col: "（删除行）", old: "原行（接口未给单元格值）", new: "—", kind: "删除" }));
+
+  const kindBadge = { "新增": '<span class="badge add">新增</span>', "删除": '<span class="badge del">删除</span>', "改值": '<span class="badge rename">改值</span>' };
+  $("diffBody").innerHTML = rows.length ? rows.map(it => `
+    <tr>
+      <td class="mono">${it.pk}</td>
+      <td>${it.col}</td>
+      <td class="old-value">${it.old}</td>
+      <td class="new-value">${it.new}</td>
+      <td>${kindBadge[it.kind]}</td>
+    </tr>`).join("")
+    : '<tr><td colspan="5"><div class="empty-state">本批次与上一版无值差异</div></td></tr>';
+  $("cntDiff").textContent = state.batches.filter(x => !(x.diff_summary || {}).first_version).length;
+}
+
+/* ---------- ③ 结构告警 ---------- */
+function alertLines(alerts, firstVersion = false) {
+  const lines = [];
+  const addedBadge = firstVersion ? "首版基线" : "加列";
+  const addedCls = firstVersion ? "none" : "add";
+  (alerts.added || []).forEach(c => lines.push(`<div><span class="badge ${addedCls}">${addedBadge}</span> <span class="mono">+${c}</span></div>`));
+  (alerts.removed || []).forEach(c => lines.push(`<div><span class="badge del">删列</span> <span class="mono">-${c}</span></div>`));
+  (alerts.renamed || []).forEach(r => lines.push(`<div><span class="badge rename">改名</span> <span class="mono">${r.from} → ${r.to}</span></div>`));
+  (alerts.type_change || []).forEach(t => lines.push(`<div><span class="badge type">改类型</span> <span class="mono">${t.column}</span> 类型 <span class="old-value">${t.prev_type}</span> → <span class="new-value">${t.observed_type}</span>（表头无差异）</div>`));
+  (alerts.unit_change || []).forEach(u => lines.push(`<div><span class="badge unit">改单位</span> <span class="mono">${u.column}</span> 单位 <span class="old-value">${u.prev_unit}</span> → <span class="new-value">${u.observed_unit}</span>（表头无差异）</div>`));
+  return lines;
+}
+async function loadStructure(b) {
+  try {
+    const { status, body } = await api("GET", `/source-batches/${b.object_key}/structure?version=${b.source_version}`);
+    if (status === 200 && body.structure_alerts) return body.structure_alerts;
+  } catch (e) { /* 兜底 */ }
+  return { added: [], removed: [], renamed: [], type_change: [], unit_change: [] };
+}
+async function renderAlerts() {
+  const cards = [];
+  for (const b of state.batches) {
+    const alerts = await loadStructure(b);
+    const fv = (b.diff_summary || {}).first_version === true;
+    const lines = alertLines(alerts, fv);
+    const hasAlert = lines.length > 0 && !fv;
+    const headBadge = fv
+      ? '<span class="badge none">首版（无上一版本基线）</span>'
+      : (hasAlert ? '<span class="badge lock">映射锁定 · 待确认新 mapping_version</span>' : '<span class="badge none">无结构变化</span>');
+    const detail = fv
+      ? `<div class="a-foot">首版（无上一版本基线）：以下为本批全部列，不计加列/删列等结构告警。</div>` + lines.join("")
+      : (lines.join("") || "本批次列指纹与上一版一致，无加列/删列/改名/改类型/改单位告警。");
+    cards.push(`
+      <div class="alert-card${hasAlert ? "" : " plain"}">
+        <div class="a-head">
+          <span class="a-pair">${b.object_key} · ${b.source_version}</span>
+          ${headBadge}
+        </div>
+        <div class="a-detail">${detail}</div>
+      </div>`);
+  }
+  const rejectedCards = state.rejected.map(rej => {
+    const lines = alertLines(rej.structure_alerts || {});
+    return `
+      <div class="alert-card">
+        <div class="a-head">
+          <span class="a-pair">${rej.object_key} · ${rej.source_version}（被拒）</span>
+          <span class="badge lock">阻断导入 · 未登记批次</span>
+        </div>
+        <div class="a-detail">${lines.join("") || "无结构告警明细。"}</div>
+        <div class="a-foot">canon_version：${rej.canon_version || "—"}；总行/有效行：${(rej.counts || {}).total_rows ?? "—"} / ${(rej.counts || {}).valid_rows ?? "—"}</div>
+      </div>`;
+  });
+  $("alertGrid").innerHTML = cards.join("") +
+    (rejectedCards.length ? `<div class="alert-section-title">被拒批次（rejected · 只读，阻断导入未登记，共 ${rejectedCards.length} 例）</div>` + rejectedCards.join("") : "");
+  $("cntAlert").textContent = state.batches.length;
+}
+
+/* ---------- ④ 质量问题 ---------- */
+function renderQualitySelect() {
+  $("qualitySelect").innerHTML = state.batches.map((b, i) =>
+    `<option value="${i}">${b.object_key} · ${b.source_version}</option>`).join("");
+  const preferred = state.batches.findIndex(x => x.object_key === "pur.order" && x.source_version === "v-4dedc75679fa");
+  const withIssue = preferred >= 0 ? preferred : state.batches.findIndex(x => (x.counts.bad_rows + x.counts.duplicate_rows + x.counts.conflict_rows) > 0);
+  if (withIssue >= 0) $("qualitySelect").value = String(withIssue);
+  loadQuality();
+}
+let qualityToken = -1;
+async function loadQuality() {
+  const idx = Number($("qualitySelect").value);
+  if (Number.isNaN(idx) || !state.batches[idx]) return;
+  qualityToken = idx;
+  const b = state.batches[idx];
+  const key = `${b.object_key}/${b.source_version}`;
+  let detail = state.detail[key];
+  if (!detail) {
+    const [bad, dup, conf] = await Promise.all([
+      api("GET", `/source-batches/${b.object_key}/bad-rows?version=${b.source_version}`),
+      api("GET", `/source-batches/${b.object_key}/duplicates?version=${b.source_version}`),
+      api("GET", `/source-batches/${b.object_key}/conflicts?version=${b.source_version}`)
+    ]);
+    detail = {
+      bad_rows: (bad.body && bad.body.bad_rows) || [],
+      dup_groups: (dup.body && dup.body.dup_groups) || [],
+      conflict_groups: (conf.body && conf.body.conflict_groups) || []
+    };
+    state.detail[key] = detail;
+  }
+  if (qualityToken !== idx) return;
+
+  const badRows = detail.bad_rows || [];
+  $("badBody").innerHTML = badRows.length ? badRows.map(r => `
+    <tr><td class="mono">${r.row_no}</td><td class="mono">${(r.key || []).join("/")}</td><td>${(r.reasons || []).join("；")}</td></tr>`).join("")
+    : '<tr><td colspan="3"><div class="empty-state">本批次无坏行</div></td></tr>';
+
+  const dupGroups = detail.dup_groups || [];
+  $("dupBody").innerHTML = dupGroups.length ? dupGroups.map(g => `
+    <tr>
+      <td class="mono">${(g.keep && g.keep.key || []).join("/")}</td>
+      <td>${1 + (g.duplicates || []).length}</td>
+      <td class="mono">行 ${g.keep.row_no}</td>
+      <td class="mono">${(g.duplicates || []).map(d => "行 " + d.row_no).join("、")}</td>
+    </tr>`).join("")
+    : '<tr><td colspan="4"><div class="empty-state">本批次无重复组</div></td></tr>';
+
+  const confGroups = detail.conflict_groups || [];
+  $("conflictBody").innerHTML = confGroups.length ? confGroups.map(g => {
+    const rows = (g.rows || []).map(r => `行 ${r.row_no}`).join("、");
+    const diffCells = (g.rows || []).map(r => {
+      const c = r.cells || {};
+      return Object.keys(c).slice(0, 4).map(k => `${k}=${c[k]}`).join("，");
+    }).join("；");
+    return `<tr><td class="mono">${(g.key || []).join("/")}</td><td>${rows}</td><td>${diffCells}</td><td>不自动覆盖，待业务方采信（一期只登记 + 提示）</td></tr>`;
+  }).join("")
+    : '<tr><td colspan="4"><div class="empty-state">本批次无冲突组</div></td></tr>';
+
+  $("cntQuality").textContent = badRows.length + dupGroups.length + confGroups.length;
+}
+
+/* ---------- 向导：文件/对象/预览/确认/导入 ---------- */
+function currentFixture() {
+  const f = $("fixtureSelect").value;
+  const file = $("fileInput").files && $("fileInput").files[0];
+  if (file) return { name: file.name, size: file.size, fromFile: true };
+  if (f) return { name: f, size: 0, fromFile: false };
+  return null;
+}
+function validateFile(name, size) {
+  const lower = String(name).toLowerCase();
+  const ext = lower.slice(lower.lastIndexOf("."));
+  if (ext !== ".xlsx" && ext !== ".csv") {
+    return `类型不符：仅支持 .xlsx / .csv（当前 ${ext || "无扩展名"}），按 400 口径拒绝。`;
+  }
+  if (size > MAX_BODY) {
+    return `文件大小 ${size} 字节超过 8MB（${MAX_BODY} 字节）上限，按 413 口径拒绝；本页不假装大文件能力。`;
+  }
+  return null;
+}
+
+function readBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] || "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+function errMessage(body) {
+  const e = body && body.error;
+  if (!e) return (body && body.message) || "接口返回异常";
+  return e.message || JSON.stringify(e);
+}
+
+function renderPreview(prev, fixture) {
+  if (!prev) { $("previewBox").innerHTML = '<div class="empty-state">无可展示的预览。</div>'; return; }
+  const fv = !!prev.firstVersion;
+  const alertHtml = alertLines(prev.alerts || {}, fv).join("") || '<span style="color:#2f7a55">无结构告警</span>';
+  const alertLabel = fv ? "首版（无上一版本基线）" : "结构告警";
+  const fvNote = fv ? '<div style="color:#8a99a8;margin-top:4px">首版无上一基线：以下为本批全部列，不计加列/删列等结构告警。</div>' : "";
+  $("previewBox").innerHTML = `
+    <div class="kv">
+      <span><b>编码</b></span><span class="mono">${prev.encoding || "—"}</span>
+      <span><b>列结构（${prev.columns.length}）</b></span><span class="mono">${(prev.columns || []).join("、")}</span>
+      <span><b>总行数</b></span><span>${prev.total_rows}</span>
+      <span><b>有效行预估</b></span><span>${prev.valid_estimate}</span>
+      <span><b>坏行预估</b></span><span>${prev.bad_estimate}</span>
+      <span><b>${alertLabel}</b></span><span>${alertHtml}</span>
+      <span><b>预计版本</b></span><span class="mono">${prev.expected_version || "—"}</span>
+      <span><b>可导性</b></span><span>${prev.importable ? '<span class="badge ok">可导入（待映射确认）</span>' : '<span class="badge bad">结构告警阻断 · 不可导入</span>'}</span>
+    </div>${fvNote}`;
+  const card = $("mappingCard");
+  if (prev.importable) {
+    card.style.display = "";
+    $("mapVersion").textContent = prev.availableMapping || "—";
+    $("mapStatus").textContent = prev.confirmed ? "confirmed（仿真）" : "待确认仿真映射";
+    $("mapTestTag").innerHTML = prev.confirmed
+      ? '<span class="tag synthetic">synthetic_test_only</span>'
+      : '<span class="badge warn">未确认 · 确认仅用于 synthetic 测试</span>';
+    $("btnImport").disabled = false;
+  } else {
+    card.style.display = "";
+    $("mapVersion").textContent = "—";
+    $("mapStatus").textContent = "locked（结构告警阻断）";
+    $("mapTestTag").innerHTML = '<span class="badge lock">旧映射锁定 · 待确认新 mapping_version</span>';
+    $("btnImport").disabled = true;
+  }
+  state.preview = { prev, fixture };
+}
+
+async function doPreview() {
+  clearErr();
+  const fx = currentFixture();
+  const objectKey = $("objectSelect").value;
+  if (!fx) { showErr("请先选择文件或示例数据。"); return; }
+  const err = validateFile(fx.name, fx.size);
+  if (err) { showErr(err); renderPreview(null); return; }
+  if (!objectKey) { showErr("请先选择 object_key（示例对象清单）。"); return; }
+
+  // 统一服务未就绪：走内置仿真占位
+  if (!state.connected) {
+    const fxm = FIXTURE_MAP[fx.name];
+    if (!fxm) { showErr("统一服务未就绪：当前仅内置示例数据可预览；真实解析预览待接口就绪后接入。"); renderPreview(null); return; }
+    if (fxm.object_key !== objectKey) {
+      showErr(`404 口径：对象 ${objectKey} 与示例数据 ${fx.name} 不匹配；未登记对象按 legacy 投影，不默认真实来源。`);
+      renderPreview(null); return;
+    }
+    renderPreview(fxm.preview, fxm);
+    return;
+  }
+
+  const obj = state.objects.find(o => o.object_key === objectKey);
+  const confirmedMap = obj && (obj.mappings || []).find(m => m.confirmed);
+  let contentBase64 = "";
+  if (fx.fromFile) {
+    try { contentBase64 = await readBase64($("fileInput").files[0]); }
+    catch (e) { showErr("文件读取失败：" + (e && e.message || e)); renderPreview(null); return; }
+  }
+  const payload = {
+    object_key: objectKey, file_name: fx.name, content_base64: contentBase64,
+    mapping_version: confirmedMap ? confirmedMap.mapping_version : null,
+    source_type: "synthetic"
+  };
+  let res;
+  try { res = await api("POST", "/source-import/preview", payload); }
+  catch (e) { showErr("预览请求失败：" + (e && e.message || e)); renderPreview(null); return; }
+  if (res.status !== 200) { showErr(`预览 ${res.status}：` + errMessage(res.body)); renderPreview(null); return; }
+
+  const b = res.body;
+  const columns = b.header || (b.column_schema || []).map(c => c.name);
+  const alerts = b.structure_alerts || {};
+  const fv = (alerts.added || []).length === columns.length
+    && !(alerts.removed || []).length && !(alerts.renamed || []).length
+    && !(alerts.type_change || []).length && !(alerts.unit_change || []).length;
+  renderPreview({
+    encoding: b.encoding || b.format,
+    columns,
+    total_rows: b.total_rows,
+    valid_estimate: b.valid_rows_estimate,
+    bad_estimate: b.bad_rows,
+    alerts,
+    importable: !b.blocking,
+    firstVersion: fv,
+    expected_version: b.expected_version,
+    availableMapping: b.available_mapping_version || (confirmedMap && confirmedMap.mapping_version) || null,
+    confirmed: !!(obj && obj.has_confirmed_mapping)
+  }, { fromServer: true, objectKey });
+}
+
+function renderResult(res) {
+  if (!res) return;
+  $("resultCard").style.display = "";
+  $("resultTag").innerHTML = res.idempotent
+    ? '<span class="badge warn">幂等命中既有版本</span>'
+    : '<span class="badge ok">新导入（新版本）</span>';
+  $("resultBody").innerHTML = `
+    <span><b>source_version</b></span><span class="mono">${res.version}</span>
+    <span><b>来源标记</b></span><span><span class="tag synthetic">source_type=synthetic</span> · 未接真实台账</span>
+    <span><b>总行 / 有效行</b></span><span>${res.total_rows} / ${res.valid_rows}</span>
+    <span><b>坏行 / 重复 / 冲突</b></span><span>${res.bad_rows} / ${res.duplicate_rows} / ${res.conflict_rows}</span>
+    <span><b>mapping_version</b></span><span class="mono">${res.mapping_version}</span>
+    <span><b>时间</b></span><span class="mono">${fmtTime(res.created_at)}</span>
+    <span><b>幂等口径</b></span><span>${res.idempotent ? "命中既有 source_batch 行，未新增 meta 行" : "已追加配对 source_batch 行"}</span>`;
+}
+
+async function doImport() {
+  clearErr();
+  if (!state.preview || !state.preview.prev.importable) { showErr("当前预览被结构告警阻断，不可导入。"); return; }
+  const prev = state.preview.prev;
+
+  // 统一服务未就绪：占位仿真结果
+  if (!state.connected) {
+    const fxm = state.preview.fixture;
+    const already = state.imported.has(fxm.version);
+    const res = {
+      version: fxm.version,
+      idempotent: fxm.idempotent || already,
+      total_rows: fxm.result.total_rows, valid_rows: fxm.result.valid_rows,
+      bad_rows: fxm.result.bad_rows, duplicate_rows: fxm.result.duplicate_rows, conflict_rows: fxm.result.conflict_rows,
+      mapping_version: fxm.result.mapping_version,
+      created_at: new Date().toISOString().replace("T", " ").slice(0, 19)
+    };
+    state.imported.add(res.version);
+    renderResult(res);
+    $("cntWizard").textContent = state.imported.size;
+    return;
+  }
+
+  const objectKey = state.preview.fixture.objectKey;
+  const obj = state.objects.find(o => o.object_key === objectKey);
+
+  // 1) 未确认仿真映射 → 先确认（synthetic_test_only，不声明类型/单位）
+  if (!(obj && obj.has_confirmed_mapping)) {
+    const schema = prev.columns.map(name => ({ name, required: false }));
+    const entries = schema.map(c => ({
+      standard_field: c.name, source_field: c.name, type: "", scale: null, declared_type: "", unit: "",
+      required: c.required, note: "仿真测试确认（字段对应/主键/必填），未声明类型/单位"
+    }));
+    const conf = await api("POST", `/source-mappings/${objectKey}/confirm`, {
+      synthetic_test_only: true,
+      note: "仅限 SYNTHETIC 测试；非生产映射；真实/生产分支拒绝",
+      entries
+    });
+    if (conf.status !== 200) { showErr(`映射确认 ${conf.status}：` + errMessage(conf.body)); return; }
+    obj.has_confirmed_mapping = true;
+    obj.mappings = obj.mappings || [];
+    obj.mappings.push({ mapping_version: conf.body.mapping_version || "sim-1", status: "confirmed", confirmed: true });
+  }
+  const mappingVersion = (obj.mappings.find(m => m.confirmed) || {}).mapping_version || null;
+
+  // 2) 导入（幂等命中既有版本不新增行；新版本同事务追加）
+  const fx = currentFixture();
+  let contentBase64 = "";
+  if (fx && fx.fromFile) {
+    try { contentBase64 = await readBase64($("fileInput").files[0]); }
+    catch (e) { showErr("文件读取失败：" + (e && e.message || e)); return; }
+  }
+  const imp = await api("POST", "/source-import/import", {
+    object_key: objectKey, file_name: fx ? fx.name : "", content_base64: contentBase64,
+    mapping_version: mappingVersion, source_type: "synthetic"
+  });
+  if (imp.status !== 200) { showErr(`导入 ${imp.status}：` + errMessage(imp.body)); return; }
+
+  const b = imp.body;
+  const counts = b.counts || {};
+  const res = {
+    version: b.source_version,
+    idempotent: b.status === "idempotent",
+    total_rows: counts.total_rows, valid_rows: counts.valid_rows,
+    bad_rows: counts.bad_rows, duplicate_rows: counts.duplicate_rows, conflict_rows: counts.conflict_rows,
+    mapping_version: b.mapping_version || mappingVersion || "—",
+    created_at: b.created_at
+  };
+  state.imported.add(res.version);
+  renderResult(res);
+  $("cntWizard").textContent = state.imported.size;
+}
+
+/* ---------- 页签切换 ---------- */
+document.querySelectorAll(".sub-tab").forEach(t => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".sub-tab").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    $("view-" + t.dataset.view).classList.add("active");
+  });
+});
+document.querySelectorAll(".quality-tab").forEach(t => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".quality-tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    $("qBad").style.display = t.dataset.q === "bad" ? "" : "none";
+    $("qConflict").style.display = t.dataset.q === "conflict" ? "" : "none";
+    $("qDup").style.display = t.dataset.q === "dup" ? "" : "none";
+  });
+});
+
+$("filterType").addEventListener("change", renderBatches);
+$("diffSelect").addEventListener("change", renderDiff);
+$("qualitySelect").addEventListener("change", loadQuality);
+$("btnPreview").addEventListener("click", doPreview);
+$("btnImport").addEventListener("click", doImport);
+$("fixtureSelect").addEventListener("change", () => {
+  // 仿真夹具自动带出建议 object_key，便于走查
+  const fxm = FIXTURE_MAP[$("fixtureSelect").value];
+  if (fxm) $("objectSelect").value = fxm.object_key;
+  clearErr();
+});
+$("fileInput").addEventListener("change", () => { clearErr(); });
+
+/* ---------- 初始化：探活 → 取对象/批次；不可达则加载仿真占位 ---------- */
+(async function init() {
+  // 对象清单
+  try {
+    const h = await api("GET", "/health");
+    if (h.status !== 200) throw new Error("health " + h.status);
+    const objs = await api("GET", "/source-objects");
+    const list = await api("GET", "/source-batches");
+    if (objs.status === 200) state.objects = objs.body.objects || [];
+    if (list.status === 200) {
+      state.batches = (list.body.batches || []).map(b => ({ ...b, diff_summary: b.diff_summary || { first_version: true } }));
+      state.connected = true;
+    }
+    // 对象清单接口偶发失败时，按批次对象键兜底，避免向导空选
+    if (!state.objects.length && state.batches.length) {
+      const keys = [...new Set(state.batches.map(b => b.object_key))];
+      state.objects = keys.map(k => ({ object_key: k, key_cols: [], required: [], mappings: [], has_confirmed_mapping: false }));
+    }
+  } catch (e) { /* 走占位 */ }
+
+  if (!state.connected) {
+    state.objects = SAMPLE_OBJECTS.map(o => ({ object_key: o.object_key, key_cols: o.pk, required: o.required, mappings: [], has_confirmed_mapping: false }));
+    state.batches = SAMPLE_BATCHES;
+    state.rejected = SAMPLE_REJECTED;
+    state.detail = SAMPLE_DETAIL;
+    setBanner("err", "统一服务未就绪：当前展示本地示例数据集（SYNTHETIC/TEST）；统一服务就绪后经同源代理实时取数，示例结果将被替换。");
+  } else {
+    const rejResults = await Promise.all(state.batches.map(async b => {
+      try {
+        const rej = await api("GET", `/source-batches/${b.object_key}/rejected`);
+        return rej.status === 200 && Array.isArray(rej.body.rejected) ? rej.body.rejected : [];
+      } catch (e) { return []; }
+    }));
+    const rejMap = {};
+    state.batches.forEach((b, i) => { rejMap[b.object_key] = rejResults[i]; });
+    state.rejected = Object.entries(rejMap).flatMap(([k, arr]) => arr.map(r => ({ object_key: k, ...r })));
+    setBanner("ok", `已连接统一服务；共 ${state.batches.length} 个批次，全部为 synthetic/legacy 测试数据。`);
+  }
+
+  $("objectSelect").innerHTML = '<option value="">— 请选择仿真对象 —</option>' +
+    state.objects.map(o => `<option value="${o.object_key}">${o.object_key}（主键：${(o.key_cols || []).join("/") || "—"}）</option>`).join("");
+
+  renderBatches();
+  renderDiffSelect();
+  await renderAlerts();
+  renderQualitySelect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+{
+  "module": "02-编排",
+  "baseline_root": "00-基线/site/flow",
+  "delivery_root": "02-编排/site/flow",
+  "files": [
+    {
+      "path": "site/flow/app.html",
+      "role": "复制后最小挂载改动（见 patch）",
+      "baseline_sha256": "53474f1586483b4dca93985cbe59340a398057e7a3c3011cd13297eff546a658",
+      "delivery_sha256": "0284fd43310339295f1629f4b13f712b4edbee8ae2beabc896dbdb53c3d272e7",
+      "same_as_baseline": false
+    },
+    {
+      "path": "site/flow/app.js",
+      "role": "原样复制，哈希与基线一致",
+      "baseline_sha256": "15e749eb5ccd9ba8de9eb6d69d75ee3fea7917b9bd46b931e97282c54a04358d",
+      "delivery_sha256": "15e749eb5ccd9ba8de9eb6d69d75ee3fea7917b9bd46b931e97282c54a04358d",
+      "same_as_baseline": true
+    },
+    {
+      "path": "site/flow/index.html",
+      "role": "基线只读（对照，未交付）",
+      "baseline_sha256": "7c86b9c9b6a2d80985e4926d9389f54d484455150a1f6906afb69d60ac1476ed",
+      "delivery_sha256": null,
+      "same_as_baseline": null
+    },
+    {
+      "path": "site/flow/demo.js",
+      "role": "新增：演示适配层（虚拟 /api/*、状态投影、实例列表/详情、节点演示记录、场景切换）",
+      "baseline_sha256": null,
+      "delivery_sha256": "ecc03030ab364238231b9f4172c96093b8c93e5e92fdafb84a458f6e224718ee",
+      "same_as_baseline": null
+    },
+    {
+      "path": "site/flow/demo.css",
+      "role": "新增：演示条/页签/实例卡/弹层/节点记录样式",
+      "baseline_sha256": null,
+      "delivery_sha256": "d506712839c0fba08965de928934884d74a31ddbae5ddd4d8ea38d80cb48f7f2",
+      "same_as_baseline": null
+    }
+  ]
+}

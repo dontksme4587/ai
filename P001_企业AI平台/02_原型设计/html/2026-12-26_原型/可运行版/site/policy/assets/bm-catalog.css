@@ -1,0 +1,63 @@
+/* ============================================================================
+ * 业务模型管理 · 模型目录（任务20）
+ * 布局：左「业务域」筛选栏 + 右模型卡片区（与数据接入主从布局同构）。
+ * 作用域：仅 .bm-cat 及其后代；不覆盖全局样式、不影响其它页面。
+ * ==========================================================================*/
+.bm-cat { display: block; }
+
+/* 全局统计：保留可查，层级弱化，与右侧筛选范围区分 */
+.bm-cat-global { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 16px; }
+.bm-cat-globallabel { flex: none; color: var(--ink-3); font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
+.bm-cat-global .stat-bar { flex: 1 1 320px; min-width: 0; margin: 0; background: var(--surface-2); }
+.bm-cat-global .sb-v { font-size: 14px; }
+
+/* 主从两栏 */
+.bm-cat-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; }
+.bm-cat-rail { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 10px; position: sticky; top: 12px; }
+.bm-cat-railhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 10px; }
+.bm-cat-railtitle { color: var(--ink-2); font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.bm-cat-railtool { border: 0; background: transparent; color: var(--brand-deep); font: inherit; font-size: 11.5px; font-weight: 600; border-radius: 7px; padding: 3px 7px; cursor: pointer; transition: var(--t); }
+.bm-cat-railtool:hover { background: var(--brand-soft); }
+.bm-cat-railtool:focus-visible { outline: 2px solid rgba(37,99,235,.6); outline-offset: 2px; }
+.bm-cat-list { display: flex; flex-direction: column; gap: 2px; }
+.bm-cat-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 10px; cursor: pointer; color: var(--ink-2); font: inherit; font-size: 13px; transition: background var(--t), color var(--t); }
+.bm-cat-item:hover { background: var(--surface-3); }
+.bm-cat-item:active { background: var(--surface-3); transform: translateY(1px); }
+.bm-cat-item.active { background: #1e3a8a; color: #fff; }
+.bm-cat-item.active:hover, .bm-cat-item.active:active { background: #1b3379; }
+.bm-cat-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.bm-cat-itemname { flex: 1; min-width: 0; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.bm-cat-itemcount { flex: none; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bm-cat-item.active .bm-cat-itemcount { color: #dbeafe; }
+
+/* 右侧：筛选行 + 卡片网格 */
+.bm-cat-main { min-width: 0; }
+.bm-cat-mainhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+.bm-cat-status { margin-right: auto; color: var(--ink-2); font-size: 12.5px; }
+.bm-cat-status b { color: var(--ink); }
+.bm-cat-new { border: 1px solid #1e40af; background: #1e40af; color: #fff; border-radius: 9px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 2px 4px rgba(22,53,100,.16); transition: var(--t); }
+.bm-cat-new:hover { background: #1d4ed8; border-color: #1d4ed8; }
+.bm-cat-new:active { background: #1e3a8a; border-color: #1e3a8a; transform: translateY(1px); }
+.bm-cat-new:focus-visible { outline: 2px solid rgba(37,99,235,.6); outline-offset: 2px; }
+/* 自适应卡片行：随宽度换行填满；卡片数量少时封顶宽度并左对齐，不被拉满整行 */
+.bm-cat-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 14px; }
+.bm-cat-card { flex: 1 1 268px; max-width: 420px; display: flex; flex-direction: column; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px 12px; box-shadow: 0 2px 10px rgba(15,23,42,.04); transition: var(--t); }
+.bm-cat-card:hover { border-color: rgba(37,99,235,.28); box-shadow: 0 10px 26px -18px rgba(20,40,80,.35); transform: translateY(-1px); }
+.bm-cat-cardtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bm-cat-card h4 { margin: 10px 0 4px; font-size: 16px; letter-spacing: .2px; overflow-wrap: anywhere; }
+.bm-cat-card h4 a { color: inherit; text-decoration: none; }
+.bm-cat-card h4 a:hover { color: var(--brand-deep); }
+.bm-cat-desc { color: var(--grey); font-size: 12px; line-height: 1.55; }
+.bm-cat-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: auto; padding-top: 12px; font-size: 12px; color: var(--grey); }
+.bm-cat-facts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.bm-cat-cardfoot { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.bm-cat-cardfoot .dc-more-btn { margin-left: auto; }
+.bm-cat-empty { flex: 1 1 100%; padding: 38px; text-align: center; background: #fff; border: 1px dashed var(--line-2); border-radius: 13px; color: var(--grey); font-size: 13px; }
+
+@media (max-width: 1240px) {
+  .bm-cat-shell { grid-template-columns: 200px minmax(0, 1fr); gap: 14px; }
+}
+@media (max-width: 980px) {
+  .bm-cat-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .bm-cat-rail { position: static; }
+}

@@ -1,0 +1,3803 @@
+--- /dev/null
++++ b/MANIFEST.baseline.sha256.json
+@@ -0,0 +1,412 @@
++{
++  "baseline": "agent-orchestration-v0.6.1 (四方并行实施最终可运行构建 MANIFEST.final3)",
++  "copied_at": "2026-12-22",
++  "note": "B-首版基线清单：复制时状态，未含本批改动；flows/runs/evidence/before-fix 运行产物已剔除。",
++  "files": [
++    {
++      "path": "ai_service.py",
++      "sha256": "f59bc26bdc79165c2e2eaf54af4a0e97d073a1ef612bad194d142d00ba730d0e",
++      "bytes": 9363
++    },
++    {
++      "path": "automation_adapter.py",
++      "sha256": "0d48ae5ce41ce85865f4d51865999e7b98bcf602bd32072cbcd60f095772a018",
++      "bytes": 25483
++    },
++    {
++      "path": "automation_http_adapter.py",
++      "sha256": "2459dcb6aa0599a672b4e035918b35f883e67cbcb10442133d6f7473823d5a66",
++      "bytes": 41356
++    },
++    {
++      "path": "contracts/00-契约总纲.md",
++      "sha256": "b9d57352c44ada09f4e9fdad1ca82461fb1e5c0d176ad3c8758c275e8a52d178",
++      "bytes": 10243
++    },
++    {
++      "path": "contracts/01-API响应格式.md",
++      "sha256": "f7f96128fe74ff108bacceefbb03eea926e42eac46c069db458b2f66075d2423",
++      "bytes": 2866
++    },
++    {
++      "path": "contracts/flow.schema.json",
++      "sha256": "600773108eeef5aea1e08654e2f40afbe85008e9fd57de26a42da1c868f604ec",
++      "bytes": 4025
++    },
++    {
++      "path": "decomposition.py",
++      "sha256": "d16681ddf86666b90f98cb489259674953fcb92db9af01337778f849baad5008",
++      "bytes": 20683
++    },
++    {
++      "path": "evidence/AI拆解契约与三入口说明.md",
++      "sha256": "244af48c98f6d2b5822ca0de910835eeef94107e2102cdb3c5451ef120380943",
++      "bytes": 6382
++    },
++    {
++      "path": "evidence/automation_adapter_calls.jsonl",
++      "sha256": "5a9ab04ed4f2646d8394c82a0eb2579b93c0291b081da60e25a26104c9f32006",
++      "bytes": 67860
++    },
++    {
++      "path": "evidence/automation_http_calls.jsonl",
++      "sha256": "fb5a96dce572b279124897593c0fa957aa018bae65e66822ea81852c05d1b87f",
++      "bytes": 755373
++    },
++    {
++      "path": "evidence/external_agent_calls.jsonl",
++      "sha256": "a5aefe103acc154cfdc95a50a4794f83a43e1248ea7d59ebcd0cb741aca44a07",
++      "bytes": 61843
++    },
++    {
++      "path": "evidence/joint-v3-run.log",
++      "sha256": "f2acd483ae324f03055fd8d4bcb1a1ae0295493b4469e45f7ea872fd1b3d1b49",
++      "bytes": 2835
++    },
++    {
++      "path": "evidence/shot-ai-entries.png",
++      "sha256": "4b61d6c8ac2e57f9e7467755acf39d48742992d5ae75e21189957464bdc3166c",
++      "bytes": 142068
++    },
++    {
++      "path": "evidence/shot-canvas-flow.png",
++      "sha256": "349ee6e08fd4bc39c06390280c2555ba7fb3a7abe4ac3e146bdf4f8b7f358448",
++      "bytes": 159238
++    },
++    {
++      "path": "evidence/shot-canvas-live.png",
++      "sha256": "11d41304626f2c1aed3c0c487a6f005e5e5addae41583a8721df93aacc4f28bf",
++      "bytes": 106995
++    },
++    {
++      "path": "evidence/shot-canvas.png",
++      "sha256": "d548e1bf03f63cca0b2b8a7e8bd289f53e3fbbb2fe0a35bbae34ee3e36f01d8b",
++      "bytes": 97599
++    },
++    {
++      "path": "evidence/shot-v03-entries.png",
++      "sha256": "4556678a03e8bf35fe19715dcb850213c7fd7f8b9897378109a9b510c3c15155",
++      "bytes": 107022
++    },
++    {
++      "path": "evidence/UCC接入与对齐说明.md",
++      "sha256": "28a20f131ba1422660b8472485e9b2a742f76b30ce54a882a0c543a9a79d5d04",
++      "bytes": 9903
++    },
++    {
++      "path": "evidence/UCC正式接入说明.md",
++      "sha256": "6e011f91e31cb9b1ee5915ed0006c5ce15f215c090bc38f57e6ad4d60a64dd59",
++      "bytes": 6812
++    },
++    {
++      "path": "evidence/v3-adapter-probe-rerun.log",
++      "sha256": "5a291910ec462d6f269c92e39bf8bb44ff0e44cbc086e1f4f8ae275b8d80b31c",
++      "bytes": 4322
++    },
++    {
++      "path": "evidence/v3-identity-probe-rerun.log",
++      "sha256": "d35cdf5b0efe476d52c3f5bb1776789f2dd39257bc04596ab0bb585ef3f06a4d",
++      "bytes": 3390
++    },
++    {
++      "path": "evidence/v3-identity-probe.log",
++      "sha256": "813c22051340d703b2c2c594ba8019cb6178c83bb2a8e891610750f2b66787e5",
++      "bytes": 3390
++    },
++    {
++      "path": "evidence/v5-p0-governance-run.log",
++      "sha256": "db619e764b6947916a8d05f9080f38d331c9d32d8d4f589aec2380b437d4c898",
++      "bytes": 3850
++    },
++    {
++      "path": "evidence/v6-two-fixes-run.log",
++      "sha256": "2e1dc0afdd57850bf8fc06088ea953678e26a311fc0ea105b02b197477cb1f5a",
++      "bytes": 2059
++    },
++    {
++      "path": "evidence/待对接清单.md",
++      "sha256": "c172ed6919ffad476cd3ca6dcf61eccd066aa4594b78ca9f3239ae4e2f8c0d67",
++      "bytes": 6069
++    },
++    {
++      "path": "evidence/最终独立模块交接清单.md",
++      "sha256": "ba4edeb1650fe309c75506751c612cfbe8c51ecec068d807c9465976cfdc8700",
++      "bytes": 14664
++    },
++    {
++      "path": "evidence/第三批交付说明.md",
++      "sha256": "fcbcd6a7a7db6b24ae201c1d97d5c013c8ca2b7ff15b045e7d66825e5a3c472d",
++      "bytes": 7300
++    },
++    {
++      "path": "evidence/第二批交付说明.md",
++      "sha256": "2d8409e70b4e3b88f0f7d32e83c41d370d76b697bb9126da3f574dab98976749",
++      "bytes": 5285
++    },
++    {
++      "path": "evidence/第五批定向修正报告.md",
++      "sha256": "4c3c5d916865ab979cea8cd98ddbabc341b256147e74043df49afd923c4f62cc",
++      "bytes": 13166
++    },
++    {
++      "path": "evidence/第四批交付说明.md",
++      "sha256": "a3a29a59010f71dd00d25317c0130ac3a38c2dc8ed470cd9e2679ff0e31a750e",
++      "bytes": 21063
++    },
++    {
++      "path": "evidence/索引增量.md",
++      "sha256": "2993d3513421ea19ff9d60ba00fc55cf97e7a4b83ff95dd27ad147d89b3a65d1",
++      "bytes": 12145
++    },
++    {
++      "path": "evidence/跨模块HTTP适配与接口缺口.md",
++      "sha256": "1d850e72ccacaa9e5172cef34a8ca1387243dea88b1285c03b2762fe978014b2",
++      "bytes": 7742
++    },
++    {
++      "path": "evidence/跨模块成对契约样例.md",
++      "sha256": "1b1a49633d8a930db5a6be46c3f8d3047479802cdaaf1a71125ae2588ed2f73a",
++      "bytes": 9514
++    },
++    {
++      "path": "evidence/首批简报与证据.md",
++      "sha256": "e2133b65037a2fae3a74ac50e856b635d96f350ca745119cda7e0083641e6ed5",
++      "bytes": 6119
++    },
++    {
++      "path": "external_agent.py",
++      "sha256": "bf181c24d9f337b8e937cee544d7834ded67409a07e77d2e53617638d63bfee5",
++      "bytes": 18227
++    },
++    {
++      "path": "launcher/launch.py",
++      "sha256": "3f9daf1f0c929a9378bbbc0c17c6d7a77e917eedcddfca3a301c2dfb6c1de921",
++      "bytes": 20234
++    },
++    {
++      "path": "launcher/ports.json",
++      "sha256": "9c0e337e2b1ab015832a9995e854182b791607acd1a2051f90e4e15f01557a42",
++      "bytes": 3668
++    },
++    {
++      "path": "launcher/runtime/logs/ai_service.log",
++      "sha256": "cb9333b8d7b922741aa8cd5d6c25b9650b593ddc291c5922e32b3897de0034fa",
++      "bytes": 692
++    },
++    {
++      "path": "launcher/runtime/logs/external_agent.log",
++      "sha256": "27fc7c24ae3731ac3d50d2894c0b40cdf05b403f6362e9b21ef9384b5534287b",
++      "bytes": 1072
++    },
++    {
++      "path": "launcher/runtime/logs/orchestration.log",
++      "sha256": "468e887fe2be3e0f4fec8d734d69d267e2fe122c3baaedf190de84f58727e61e",
++      "bytes": 1364
++    },
++    {
++      "path": "launcher/runtime/logs/ucc.log",
++      "sha256": "0dfed1d52673fa2fc241a6d6dec3538989e0ec77f13c18dcf272fcd4c87a3782",
++      "bytes": 510
++    },
++    {
++      "path": "launcher/runtime/pids.json",
++      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
++      "bytes": 2
++    },
++    {
++      "path": "launcher/一键停止.bat",
++      "sha256": "cabab044e6e9b3fcac67f90b1ac9baf5e293a380da0dc1f8a86f58f1640bd6dd",
++      "bytes": 433
++    },
++    {
++      "path": "launcher/一键启动.bat",
++      "sha256": "d3c93a138f8665a756e64d90d8d885721d2f7a0d0643538017375ea97b6e3ca6",
++      "bytes": 760
++    },
++    {
++      "path": "launcher/体验指引.md",
++      "sha256": "174f0150e6eb7d6a947e6d0b5a5b641c1207d6d1d467436247a32824c2cc37e5",
++      "bytes": 5331
++    },
++    {
++      "path": "launcher/运行状态.bat",
++      "sha256": "cfc3271c0a786d6e3cf2e3bd5c648d54a860aacb4876cdb95ce35510722b2343",
++      "bytes": 322
++    },
++    {
++      "path": "model_adapter.py",
++      "sha256": "1c4fe8df8f029877d080ebe5dfd8d895124eb7a287cb93b2e1214ac7952aef90",
++      "bytes": 15474
++    },
++    {
++      "path": "orchestration_engine.py",
++      "sha256": "55b9bcecbf6444ded8f52b99da53ca0c86c5ac4bee56648d18d51f38bcdbe748",
++      "bytes": 108406
++    },
++    {
++      "path": "orchestration_server.py",
++      "sha256": "fbfff034d40ebf88e5ee7f384a3dee7ed3e6aa2efb502c6925af7e6956d7ba43",
++      "bytes": 16120
++    },
++    {
++      "path": "README.md",
++      "sha256": "e5668061bcb868a7685cf6d4e403538f15af62a49acda8d32ba81f1397eeb59b",
++      "bytes": 18618
++    },
++    {
++      "path": "ucc_bridge.py",
++      "sha256": "aca707de774447d2a22367e55ec80b141639fb7f2aaa386fe254d1924bd7be8e",
++      "bytes": 31344
++    },
++    {
++      "path": "ucc_client.py",
++      "sha256": "fb2e403eff3a8c634d8313eb4b08fe2c7dbb3f41c116760f56ae11bd5dd82b87",
++      "bytes": 29549
++    },
++    {
++      "path": "ucc_integration.py",
++      "sha256": "753866d3a0f82dd0f0cb8d16f852c0e32160f3ef14b201ede95b10586c9e29f2",
++      "bytes": 30764
++    },
++    {
++      "path": "verify/start_demo_env.py",
++      "sha256": "5213352be2a28dfe49dd9cac56cd9e3a94d835b70f2e5699e348086cb358f37c",
++      "bytes": 3614
++    },
++    {
++      "path": "verify/testenv.py",
++      "sha256": "c83b82ec3d8e8812d1b39cff147ba4e11f4ac2ba1f11b795de44bfa31f3e5290",
++      "bytes": 2958
++    },
++    {
++      "path": "verify/verify_ai.py",
++      "sha256": "56e61cc231e76fa6f269f5f27a9483dd7b023b60c42d27aedfa291c3b9ac77c3",
++      "bytes": 8292
++    },
++    {
++      "path": "verify/verify_ai_ui.py",
++      "sha256": "facbbfefa628f058ae72a20d354f1d3c65f4c6e218ab4e360206c648584b8737",
++      "bytes": 6859
++    },
++    {
++      "path": "verify/verify_boundaries.py",
++      "sha256": "5dd1f703bf3a399a02323acb1a022e2fcc3eef0e3b8ff22c14c050ce4090ca9e",
++      "bytes": 6659
++    },
++    {
++      "path": "verify/verify_canvas_flow.py",
++      "sha256": "04dc5e0c36d71a3fea012ba387e75fd1ced396f055edcfea50c4776d43cf42b5",
++      "bytes": 12140
++    },
++    {
++      "path": "verify/verify_cross_module.py",
++      "sha256": "2240fb343aef0e25906743f4fe1c1b439244d8385828741d76a687957c8ded76",
++      "bytes": 15326
++    },
++    {
++      "path": "verify/verify_e2e.py",
++      "sha256": "8ef6bb38b0e00ff08aba9b69f1c30276b952ca8acbef9c1911bcf9d77a87fc31",
++      "bytes": 8836
++    },
++    {
++      "path": "verify/verify_entries.py",
++      "sha256": "c458ec8575562c1f5d12643b0faa5999c06fb298da2e7e8302940afa6c3e451e",
++      "bytes": 4129
++    },
++    {
++      "path": "verify/verify_fixes.py",
++      "sha256": "c48411bca8601371b68bfc1d9a16b3c52678e3b4da2a1acea00c8546f9111fc7",
++      "bytes": 11017
++    },
++    {
++      "path": "verify/verify_flow_identity.py",
++      "sha256": "c74a44f1405209297a12edf1477356bfb28aa4eae4856374fb8e56bf585397c4",
++      "bytes": 14818
++    },
++    {
++      "path": "verify/verify_gaps.py",
++      "sha256": "cedfe6eac80e9767268e7375782732a80f8e95f9a7787f8803a3121709c84a42",
++      "bytes": 15495
++    },
++    {
++      "path": "verify/verify_http_adapter.py",
++      "sha256": "1fd1641226c5cbf54a048383fa146cba55a1f5f18654c6ea0bb13819615aaf01",
++      "bytes": 21016
++    },
++    {
++      "path": "verify/verify_identity_mismatch_outcome.py",
++      "sha256": "38ac96e662c6957ac08fa2f9a1678c09bc8e25a714e8a69ca223fef4219a2d9a",
++      "bytes": 4387
++    },
++    {
++      "path": "verify/verify_joint.py",
++      "sha256": "5e170f55d4109c4073f325e6d3c4a81261af6fb84cf429962cf119aaff43e1c1",
++      "bytes": 11965
++    },
++    {
++      "path": "verify/verify_joint_isolated_20261220.py",
++      "sha256": "088d95bec79af4c36b499ebfbc2ac1b0468320fb3380c84a7a714afc291e65a7",
++      "bytes": 32058
++    },
++    {
++      "path": "verify/verify_joint_v3.py",
++      "sha256": "d7cbe29d808ca98e570007236473c6600c9316f8481881f28d5284555ccfcadb",
++      "bytes": 22133
++    },
++    {
++      "path": "verify/verify_product_ui.py",
++      "sha256": "f7059a883cda40e941e7941f6e3f4c3c9b79afc58d80b9fd9cb5a18aecc1abe2",
++      "bytes": 11740
++    },
++    {
++      "path": "verify/verify_ucc.py",
++      "sha256": "81ebbc33ec065a68cf8d3d790f55a80e46fdaa4f5bf0af126cc5ec214363405b",
++      "bytes": 16883
++    },
++    {
++      "path": "verify/verify_ucc_integration.py",
++      "sha256": "9f5602ad111a29e2a935f305795f44a2a42da75e66c1b436161599a6b178516c",
++      "bytes": 16568
++    },
++    {
++      "path": "verify/verify_ui_e2e.py",
++      "sha256": "3fec6dfad051250a6061c43e2cad481c181585a07c675fcc02754a2d8abdba2c",
++      "bytes": 3289
++    },
++    {
++      "path": "verify/verify_v3_identity.py",
++      "sha256": "392f9b746b6a572b43b0be4c5340c3a86eca55560b4c06505f825c4b874f5afe",
++      "bytes": 13595
++    },
++    {
++      "path": "verify/verify_v4.py",
++      "sha256": "4ca9e651d7fd58e2959f4623363135008bf542941c8e732addcb5c6867609e8f",
++      "bytes": 11287
++    },
++    {
++      "path": "verify/verify_v5.py",
++      "sha256": "b8a029575695f89c070983b08534d63cc363984134952755ad2787b80666e848",
++      "bytes": 19813
++    },
++    {
++      "path": "verify/verify_v5_outcome.py",
++      "sha256": "1994b7b0d0d69c0901b01e2c220896bab1060ca5c9d4de944ddd8478afe5b9f7",
++      "bytes": 21893
++    },
++    {
++      "path": "verify/verify_v6.py",
++      "sha256": "65a4f973d20e22bc3bd5669ecffca57fe3aec2e1e6e156a8739e28f68b339005",
++      "bytes": 8675
++    },
++    {
++      "path": "verify/verify_x6_x9.py",
++      "sha256": "2310efe3823da722e10af495fdd363502fe1ce1e5f8845556956806570edabf6",
++      "bytes": 5577
++    },
++    {
++      "path": "web/index.html",
++      "sha256": "7c86b9c9b6a2d80985e4926d9389f54d484455150a1f6906afb69d60ac1476ed",
++      "bytes": 101561
++    }
++  ]
++}
+--- /dev/null
++++ b/cobuild.py
+@@ -0,0 +1,417 @@
++# -*- coding: utf-8 -*-
++"""B-首版 · AI 共建（复用判断 / 建议 / 待确认项 / 差异预览）。
++
++设计原则（对齐实施令 §3 §4）：
++- 只做「建议」，不做决定：AI 不自行发布、启用、调度或外发。
++- 复用既有能力：拆解复用 decomposition.decompose / to_flow_draft / ai_edit；
++  模型通道复用 model_adapter.get_adapter（默认 mock，明确标记，绝不冒充真实 AI）。
++- 先查可复用流程与能力，再给建议：以输入、输出、动作范围、版本判断适配。
++- 能推断的不重复询问；能力缺口如实列出，不编造 capabilityId。
++- 无可用模型时返回 modelConnected=False，由调用方明确显示「未连接模型」并保留人工路径。
++
++本模块不新增引擎、不改既有契约、不写死业务名称与运行结果。
++"""
++from __future__ import annotations
++
++import copy
++import os
++
++from model_adapter import MOCK_NOTICE, ModelAuthorizationError, get_adapter
++from decomposition import ai_edit, decompose, to_flow_draft
++
++CONTRACT_VERSION = "cobuild-1.0"
++
++
++def default_adapter():
++    """配置驱动的模型通道选择（复用既有 model_adapter 工厂）。
++
++    环境变量 ORCH_MODEL_ADAPTER 决定通道名；未设置时沿用工厂安全默认 mock
++    （规则演练，明确标记，不冒充真实 AI）。配为 remote/enterprise/local 时
++    工厂默认不授权，调用会抛 ModelAuthorizationError → 上层明确显示
++    「未连接模型」并保留人工路径，零外发。本函数不改变任何既有安全语义。
++    """
++    return get_adapter(os.environ.get("ORCH_MODEL_ADAPTER") or "mock")
++
++
++# --------------------------------------------------------------------------- 词表（规则，非语义理解）
++# 说明：这些词表只用于「粗筛候选」，最终是否复用由人判断；不写死任何具体业务名称。
++_STOP = set("的了和与及并把被让在从到为对按将后就再也都还又很更最"
++            "需要可以能否是否进行实现完成处理执行流程一个这个那个我们你们他们"
++            "后前中内上下里外时年月日天次条项个位件台套份批")
++
++# 动作范围倾向：只读 / 写入（用于判断流程动作范围是否与目标一致）
++READONLY_HINTS = ("查询", "读取", "汇总", "统计", "整理", "列表", "导出", "检索",
++                  "查看", "核对", "对账", "巡检", "收集", "汇总出", "生成报告")
++WRITE_HINTS = ("提交", "下单", "发送", "支付", "删除", "下发", "写入", "修改",
++               "审批通过", "发布", "创建", "更新", "付款", "通知", "外发")
++
++
++def _tokens(text: str) -> set:
++    """粗分词：中文按 2 字滑窗 + 英文数字整词，纯规则，用于相似度粗筛。"""
++    s = str(text or "").lower()
++    out = set()
++    buf = ""
++    for ch in s:
++        if ch.isalnum() and ord(ch) < 128:
++            buf += ch
++        else:
++            if len(buf) >= 2:
++                out.add(buf)
++            buf = ""
++            if "\u4e00" <= ch <= "\u9fff" and ch not in _STOP:
++                out.add(ch)
++    if len(buf) >= 2:
++        out.add(buf)
++    # 中文 2 字滑窗
++    cjk = [c for c in s if "\u4e00" <= c <= "\u9fff"]
++    for i in range(len(cjk) - 1):
++        pair = cjk[i] + cjk[i + 1]
++        if pair not in _STOP:
++            out.add(pair)
++    return out
++
++
++def _action_scope(text: str) -> str:
++    """判断动作范围倾向：readonly / write / unknown（规则）。"""
++    t = str(text or "")
++    w = sum(1 for k in WRITE_HINTS if k in t)
++    r = sum(1 for k in READONLY_HINTS if k in t)
++    if w and not r:
++        return "write"
++    if r and not w:
++        return "readonly"
++    if w and r:
++        return "mixed"
++    return "unknown"
++
++
++def _similarity(a: str, b: str) -> float:
++    ta, tb = _tokens(a), _tokens(b)
++    if not ta or not tb:
++        return 0.0
++    return len(ta & tb) / float(len(ta | tb))
++
++
++# --------------------------------------------------------------------------- 复用判断
++def _flow_profile(flow: dict, cards_by_id: dict) -> dict:
++    """提取一个已有流程的适配画像：输入 / 输出 / 动作范围 / 版本 / 能力。"""
++    nodes = flow.get("nodes") or []
++    caps = []
++    cap_versions = []
++    for n in nodes:
++        if not isinstance(n, dict):
++            continue
++        cid = n.get("capabilityId")
++        if cid:
++            caps.append(cid)
++            cap_versions.append(str(n.get("capabilityVersion") or ""))
++    card_list = []
++    for cid in caps:
++        c = cards_by_id.get(cid)
++        if c:
++            card_list.append(c)
++    # 输入：流程声明的入参（paramMap 的键 + start 节点 inputs）
++    inputs = set()
++    for n in nodes:
++        if isinstance(n, dict) and isinstance(n.get("paramMap"), dict):
++            for k in n["paramMap"]:
++                inputs.add(k)
++    # 输出：能力卡声明的 outputs + 流程 goal
++    outputs = set()
++    for c in card_list:
++        for o in (c.get("outputs") or []):
++            if isinstance(o, dict) and o.get("name"):
++                outputs.add(str(o["name"]))
++    scope = _action_scope(" ".join([str(flow.get("purpose") or ""),
++                                    str(flow.get("goal") or ""),
++                                    " ".join(caps)]))
++    return {
++        "flowId": flow.get("flowId"),
++        "name": flow.get("name") or "",
++        "purpose": flow.get("purpose") or "",
++        "goal": flow.get("goal") or "",
++        "version": flow.get("version"),
++        "status": flow.get("status"),
++        "capabilities": caps,
++        "capabilityVersions": cap_versions,
++        "inputs": sorted(inputs),
++        "outputs": sorted(outputs),
++        "actionScope": scope,
++        "writeScope": sorted({str(c.get("writeScope") or "unknown") for c in card_list}),
++    }
++
++
++def find_reusable_flows(goal_text: str, flows: list, capability_cards: list) -> list:
++    """在已有流程中找可复用候选，并给出理由与适配判断。
++
++    判断维度：目标相似度、动作范围一致性、能力版本是否仍登记、输入输出是否覆盖。
++    只给候选与理由，不替用户决定。
++    """
++    cards_by_id = {c.get("capabilityId"): c for c in (capability_cards or [])
++                   if isinstance(c, dict) and c.get("capabilityId")}
++    goal_scope = _action_scope(goal_text)
++    out = []
++    for f in flows or []:
++        if not isinstance(f, dict):
++            continue
++        prof = _flow_profile(f, cards_by_id)
++        text = " ".join([prof["name"], prof["purpose"], prof["goal"],
++                         " ".join(prof["capabilities"])])
++        sim = _similarity(goal_text, text)
++        reasons = []
++        risks = []
++        if sim >= 0.08:
++            reasons.append("目标与流程用途/能力存在关键词重合（相似度 %.2f，规则粗筛非语义理解）" % sim)
++        # 动作范围
++        if goal_scope != "unknown" and prof["actionScope"] != "unknown":
++            if goal_scope == prof["actionScope"]:
++                reasons.append("动作范围一致（同为 %s）" % goal_scope)
++            else:
++                risks.append("动作范围不一致：目标倾向 %s，该流程为 %s" % (goal_scope, prof["actionScope"]))
++        # 能力是否仍登记
++        missing_caps = [c for c in prof["capabilities"] if c not in cards_by_id]
++        if missing_caps:
++            risks.append("流程引用的能力当前未登记或已停用：%s" % ", ".join(missing_caps))
++        # 写范围
++        if "none" in prof["writeScope"] and goal_scope == "write":
++            risks.append("该流程仅含只读能力，目标含写操作，需补能力或人工节点")
++        if prof["status"] != "published":
++            risks.append("该流程当前不是已发布状态（%s），复用前需确认" % prof["status"])
++        if not reasons:
++            continue
++        out.append({
++            "flowId": prof["flowId"],
++            "name": prof["name"],
++            "purpose": prof["purpose"],
++            "version": prof["version"],
++            "status": prof["status"],
++            "similarity": round(sim, 3),
++            "actionScope": prof["actionScope"],
++            "capabilities": prof["capabilities"],
++            "capabilityVersions": prof["capabilityVersions"],
++            "inputs": prof["inputs"],
++            "outputs": prof["outputs"],
++            "reasons": reasons,
++            "risks": risks,
++            "fit": "likely" if (not risks and sim >= 0.2) else "check",
++        })
++    out.sort(key=lambda x: (x["fit"] != "likely", -x["similarity"]))
++    return out
++
++
++# --------------------------------------------------------------------------- 待确认项
++def _open_questions(goal_text: str, decomposition: dict, cards: list) -> list:
++    """只列「无法从输入推断」的待确认项；能推断的不重复询问。"""
++    qs = []
++    steps = (decomposition or {}).get("steps") or []
++    if not steps:
++        qs.append({"id": "q_goal", "question": "未能从描述中拆出步骤，请补充要执行的动作",
++                   "why": "描述为空或无法切分"})
++        return qs
++    # 参数是否都是占位（无法推断真实来源）
++    placeholders = []
++    for s in steps:
++        pm = s.get("paramMap") or {}
++        for k, v in pm.items():
++            if isinstance(v, str) and v.endswith(".input") and k == "input":
++                placeholders.append(s.get("id"))
++    if placeholders:
++        qs.append({
++            "id": "q_params",
++            "question": "步骤 %s 的输入参数未能推断来源，请确认取自运行输入的哪个字段"
++                        % ", ".join(placeholders),
++            "why": "规则未抽取到明确参数名，已用占位 $.start.input",
++        })
++    # 必要步骤存在缺口
++    gaps = [g for g in ((decomposition or {}).get("missingCapabilities") or [])
++            if g.get("required")]
++    if gaps:
++        qs.append({
++            "id": "q_gap",
++            "question": "以下必要步骤缺少可用能力，请选择：登记新能力 / 改为人工处理 / 调整目标",
++            "why": "; ".join("%s（%s）" % (g.get("needed"), g.get("reason")) for g in gaps),
++        })
++    # 写操作是否需要人工确认
++    suggested = (decomposition or {}).get("suggestedGates") or []
++    if suggested:
++        qs.append({
++            "id": "q_gate",
++            "question": "识别到写操作/金额相关步骤，是否加人工确认节点",
++            "why": "; ".join(str(g.get("reason") or "") for g in suggested),
++        })
++    return qs
++
++
++# --------------------------------------------------------------------------- 建议主入口
++def propose(goal_text: str, flows: list, capability_cards: list,
++            flow_id: str = "", current_flow: dict | None = None,
++            adapter=None) -> dict:
++    """AI 共建建议：复用候选 + 拟建步骤 + 待确认项 + 能力缺口 + 草稿。
++
++    - current_flow 为空 → 新建草稿（可先建不完整草稿）。
++    - current_flow 非空 → 在已有草稿上给差异（供预览，人工决定是否采纳）。
++    """
++    try:
++        ad = adapter or default_adapter()
++    except Exception as exc:  # 适配器不可用 → 明确降级
++        return {
++            "contractVersion": CONTRACT_VERSION,
++            "modelConnected": False,
++            "modelError": "模型通道不可用：%s" % exc,
++            "goal": str(goal_text or ""),
++            "reusableFlows": [],
++            "proposedSteps": [],
++            "openQuestions": [],
++            "capabilityGaps": [],
++            "flowDraft": None,
++            "warnings": ["未连接模型：已保留人工路径，AI 共建不可用"],
++        }
++    st = ad.status()
++    reuse = find_reusable_flows(goal_text, flows, capability_cards)
++
++    warnings = []
++    if st.get("is_mock"):
++        warnings.append(MOCK_NOTICE)
++
++    try:
++        d = decompose(goal_text, capability_cards, ad)
++    except ModelAuthorizationError as exc:
++        return {
++            "contractVersion": CONTRACT_VERSION,
++            "modelConnected": False,
++            "modelError": str(exc),
++            "goal": str(goal_text or ""),
++            "reusableFlows": reuse,
++            "proposedSteps": [],
++            "openQuestions": [],
++            "capabilityGaps": [],
++            "flowDraft": None,
++            "warnings": ["模型未授权：零外发，已保留人工路径"],
++        }
++    except Exception as exc:
++        return {
++            "contractVersion": CONTRACT_VERSION,
++            "modelConnected": False,
++            "modelError": "拆解失败：%s" % exc,
++            "goal": str(goal_text or ""),
++            "reusableFlows": reuse,
++            "proposedSteps": [],
++            "openQuestions": [],
++            "capabilityGaps": [],
++            "flowDraft": None,
++            "warnings": ["模型调用失败，已保留人工路径"],
++        }
++
++    warnings.extend([str(w) for w in (d.get("warnings") or [])])
++    gaps = d.get("missingCapabilities") or []
++    questions = _open_questions(goal_text, d, capability_cards)
++
++    proposed = []
++    for s in d.get("steps") or []:
++        proposed.append({
++            "id": s.get("id"),
++            "intent": s.get("intent"),
++            "kind": s.get("kind"),
++            "capabilityId": s.get("capabilityId"),
++            "capabilityVersion": s.get("capabilityVersion"),
++            "required": s.get("required", True),
++            "unresolved": bool(s.get("unresolved")),
++            "matchedBy": s.get("matchedBy") or "",
++            "paramMap": s.get("paramMap") or {},
++        })
++
++    draft = to_flow_draft(d, flow_id or "flow.ai.draft")
++    # 草稿允许不完整：保留缺口节点，不假装可执行
++    draft["creationSource"] = "ai_cobuild"
++    draft["goal"] = d.get("goal") or str(goal_text or "")
++
++    out = {
++        "contractVersion": CONTRACT_VERSION,
++        "modelConnected": True,
++        "model": {
++            "adapter": st.get("adapter"),
++            "isMock": bool(st.get("is_mock")),
++            "authorized": bool(st.get("authorized")),
++            "notice": st.get("notice") or (MOCK_NOTICE if st.get("is_mock") else ""),
++        },
++        "goal": d.get("goal") or str(goal_text or ""),
++        "reusableFlows": reuse,
++        "proposedSteps": proposed,
++        "suggestedGates": d.get("suggestedGates") or [],
++        "openQuestions": questions,
++        "capabilityGaps": gaps,
++        "flowDraft": draft,
++        "warnings": warnings,
++    }
++    if st.get("is_mock"):
++        out["_mock"] = True
++        out["modelNotice"] = MOCK_NOTICE
++    return out
++
++
++def propose_edit(instruction: str, current_flow: dict, capability_cards: list,
++                 adapter=None) -> dict:
++    """在已有草稿上发起共建：返回新流程 + 差异（供预览），不直接落盘。"""
++    try:
++        ad = adapter or default_adapter()
++    except Exception as exc:
++        return {"modelConnected": False, "modelError": "模型通道不可用：%s" % exc,
++                "flow": None, "diff": None, "warnings": ["未连接模型：已保留人工路径"]}
++    st = ad.status()
++    try:
++        res = ai_edit(instruction, current_flow, capability_cards, ad)
++    except ModelAuthorizationError as exc:
++        return {"modelConnected": False, "modelError": str(exc),
++                "flow": None, "diff": None,
++                "warnings": ["模型未授权：零外发，已保留人工路径"]}
++    except Exception as exc:
++        return {"modelConnected": False, "modelError": "AI 编辑失败：%s" % exc,
++                "flow": None, "diff": None,
++                "warnings": ["模型调用失败，已保留人工路径"]}
++    out = {
++        "modelConnected": True,
++        "model": {
++            "adapter": st.get("adapter"),
++            "isMock": bool(st.get("is_mock")),
++            "authorized": bool(st.get("authorized")),
++            "notice": st.get("notice") or (MOCK_NOTICE if st.get("is_mock") else ""),
++        },
++        "flow": res.get("flow"),
++        "diff": res.get("diff"),
++        "editPlan": res.get("editPlan"),
++        "warnings": [str(w) for w in (res.get("warnings") or [])],
++    }
++    if st.get("is_mock") or res.get("_mock"):
++        out["_mock"] = True
++        out["modelNotice"] = MOCK_NOTICE
++    return out
++
++
++def merge_keep_manual(current_flow: dict, ai_flow: dict) -> dict:
++    """采纳 AI 修改时保留未涉及的人工配置。
++
++    规则：AI 新流程中未出现的节点，若当前流程有该节点的人工配置
++    （paramMap / outputs / instruction / title / gate / 布局类字段），原样保留；
++    AI 明确删除的节点（diff.removedNodes）不恢复。
++    """
++    cur = copy.deepcopy(current_flow or {})
++    new = copy.deepcopy(ai_flow or {})
++    cur_nodes = {n.get("id"): n for n in (cur.get("nodes") or []) if isinstance(n, dict)}
++    new_nodes = [n for n in (new.get("nodes") or []) if isinstance(n, dict)]
++    new_ids = {n.get("id") for n in new_nodes}
++    KEEP_FIELDS = ("paramMap", "outputs", "instruction", "title", "gate",
++                   "capabilityVersion", "condition", "required", "optionalReason")
++    for n in new_nodes:
++        old = cur_nodes.get(n.get("id"))
++        if not old:
++            continue
++        for f in KEEP_FIELDS:
++            if f in old and old.get(f) not in (None, "", {}, []):
++                if f not in n or n.get(f) in (None, "", {}, []):
++                    n[f] = old[f]
++    # 顶层人工字段
++    for f in ("name", "purpose", "budget", "sourceContext", "goal"):
++        if f in cur and cur.get(f) not in (None, "", {}, []):
++            if f not in new or new.get(f) in (None, "", {}, []):
++                new[f] = cur[f]
++    return new
+--- /dev/null
++++ b/verify/start_b1_env.py
+@@ -0,0 +1,92 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-首版 · 隔离体验环境（常驻）。
++
++启动三个隔离进程，全部回环端口，数据落系统临时目录，不碰任何在用服务：
++  1) 自动化 v3 上游（隔离副本 + 临时库）
++  2) HTTP 适配器（指向隔离上游）
++  3) 编排服务（数据根隔离；发现源指向适配器）
++
++就绪后打印：
++  DEMO_URL=http://127.0.0.1:<port>/app
++  READY
++"""
++from __future__ import annotations
++
++import os
++import sys
++import tempfile
++import time
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent
++sys.path.insert(0, str(HERE))
++
++import verify_http_adapter as base  # noqa: E402
++from verify_http_adapter import (  # noqa: E402
++    allocate_port, wait_ready, stop_proc, make_isolated_copy, start,
++    ROOT as BASE_ROOT, ADAPTER,
++)
++
++ORCH_SERVER = ROOT / "orchestration_server.py"
++ORCH_PORT = int(os.environ.get("B1_ORCH_PORT", "28901"))
++RESERVED = (8766, 8767, 8128, 18760, 18793)
++
++
++def main() -> int:
++    tmp = tempfile.mkdtemp(prefix="b1-demo-")
++    procs = []
++    try:
++        port_up = allocate_port(exclude=RESERVED + (ORCH_PORT,))
++        base_up = "http://127.0.0.1:%d" % port_up
++        copy_root = make_isolated_copy(tmp)
++        procs.append(start(
++            [sys.executable, str(copy_root / "server" / "api.py"), str(port_up)],
++            cwd=copy_root,
++            env_extra={"AUTOMATION_DB_PATH": str(Path(tmp) / "jobs.sqlite3")}))
++        if not wait_ready(base_up + "/api/health"):
++            print("[FATAL] 自动化上游未就绪", flush=True)
++            return 2
++        print("[demo] 自动化上游 READY: %s" % base_up, flush=True)
++
++        port_ad = allocate_port(exclude=RESERVED + (ORCH_PORT, port_up))
++        base_ad = "http://127.0.0.1:%d" % port_ad
++        procs.append(start(
++            [sys.executable, str(ADAPTER), "--port", str(port_ad), "--upstream", base_up],
++            cwd=BASE_ROOT, env_extra={"AUTOMATION_BASE_URL": base_up}))
++        if not wait_ready(base_ad + "/health"):
++            print("[FATAL] 适配器未就绪", flush=True)
++            return 2
++        print("[demo] 适配器 READY: %s" % base_ad, flush=True)
++
++        orch_env = {
++            "ORCH_DATA_ROOT": str(Path(tmp) / "orch-data"),
++            "ORCH_CAPABILITY_SOURCES": base_ad + "/agent-card.json",
++        }
++        procs.append(start(
++            [sys.executable, str(ORCH_SERVER), str(ORCH_PORT)],
++            cwd=BASE_ROOT, env_extra=orch_env))
++        orch_base = "http://127.0.0.1:%d" % ORCH_PORT
++        if not wait_ready(orch_base + "/api/health"):
++            print("[FATAL] 编排服务未就绪", flush=True)
++            return 2
++        print("[demo] 编排服务 READY: %s" % orch_base, flush=True)
++        print("UPSTREAM=%s" % base_up, flush=True)
++        print("ADAPTER=%s" % base_ad, flush=True)
++        print("DEMO_URL=%s/app" % orch_base, flush=True)
++        print("READY", flush=True)
++
++        while all(p.poll() is None for p in procs):
++            time.sleep(1)
++        return 0
++    except KeyboardInterrupt:
++        return 0
++    finally:
++        for p in procs:
++            stop_proc(p)
++        print("[demo] 已停止本环境启动的全部服务。", flush=True)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/verify_b1_boundaries.py
+@@ -0,0 +1,426 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-首版 · 边界与降级验收（独立实例，不碰主体验环境）。
++
++覆盖实施令中「不能假装可执行 / 必须如实降级」的要求：
++G. 能力目录不可用（发现源全部失败）→ 与「目录为空」分别提示，不回退样例
++H. 能力目录为空（发现源可用但没有登记能力）
++I. 模型未连接（真实模型通道未授权）→ 明确显示未连接模型、保留人工路径、零外发、不给采纳按钮
++J. 试运行隔离：写能力在 trial 模式被拒绝（不产生任何副作用）
++K. 不支持的节点不假装可执行：能力被停用后不能加入画布
++L. 人工审批与人工处理分开呈现
++M. 草稿试运行不进入正式运行历史
++
++每个场景起独立编排实例（独立端口 + 独立数据根），全部回环，不碰在用服务。
++"""
++from __future__ import annotations
++
++import json
++import os
++import shutil
++import socket
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++import urllib.error
++import urllib.request
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent
++SHOTS = ROOT / "evidence" / "b1-shots"
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++EXE = "C:/Users/sjw/AppData/Local/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe"
++RESERVED = (8766, 8767, 8128, 18760, 18793, 28901)
++
++OK, BAD, NOTE = [], [], []
++
++
++def ck(name, cond, detail=""):
++    (OK if cond else BAD).append(name)
++    print(("PASS " if cond else "FAIL ") + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def note(name, detail=""):
++    NOTE.append("%s  %s" % (name, detail))
++    print("NOTE " + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def free_port() -> int:
++    while True:
++        s = socket.socket()
++        s.bind(("127.0.0.1", 0))
++        p = s.getsockname()[1]
++        s.close()
++        if p not in RESERVED:
++            return p
++
++
++def http_json(url, method="GET", body=None, timeout=15):
++    data = None if body is None else json.dumps(body).encode("utf-8")
++    req = urllib.request.Request(url, data=data, method=method,
++                                 headers={"Content-Type": "application/json"})
++    try:
++        with urllib.request.urlopen(req, timeout=timeout) as r:
++            return r.status, json.loads(r.read().decode("utf-8"))
++    except urllib.error.HTTPError as e:
++        try:
++            return e.code, json.loads(e.read().decode("utf-8"))
++        except Exception:
++            return e.code, {}
++    except Exception as e:
++        return 0, {"error": str(e)}
++
++
++def wait_ready(url, timeout=25) -> bool:
++    end = time.time() + timeout
++    while time.time() < end:
++        code, _ = http_json(url, timeout=3)
++        if code == 200:
++            return True
++        time.sleep(0.4)
++    return False
++
++
++# --------------------------------------------------------------------------- 假能力服务
++def _card(cid, name, write_scope="none"):
++    return {
++        "capabilityId": cid, "version": "v1", "name": name,
++        "description": name + "（边界验收用合成能力卡）",
++        "paramSchema": {"type": "object",
++                        "properties": {"ref": {"type": "string", "description": "输入引用"}},
++                        "required": ["ref"]},
++        "outputSchema": {"type": "object", "properties": {"value": {"type": "number"}}, "required": []},
++        "writeScope": write_scope, "visibility": "enabled",
++        "kind": "external_agent", "provider": "boundary-fixture",
++    }
++
++
++class CardHandler(BaseHTTPRequestHandler):
++    cards = []
++
++    def log_message(self, *a):
++        pass
++
++    def _send(self, obj, code=200):
++        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
++        self.send_response(code)
++        self.send_header("Content-Type", "application/json")
++        self.send_header("Content-Length", str(len(raw)))
++        self.end_headers()
++        self.wfile.write(raw)
++
++    def do_GET(self):
++        if self.path.startswith("/empty-agent-card.json"):
++            return self._send({"ok": True, "data": {"url": "http://127.0.0.1:%d" % self.server.server_address[1],
++                                                   "capabilityCards": []}})
++        if self.path.startswith("/agent-card.json"):
++            return self._send({"ok": True, "data": {
++                "url": "http://127.0.0.1:%d" % self.server.server_address[1],
++                "capabilityCards": self.server.cards}})
++        if self.path.startswith("/health"):
++            return self._send({"ok": True})
++        return self._send({"ok": False, "error": "not found"}, 404)
++
++    def do_POST(self):
++        if self.path.startswith("/tasks"):
++            n = int(self.headers.get("Content-Length") or 0)
++            try:
++                body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
++            except Exception:
++                body = {}
++            return self._send({"ok": True, "data": {
++                "taskId": "t-boundary", "status": "completed",
++                "result": {"value": 42, "echo": body.get("input") or body.get("params") or {}}}})
++        return self._send({"ok": False, "error": "not found"}, 404)
++
++
++def start_card_server(cards):
++    srv = ThreadingHTTPServer(("127.0.0.1", 0), CardHandler)
++    srv.cards = cards
++    srv.daemon_threads = True
++    threading.Thread(target=srv.serve_forever, daemon=True).start()
++    return srv, "http://127.0.0.1:%d" % srv.server_address[1]
++
++
++def start_orch(port, data_root, sources="", model_adapter=""):
++    env = dict(os.environ)
++    env["ORCH_DATA_ROOT"] = data_root
++    env["ORCH_CAPABILITY_SOURCES"] = sources
++    env["ORCH_MODEL_ADAPTER"] = model_adapter
++    env["PYTHONIOENCODING"] = "utf-8"
++    env.pop("ORCH_UCC_ENABLED", None)
++    p = subprocess.Popen([sys.executable, "-B", str(ROOT / "orchestration_server.py"), str(port)],
++                         cwd=str(ROOT), env=env,
++                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++    return p
++
++
++def shot(page, name):
++    page.screenshot(path=str(SHOTS / (name + ".png")), full_page=False)
++
++
++def main() -> int:
++    tmp = Path(tempfile.mkdtemp(prefix="b1-boundary-"))
++    procs, servers = [], []
++    try:
++        # writeScope 只接受 none / sandbox / production；引擎对未声明或非法值一律按 none 处理
++        # （既有保守规则）。因此写能力必须用合法值，否则测不到 C-OP-1 试算隔离防线。
++        cards = [_card("ro-sum@v1", "只读汇总（合成）", "none"),
++                 _card("wr-send@v1", "写入发送（合成）", "production")]
++        srv, card_base = start_card_server(cards)
++        servers.append(srv)
++
++        # ---------- 实例 1：能力目录不可用（发现源指向未监听端口） ----------
++        p1 = free_port()
++        dead = free_port()
++        procs.append(start_orch(p1, str(tmp / "d1"), "http://127.0.0.1:%d/agent-card.json" % dead))
++        b1 = "http://127.0.0.1:%d" % p1
++        assert wait_ready(b1 + "/api/health"), "实例1 未就绪"
++
++        # ---------- 实例 2：能力目录为空 ----------
++        p2 = free_port()
++        procs.append(start_orch(p2, str(tmp / "d2"), card_base + "/empty-agent-card.json"))
++        b2 = "http://127.0.0.1:%d" % p2
++        assert wait_ready(b2 + "/api/health"), "实例2 未就绪"
++
++        # ---------- 实例 3：模型未连接（真实模型通道未授权） ----------
++        p3 = free_port()
++        procs.append(start_orch(p3, str(tmp / "d3"), card_base + "/agent-card.json", "remote"))
++        b3 = "http://127.0.0.1:%d" % p3
++        assert wait_ready(b3 + "/api/health"), "实例3 未就绪"
++
++        # ---------- 实例 4：正常目录（写能力 + 停用能力 + 审批/处理） ----------
++        p4 = free_port()
++        procs.append(start_orch(p4, str(tmp / "d4"), card_base + "/agent-card.json"))
++        b4 = "http://127.0.0.1:%d" % p4
++        assert wait_ready(b4 + "/api/health"), "实例4 未就绪"
++
++        with sync_playwright() as pw:
++            br = pw.chromium.launch(executable_path=EXE)
++            errs = []
++
++            # ================= G. 能力目录不可用 =================
++            pg = br.new_page(viewport={"width": 1600, "height": 950})
++            pg.on("pageerror", lambda e: errs.append("G:" + str(e)))
++            pg.goto(b1 + "/app")
++            pg.wait_for_timeout(2200)
++            pg.click("#newManualBtn")
++            pg.wait_for_timeout(800)
++            lib = pg.inner_text("#libScroll")
++            ck("G01 能力目录不可用时明确提示（区别于目录为空）",
++               "能力目录不可用" in lib and "能力目录为空" not in lib, lib[:130].replace("\n", " "))
++            ck("G02 不可用时不回退任何样例能力",
++               pg.eval_on_selector_all('#libScroll .lib-item[data-kind="cap"]', "e=>e.length") == 0,
++               "capItems=%d" % pg.eval_on_selector_all('#libScroll .lib-item[data-kind="cap"]', "e=>e.length"))
++            ck("G03 编排内置控制仍可用（人工路径不受影响）",
++               pg.eval_on_selector_all('#libScroll .lib-item[data-kind="human_gate"]', "e=>e.length") == 1
++               and pg.eval_on_selector_all('#libScroll .lib-item[data-kind="human_task"]', "e=>e.length") == 1)
++            if pg.locator("#cobuildBtn").count():
++                pg.click("#cobuildBtn")
++                pg.wait_for_timeout(500)
++                pg.fill("#aiText", "把设备巡检异常整理后交人工确认")
++                pg.click("#aiGoBtn")
++                pg.wait_for_timeout(2200)
++                res = pg.inner_text("#aiResult")
++                ck("G04 目录不可用时共建建议如实标注不可用且不编造能力",
++                   "能力目录不可用" in res and "编造" in res, res[:150].replace("\n", " "))
++            shot(pg, "30-catalog-unavailable")
++            pg.close()
++
++            # ================= H. 能力目录为空 =================
++            pg = br.new_page(viewport={"width": 1600, "height": 950})
++            pg.on("pageerror", lambda e: errs.append("H:" + str(e)))
++            pg.goto(b2 + "/app")
++            pg.wait_for_timeout(2200)
++            pg.click("#newManualBtn")
++            pg.wait_for_timeout(800)
++            lib2 = pg.inner_text("#libScroll")
++            ck("H01 能力目录为空时提示为空（区别于不可用）",
++               "能力目录为空" in lib2 and "能力目录不可用" not in lib2, lib2[:130].replace("\n", " "))
++            ck("H02 目录为空时不回退样例能力",
++               pg.eval_on_selector_all('#libScroll .lib-item[data-kind="cap"]', "e=>e.length") == 0)
++            shot(pg, "31-catalog-empty")
++            pg.close()
++
++            # ================= I. 模型未连接 =================
++            code, body = http_json(b3 + "/api/cobuild/status")
++            st = body.get("data") or {}
++            ck("I01 未授权真实模型如实报告未连接",
++               code == 200 and st.get("modelConnected") is False and st.get("isMock") is False,
++               json.dumps(st, ensure_ascii=False)[:160])
++            pg = br.new_page(viewport={"width": 1600, "height": 950})
++            pg.on("pageerror", lambda e: errs.append("I:" + str(e)))
++            pg.goto(b3 + "/app")
++            pg.wait_for_timeout(2200)
++            ck("I02 界面明确显示未连接模型", "未连接模型" in pg.inner_text("#modelChip"),
++               pg.inner_text("#modelChip"))
++            pg.click("#newAiBtn")
++            pg.wait_for_timeout(1000)
++            ck("I03 未连接模型时仍可进入画布（保留人工路径）", pg.is_visible("#designerView"))
++            pg.fill("#aiText", "把设备巡检异常整理后交人工确认")
++            pg.click("#aiGoBtn")
++            pg.wait_for_timeout(2200)
++            res3 = pg.inner_text("#aiResult")
++            ck("I04 共建明确显示未连接模型且不假装生成方案",
++               "未连接模型" in res3 and "保留人工路径" in res3, res3[:150].replace("\n", " "))
++            ck("I05 未连接模型时不给「带入画布」按钮",
++               pg.locator("#aiAdoptBtn").count() == 0 or pg.is_disabled("#aiAdoptBtn"))
++            nodes_before = pg.eval_on_selector_all("#nodes .node", "e=>e.length")
++            ck("I06 未连接模型时画布保持原状", nodes_before == 2, "nodes=%d" % nodes_before)
++            shot(pg, "32-model-disconnected")
++            # 人工路径仍可添加内置节点
++            pg.click('#libScroll .lib-item[data-kind="human_gate"]')
++            pg.wait_for_timeout(500)
++            ck("I07 未连接模型时人工路径仍可添加节点",
++               pg.eval_on_selector_all("#nodes .node", "e=>e.length") == 3)
++            pg.close()
++
++            # ================= J/K/L/M. 正常目录下的隔离与呈现 =================
++            pg = br.new_page(viewport={"width": 1600, "height": 950})
++            pg.on("pageerror", lambda e: errs.append("J:" + str(e)))
++            pg.goto(b4 + "/app")
++            pg.wait_for_timeout(2200)
++
++            # L：人工审批与人工处理分开
++            pg.click("#newManualBtn")
++            pg.wait_for_timeout(700)
++            lib4 = pg.inner_text("#libScroll")
++            ck("L01 节点库同时提供人工审批与人工处理且分开列出",
++               "人工审批" in lib4 and "人工处理" in lib4)
++            gate = pg.locator('#libScroll .lib-item[data-kind="human_gate"]').first
++            task = pg.locator('#libScroll .lib-item[data-kind="human_task"]').first
++            gate.click(); pg.wait_for_timeout(400)
++            n_gate = pg.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node")
++            props_gate = pg.inner_text("#props")
++            ck("L02 人工审批节点说明为批准/拒绝，不提交业务结果",
++               "人工审批" in props_gate and "不提交业务结果" in props_gate, props_gate[:110].replace("\n", " "))
++            task.click(); pg.wait_for_timeout(400)
++            n_task = pg.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node")
++            props_task = pg.inner_text("#props")
++            ck("L03 人工处理节点说明为提交结构化结果",
++               "人工处理" in props_task and "结构化结果" in props_task, props_task[:110].replace("\n", " "))
++            ck("L04 审批与处理是两个不同节点", n_gate != n_task, "%s vs %s" % (n_gate, n_task))
++            shot(pg, "33-human-gate-vs-task")
++
++            # K：停用能力后不得假装可执行
++            code, body = http_json(b4 + "/api/capabilities/ro-sum@v1/disable", "POST", {"reason": "边界验收停用"})
++            ck("K01 能力可被停用", code == 200, json.dumps(body, ensure_ascii=False)[:120])
++            pg.reload()
++            pg.wait_for_timeout(2000)
++            pg.click("#newManualBtn")
++            pg.wait_for_timeout(700)
++            dis = pg.eval_on_selector_all("#libScroll .lib-item.disabled", "e=>e.length")
++            ck("K02 停用能力在节点库中标记不可用", dis >= 1, "disabled=%d" % dis)
++            before = pg.eval_on_selector_all("#nodes .node", "e=>e.length")
++            pg.click("#libScroll .lib-item.disabled", force=True) if dis else None
++            pg.wait_for_timeout(500)
++            after = pg.eval_on_selector_all("#nodes .node", "e=>e.length")
++            ck("K03 不可用能力不能加入画布（不假装可执行）", after == before,
++               "before=%d after=%d" % (before, after))
++            shot(pg, "34-disabled-capability")
++            code, body = http_json(b4 + "/api/capabilities/ro-sum@v1/enable", "POST", {"reason": "边界验收恢复"})
++            ck("K04 能力可恢复启用", code == 200)
++
++            # J：试运行隔离——写能力在 trial 模式被拒绝
++            code, body = http_json(b4 + "/api/capabilities")
++            caps = body.get("data") or []
++            ro = next((c for c in caps if c["capabilityId"] == "ro-sum@v1"), None)
++            wr = next((c for c in caps if c["capabilityId"] == "wr-send@v1"), None)
++            ck("J00 合成能力卡已登记（只读 + 写入）", bool(ro) and bool(wr))
++
++            def mk_flow(cap_id, fid):
++                return {
++                    "flowId": fid, "version": 1, "status": "draft", "name": fid,
++                    "nodes": [
++                        {"id": "start", "type": "start", "title": "开始"},
++                        {"id": "n1", "type": "capability", "title": "能力",
++                         "capabilityId": cap_id, "paramMap": {"ref": "$.start.ref"}},
++                        {"id": "end", "type": "end", "title": "结束"},
++                    ],
++                    "edges": [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++                }
++
++            code, body = http_json(b4 + "/api/runs/draft-trial", "POST",
++                                   {"flow": mk_flow("wr-send@v1", "flow.boundary.write"),
++                                    "input": {"ref": "x"}})
++            d = body.get("data") or {}
++            err = body.get("error") or d.get("error") or ""
++            ck("J01 写能力在试运行模式被拒绝（不产生副作用）",
++               body.get("ok") is False or d.get("status") == "blocked",
++               "ok=%s status=%s err=%s" % (body.get("ok"), d.get("status"), str(err)[:90]))
++            ck("J02 拒绝原因如实说明写范围", "写" in str(err) or "write" in str(err).lower(), str(err)[:120])
++
++            code, body = http_json(b4 + "/api/runs/draft-trial", "POST",
++                                   {"flow": mk_flow("ro-sum@v1", "flow.boundary.read"),
++                                    "input": {"ref": "x"}})
++            d = body.get("data") or {}
++            ck("J03 只读能力草稿试运行可执行", body.get("ok") is True and d.get("status") == "done",
++               "status=%s" % d.get("status"))
++            ck("J04 草稿试运行带 draftTrial 标识", d.get("draftTrial") is True)
++
++            # M：草稿试运行不进正式运行历史
++            code, body = http_json(b4 + "/api/runs")
++            runs = body.get("data") or []
++            ck("M01 草稿试运行不进入正式运行历史", len(runs) == 0, "runs=%d" % len(runs))
++            runs_dir = Path(tmp / "d4" / "runs")
++            trials_dir = Path(tmp / "d4" / "draft_trials")
++            ck("M02 正式运行目录为空",
++               (not runs_dir.exists()) or len(list(runs_dir.glob("*.json"))) == 0,
++               "runs=%d" % (len(list(runs_dir.glob("*.json"))) if runs_dir.exists() else 0))
++            ck("M03 草稿试运行独立落盘", trials_dir.exists() and len(list(trials_dir.glob("*.json"))) >= 1,
++               "trials=%d" % (len(list(trials_dir.glob("*.json"))) if trials_dir.exists() else 0))
++
++            # 正式执行入口仍只认已发布版本（既有安全语义未被削弱）
++            code, body = http_json(b4 + "/api/runs", "POST",
++                                   {"flowId": "flow.boundary.read", "version": 1, "mode": "trial",
++                                    "input": {"ref": "x"}})
++            ck("M04 正式执行入口仍拒绝未发布草稿（既有安全语义未削弱）",
++               body.get("ok") is False and "未发布" in str(body.get("error")),
++               str(body.get("error"))[:90])
++
++            shot(pg, "35-boundary-normal")
++            pg.close()
++
++            real = [e for e in errs if "favicon" not in str(e).lower()]
++            ck("N01 边界场景全程无浏览器脚本错误", len(real) == 0, str(real[:3]))
++            br.close()
++
++    finally:
++        for p in procs:
++            try:
++                p.terminate()
++                p.wait(timeout=5)
++            except Exception:
++                try:
++                    p.kill()
++                except Exception:
++                    pass
++        for s in servers:
++            try:
++                s.shutdown()
++            except Exception:
++                pass
++        shutil.rmtree(tmp, ignore_errors=True)
++
++    print("\n==== SUMMARY ====")
++    print("PASS=%d FAIL=%d NOTE=%d" % (len(OK), len(BAD), len(NOTE)))
++    if BAD:
++        print("FAILED:")
++        for x in BAD:
++            print("  - " + x)
++    if NOTE:
++        print("NOTES:")
++        for x in NOTE:
++            print("  - " + x)
++    return 1 if BAD else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/verify_b1_product.py
+@@ -0,0 +1,540 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-首版 · 产品入口真实点击验收。
++
++前置：verify/start_b1_env.py 已启动（编排 28901 + 适配器 + 自动化上游）。
++全部通过真实浏览器点击完成，不直调接口替代点击；接口仅用于独立核对展示数据。
++
++覆盖实施令验收标准：
++A. 空库人工建立只读汇总流程全链路（映射/连线/保存/刷新重开/试运行/发布/返回/修改稿不影响旧版/校验失败定位修复）
++B. AI 共建（不同目标：设备巡检异常整理后交人工确认）→ 确认生成/手改/再共建/取消/采纳/撤销/保存重开/人工修改保留
++C. 复用推荐优先、缺能力可存草稿不声称已发送、模型降级明确
++D. 来源上下文正向/反向字段保留，不触发作业
++E. 旧产品路径回归 + 浏览器脚本错误核对
++"""
++from __future__ import annotations
++
++import json
++import os
++import sys
++import time
++import urllib.request
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++BASE = os.environ.get("B1_BASE", "http://127.0.0.1:28901")
++APP = BASE + "/app"
++SHOTS = Path(os.environ.get("B1_SHOTS", str(Path(__file__).resolve().parent.parent / "evidence" / "b1-shots")))
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++EXE = "C:/Users/sjw/AppData/Local/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe"
++
++OK, BAD, NOTE = [], [], []
++
++
++def ck(name, cond, detail=""):
++    (OK if cond else BAD).append(name)
++    print(("PASS " if cond else "FAIL ") + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def note(name, detail=""):
++    NOTE.append("%s  %s" % (name, detail))
++    print("NOTE " + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def http_json(url, method="GET", body=None):
++    data = None if body is None else json.dumps(body).encode("utf-8")
++    req = urllib.request.Request(url, data=data, method=method,
++                                 headers={"Content-Type": "application/json"})
++    try:
++        with urllib.request.urlopen(req, timeout=15) as r:
++            return r.status, json.loads(r.read().decode("utf-8"))
++    except urllib.error.HTTPError as e:
++        try:
++            return e.code, json.loads(e.read().decode("utf-8"))
++        except Exception:
++            return e.code, {}
++    except Exception as e:
++        return 0, {"error": str(e)}
++
++
++def shot(page, name):
++    p = SHOTS / (name + ".png")
++    page.screenshot(path=str(p), full_page=False)
++    return p
++
++
++def main() -> int:
++    with sync_playwright() as p:
++        b = p.chromium.launch(executable_path=EXE)
++        page = b.new_page(viewport={"width": 1600, "height": 950})
++        errs = []
++        page.on("pageerror", lambda e: errs.append(str(e)))
++        page.on("console", lambda m: errs.append("console.error: " + m.text)
++                if m.type == "error" else None)
++
++        # ================= A. 空库目录 → 人工创建只读汇总流程 =================
++        page.goto(APP)
++        page.wait_for_timeout(1500)
++
++        code, body = http_json(BASE + "/api/flows")
++        flows0 = body.get("data") or []
++        ck("A01 初始目录可访问且为空库", code == 200 and len(flows0) == 0, "flows=%d" % len(flows0))
++        ck("A02 目录页默认展示且引导新建",
++           page.is_visible("#catalogView") and page.is_visible("#catEmpty"),
++           "empty=%s" % page.is_visible("#catEmpty"))
++        ck("A03 新建仅两个入口（人工创建 / AI 共建）",
++           page.is_visible("#newManualBtn") and page.is_visible("#newAiBtn")
++           and page.eval_on_selector_all("#catalogView button", "e=>e.length") <= 6,
++           "buttons=%d" % page.eval_on_selector_all("#catalogView button", "e=>e.length"))
++        shot(page, "01-catalog-empty")
++
++        # 人工创建
++        page.click("#newManualBtn")
++        page.wait_for_timeout(700)
++        ck("A04 人工创建进入设计画布", page.is_visible("#designerView") and not page.is_visible("#catalogView"))
++        ck("A05 画布含 start/end 两个基础节点",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 2,
++           "nodes=%d" % page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++        ck("A06 左侧区分编排内置控制与能力中心可用能力",
++           "编排内置控制" in page.inner_text("#libScroll") and "能力中心可用能力" in page.inner_text("#libScroll"))
++        shot(page, "02-designer-empty")
++
++        # 填流程属性
++        page.fill("#fName", "库存只读汇总")
++        page.dispatch_event("#fName", "change")
++        page.fill("#fPurpose", "按快照只读汇总库存数量，供人工核对")
++        page.dispatch_event("#fPurpose", "change")
++        ck("A07 流程名称与用途可填写",
++           page.input_value("#fName") == "库存只读汇总")
++
++        # 搜索能力
++        page.fill("#libSearch", "inventory")
++        page.wait_for_timeout(300)
++        items = page.eval_on_selector_all("#libScroll .lib-item", "e=>e.length")
++        ck("A08 节点库可按关键词搜索能力", items >= 1, "items=%d" % items)
++        page.fill("#libSearch", "")
++        page.wait_for_timeout(200)
++
++        # 添加能力节点（点击添加）
++        cap_item = page.locator('#libScroll .lib-item[data-kind="cap"]').first
++        cap_item.click()
++        page.wait_for_timeout(500)
++        ck("A09 点击能力卡可加入画布",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 3,
++           "nodes=%d" % page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++        ck("A10 节点已自动选中并显示属性面板",
++           page.is_visible("#props") and page.locator("#nodes .node.selected").count() == 1)
++        shot(page, "03-node-added")
++
++        # 映射输入（按契约渲染：snapshot_ref 必填）
++        n_map = page.locator("#props [data-map]").count()
++        ck("A11 属性面板按契约渲染输入项并标必填",
++           page.locator('#props [data-map="snapshot_ref"]').count() == 1
++           and n_map >= 1
++           and page.locator('#props .map-row .mk .req').count() >= 1
++           and "契约必填" in page.inner_text("#props"),
++           "mapInputs=%d reqMarks=%d" % (n_map, page.locator('#props .map-row .mk .req').count()))
++        page.fill('#props [data-map="snapshot_ref"]', "$.start.snapshot_ref")
++        page.dispatch_event('#props [data-map="snapshot_ref"]', "change")
++        page.wait_for_timeout(300)
++        ck("A12 输入映射已写入且不再标记缺失",
++           page.eval_on_selector('#props [data-map="snapshot_ref"]', "e=>e.value") == "$.start.snapshot_ref"
++           and page.eval_on_selector('#props [data-map="snapshot_ref"]', "e=>!e.classList.contains('missing')"))
++        ck("A13 高级设置默认收起（超时重试不外露）",
++           page.eval_on_selector("#props details.adv", "e=>!e.open"))
++        shot(page, "04-param-mapped")
++
++        # 加号连线：start → n1 → end
++        nid = page.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node")
++        page.click('#nodes .node[data-node="start"] .n-port.out')
++        page.wait_for_timeout(250)
++        page.click('#nodes .node[data-node="%s"]' % nid)
++        page.wait_for_timeout(350)
++        page.click('#nodes .node[data-node="%s"] .n-port.out' % nid)
++        page.wait_for_timeout(250)
++        page.click('#nodes .node[data-node="end"]')
++        page.wait_for_timeout(350)
++        edges = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        ck("A14 节点加号点选目标可完成连线", edges == 2, "edges=%d" % edges)
++        shot(page, "05-connected")
++
++        # 撤销 / 重做
++        page.click("#undoBtn")
++        page.wait_for_timeout(300)
++        e_after_undo = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        page.click("#redoBtn")
++        page.wait_for_timeout(300)
++        e_after_redo = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        ck("A15 撤销重做生效", e_after_undo == 1 and e_after_redo == 2,
++           "undo=%d redo=%d" % (e_after_undo, e_after_redo))
++
++        # 缩放
++        page.click("#zoomOut")
++        page.wait_for_timeout(200)
++        z1 = page.inner_text("#zoomVal")
++        page.click("#zoomIn")
++        page.wait_for_timeout(200)
++        z2 = page.inner_text("#zoomVal")
++        page.click("#zoomFit")
++        page.wait_for_timeout(200)
++        ck("A16 缩放可用", z1 != "100%" and z2 == "100%", "%s -> %s" % (z1, z2))
++
++        # 校验失败定位：真正删除一条连线造成断路（选中边 → 属性面板删除）
++        page.click('#edges [data-edge="1"]')
++        page.wait_for_timeout(300)
++        ck("A17a 选中连线后属性面板显示连线配置", page.locator("#delEdgeBtn").count() == 1)
++        page.click("#delEdgeBtn")
++        page.wait_for_timeout(400)
++        e_broken = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        page.click("#validateBtn")
++        page.wait_for_timeout(900)
++        val_txt = page.inner_text("#stText")
++        ck("A17 断路时校验未通过并定位", e_broken == 1 and "未通过" in val_txt,
++           "edges=%d %s" % (e_broken, val_txt))
++        bad_marks = page.eval_on_selector_all("#nodes .node.bad", "e=>e.length")
++        ck("A18 校验问题在画布上高亮定位", bad_marks >= 1, "bad=%d" % bad_marks)
++        shot(page, "06-validation-fail")
++        # 修复：撤销恢复连线
++        page.click("#undoBtn")
++        page.wait_for_timeout(400)
++        e_fixed = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        page.click("#validateBtn")
++        page.wait_for_timeout(900)
++        ck("A19 修复后校验通过", e_fixed == 2 and "通过" in page.inner_text("#stText"),
++           "edges=%d %s" % (e_fixed, page.inner_text("#stText")))
++
++        # 保存草稿
++        page.click("#saveBtn")
++        page.wait_for_timeout(900)
++        code, body = http_json(BASE + "/api/flows")
++        saved = [f for f in (body.get("data") or [])]
++        ck("A20 保存草稿落盘", code == 200 and len(saved) == 1 and saved[0]["status"] == "draft",
++           json.dumps(saved, ensure_ascii=False)[:180])
++        flow_id = saved[0]["flowId"] if saved else ""
++        ck("A21 保存后仍为草稿状态", page.inner_text("#wfStatus").startswith("草稿"),
++           page.inner_text("#wfStatus"))
++        shot(page, "07-saved")
++
++        # 刷新重开
++        page.reload()
++        page.wait_for_timeout(1500)
++        ck("A22 刷新后回到目录且草稿仍在",
++           page.is_visible("#catalogView") and page.locator(".card").count() == 1,
++           "cards=%d" % page.locator(".card").count())
++        ck("A23 目录卡片展示名称/状态/版本/创建来源/最近修改",
++           all(x in page.inner_text(".card") for x in ["库存只读汇总", "草稿", "v1", "人工创建"]))
++        shot(page, "08-catalog-one")
++        page.click(".card")
++        page.wait_for_timeout(1000)
++        ck("A24 重开后画布内容完整",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 3
++           and page.eval_on_selector_all("#edges [data-edge]", "e=>e.length") == 2,
++           "nodes=%d edges=%d" % (page.eval_on_selector_all("#nodes .node", "e=>e.length"),
++                                   page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")))
++        nid2 = page.eval_on_selector_all("#nodes .node", "e=>e.map(x=>x.dataset.node).find(x=>x!=='start'&&x!=='end')")
++        page.click('#nodes .node[data-node="%s"]' % nid2)
++        page.wait_for_timeout(500)
++        ck("A25 重开后输入映射保留",
++           page.locator('#props [data-map="snapshot_ref"]').count() == 1
++           and page.eval_on_selector('#props [data-map="snapshot_ref"]', "e=>e.value") == "$.start.snapshot_ref",
++           "node=%s" % nid2)
++        shot(page, "09-reopened")
++
++        # 试运行
++        e_pre = page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++        ck("A25b 试运行前连线完整", e_pre == 2, "edges=%d" % e_pre)
++        page.click("#trialBtn")
++        page.wait_for_timeout(500)
++        page.fill("#trialInput", json.dumps({"snapshot_ref": "snap-2026w1"}, ensure_ascii=False))
++        shot(page, "10-trial-dialog")
++        page.click("#mRun")
++        page.wait_for_timeout(2500)
++        modal_txt = page.inner_text(".modal") if page.locator(".modal").count() else ""
++        ck("A26 试运行返回实际输入输出与节点状态",
++           "步骤" in modal_txt and "输入" in modal_txt and "输出" in modal_txt,
++           modal_txt[:120].replace("\n", " "))
++        ck("A27 试运行显示运行号与可读的业务结果四态",
++           "运行号" in modal_txt and "业务结果" in modal_txt
++           and "[object Object]" not in modal_txt
++           and any(x in modal_txt for x in ["业务目标已完成", "部分完成", "业务目标未完成", "仅流程结束"]),
++           modal_txt[:150].replace("\n", " "))
++        ck("A27b 草稿试运行明确标识且不进正式历史",
++           "草稿试运行" in modal_txt and "不写入正式运行历史" in modal_txt)
++        shot(page, "11-trial-result")
++        # 核对真实调用（只读能力真实返回）
++        total_ok = ("total_qty" in modal_txt) or ("540" in modal_txt)
++        ck("A28 试运行显示真实能力输出（非写死）", total_ok,
++           "含 total_qty=%s" % ("total_qty" in modal_txt))
++        page.click("#mClose")
++        page.wait_for_timeout(300)
++
++        # 发布
++        page.click("#publishBtn")
++        page.wait_for_timeout(900)
++        ck("A29 发布前有人工确认", page.locator(".modal").count() == 1
++           and "确认发布" in page.inner_text(".modal"))
++        shot(page, "12-publish-confirm")
++        page.click("#mYes")
++        page.wait_for_timeout(1500)
++        code, body = http_json(BASE + "/api/flows/%s/versions" % flow_id)
++        vers = body.get("data") or []
++        ck("A30 发布成功并产生版本", code == 200 and len(vers) == 1, json.dumps(vers, ensure_ascii=False)[:150])
++        ck("A31 发布后状态为已发布", "已发布" in page.inner_text("#wfStatus"), page.inner_text("#wfStatus"))
++        shot(page, "13-published")
++
++        # 返回目录检查版本
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1200)
++        ck("A32 发布后返回目录且状态更新为已发布",
++           page.is_visible("#catalogView") and "已发布" in page.inner_text(".card"),
++           page.inner_text(".card")[:100].replace("\n", " "))
++        shot(page, "14-catalog-published")
++
++        # 修改稿不影响旧版
++        page.click(".card")
++        page.wait_for_timeout(900)
++        page.fill("#fPurpose", "修改稿：增加单位分组说明")
++        page.dispatch_event("#fPurpose", "change")
++        page.click("#saveBtn")
++        page.wait_for_timeout(900)
++        code, body = http_json(BASE + "/api/flows/%s/versions/1" % flow_id)
++        v1 = body.get("data") or {}
++        ck("A33 新建修改稿不影响已发布旧版",
++           code == 200 and v1.get("purpose") == "按快照只读汇总库存数量，供人工核对",
++           "v1.purpose=%s" % v1.get("purpose"))
++        code, body = http_json(BASE + "/api/flows/%s/draft" % flow_id)
++        draft = body.get("data") or {}
++        ck("A34 修改稿作为新草稿版本存在",
++           draft.get("version") == 2 and draft.get("purpose") == "修改稿：增加单位分组说明",
++           "draft v%s" % draft.get("version"))
++        shot(page, "15-modified-draft")
++
++        # ================= B. AI 共建 =================
++        page.click("#backCatBtn")
++        page.wait_for_timeout(600)
++        page.click("#newAiBtn")
++        page.wait_for_timeout(1200)
++        ck("B01 AI 共建进入同一设计画布并打开共建面板",
++           page.is_visible("#designerView") and page.is_visible("#aiPanel"))
++        ck("B02 模型状态如实显示（规则演练/未连接模型）",
++           ("规则演练" in page.inner_text("#modelChip")) or ("未连接模型" in page.inner_text("#modelChip")),
++           page.inner_text("#modelChip"))
++        shot(page, "16-cobuild-open")
++
++        page.fill("#aiText", "把设备巡检异常整理后交人工确认")
++        page.click("#aiGoBtn")
++        page.wait_for_timeout(2500)
++        res_txt = page.inner_text("#aiResult")
++        ck("B03 给出拟建步骤", "拟建步骤" in res_txt and page.locator("#aiResult .step-row").count() >= 1,
++           "steps=%d" % page.locator("#aiResult .step-row").count())
++        ck("B04 给出待确认项或能力缺口（如实，不编造能力）",
++           ("待确认项" in res_txt) or ("能力缺口" in res_txt) or ("没有可直接复用" in res_txt))
++        ck("B05 明确标注非真实 AI（演练）",
++           ("规则演练" in res_txt) or ("模拟模型" in res_txt) or ("非真实" in res_txt),
++           res_txt[:90].replace("\n", " "))
++        shot(page, "17-cobuild-suggestion")
++
++        # 记录第一次建议的步骤数，供"换目标建议随之变化"对比
++        steps_a = page.locator("#aiResult .step-row").count()
++
++        # 带入画布
++        if page.locator("#aiAdoptBtn").count() and not page.is_disabled("#aiAdoptBtn"):
++            page.click("#aiAdoptBtn")
++            page.wait_for_timeout(900)
++            ck("B06 确认后结构化方案带入同一画布",
++               page.eval_on_selector_all("#nodes .node", "e=>e.length") >= 3,
++               "nodes=%d" % page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++            shot(page, "18-cobuild-adopted")
++
++            # 手改：给某个节点改标题
++            target = page.locator("#nodes .node").nth(1)
++            target.click()
++            page.wait_for_timeout(400)
++            page.fill("#nTitle", "人工确认巡检异常")
++            page.dispatch_event("#nTitle", "change")
++            page.wait_for_timeout(300)
++            ck("B07 带入后可手工修改", page.eval_on_selector("#nodes .node.selected .n-title", "e=>e.textContent") == "人工确认巡检异常")
++
++            # 再共建：按指令修改 → 预览差异 → 取消
++            page.fill("#aiText", "在人工确认后再加一个汇总步骤")
++            page.click("#aiEditBtn")
++            page.wait_for_timeout(2500)
++            ck("B08 再共建给出修改预览（未落盘）",
++               "修改预览" in page.inner_text("#aiResult") and "未落盘" in page.inner_text("#aiResult"))
++            before_nodes = page.eval_on_selector_all("#nodes .node", "e=>e.length")
++            shot(page, "19-cobuild-diff")
++            page.click("#diffCancel")
++            page.wait_for_timeout(500)
++            after_cancel = page.eval_on_selector_all("#nodes .node", "e=>e.length")
++            ck("B09 取消保持原状",
++               before_nodes == after_cancel
++               and page.eval_on_selector_all("#nodes .node .n-title", "e=>e.map(x=>x.textContent).join('|')").find("人工确认巡检异常") >= 0,
++               "nodes %d -> %d" % (before_nodes, after_cancel))
++
++            # 再发起 → 采纳 → 撤销
++            page.fill("#aiText", "在人工确认后再加一个汇总步骤")
++            page.click("#aiEditBtn")
++            page.wait_for_timeout(2500)
++            if page.locator("#diffApply").count():
++                nodes_before_apply = page.eval_on_selector_all("#nodes .node", "e=>e.length")
++                page.click("#diffApply")
++                page.wait_for_timeout(900)
++                ck("B10 采纳后可撤销（撤销按钮可用）", not page.is_disabled("#undoBtn"))
++                # 人工修改保留检查
++                titles = page.eval_on_selector_all("#nodes .node .n-title", "e=>e.map(x=>x.textContent)")
++                ck("B11 采纳后未涉及的人工配置保留",
++                   any("人工确认巡检异常" in t for t in titles), str(titles)[:140])
++                nodes_after_apply = page.eval_on_selector_all("#nodes .node", "e=>e.length")
++                page.click("#undoBtn")
++                page.wait_for_timeout(600)
++                nodes_after_undo = page.eval_on_selector_all("#nodes .node", "e=>e.length")
++                titles_undo = page.eval_on_selector_all("#nodes .node .n-title", "e=>e.map(x=>x.textContent)")
++                ck("B12 撤销采纳后恢复到采纳前结构",
++                   nodes_after_undo == nodes_before_apply
++                   and any("人工确认巡检异常" in t for t in titles_undo),
++                   "before=%d applied=%d undone=%d" % (nodes_before_apply, nodes_after_apply, nodes_after_undo))
++                shot(page, "20-cobuild-undo")
++
++            # 保存重开
++            page.click("#saveBtn")
++            page.wait_for_timeout(900)
++            page.reload()
++            page.wait_for_timeout(1500)
++            ck("B13 保存后刷新重开仍在目录", page.locator(".card").count() >= 2,
++               "cards=%d" % page.locator(".card").count())
++
++        # 换目标后建议随之变化
++        page.click("#newAiBtn")
++        page.wait_for_timeout(900)
++        page.fill("#aiText", "把供应商合同到期提醒汇总成清单")
++        page.click("#aiGoBtn")
++        page.wait_for_timeout(2500)
++        steps_b = page.locator("#aiResult .step-row").count()
++        res_b = page.inner_text("#aiResult")
++        ck("B14 换目标后建议随之变化",
++           steps_b != steps_a or "合同" in res_b or "供应商" in res_b,
++           "stepsA=%d stepsB=%d" % (steps_a, steps_b))
++        shot(page, "21-cobuild-changed-goal")
++
++        # 缺能力时可存草稿，不声称已发送
++        page.click("#aiAdoptBtn") if (page.locator("#aiAdoptBtn").count() and not page.is_disabled("#aiAdoptBtn")) else None
++        page.wait_for_timeout(900)
++        page.fill("#fName", "合同到期提醒（缺口草稿）")
++        page.dispatch_event("#fName", "change")
++        page.click("#saveBtn")
++        page.wait_for_timeout(900)
++        txt = page.inner_text("body")
++        ck("B15 缺发送能力时可存草稿且不声称已发送",
++           "已发送" not in txt and "发送成功" not in txt,
++           "草稿已保存")
++        shot(page, "22-gap-draft")
++
++        # ================= C. 复用推荐优先 =================
++        page.click("#backCatBtn")
++        page.wait_for_timeout(700)
++        page.click("#newAiBtn")
++        page.wait_for_timeout(900)
++        page.fill("#aiText", "按快照只读汇总库存数量")
++        page.click("#aiGoBtn")
++        page.wait_for_timeout(2500)
++        reuse_txt = page.inner_text("#aiResult")
++        ck("C01 已有适配流程时优先推荐复用",
++           "可复用流程" in reuse_txt and ("建议优先复用" in reuse_txt or "需确认" in reuse_txt),
++           reuse_txt[:110].replace("\n", " "))
++        ck("C02 复用推荐给出理由", "·" in reuse_txt or "相似度" in reuse_txt)
++        shot(page, "23-reuse-recommend")
++
++        # ================= D. 来源上下文（正向/反向），不触发作业 =================
++        page.click("#backCatBtn")
++        page.wait_for_timeout(600)
++        page.click("#newManualBtn")
++        page.wait_for_timeout(700)
++        page.click("#props details.adv summary")
++        page.wait_for_timeout(300)
++        page.select_option("#scDir", "forward")
++        page.fill("#scVer", "S-2026Q4-v2")
++        page.fill("#scMeasure", "M-017")
++        page.fill("#scGoal", "降低库存积压")
++        page.dispatch_event("#scGoal", "change")
++        page.wait_for_timeout(300)
++        page.fill("#fName", "正向上下文验证")
++        page.dispatch_event("#fName", "change")
++        page.click("#saveBtn")
++        page.wait_for_timeout(900)
++        code, body = http_json(BASE + "/api/flows")
++        fwd = [f for f in (body.get("data") or []) if f.get("name") == "正向上下文验证"]
++        sc = (fwd[0].get("sourceContext") or {}) if fwd else {}
++        ck("D01 正向上下文字段保留",
++           bool(fwd) and sc.get("direction") == "forward" and sc.get("strategyVersion") == "S-2026Q4-v2"
++           and sc.get("measureId") == "M-017" and sc.get("goal") == "降低库存积压",
++           json.dumps(sc, ensure_ascii=False))
++        code, body = http_json(BASE + "/api/runs")
++        runs_before = len(body.get("data") or [])
++        ck("D02 保存来源上下文不触发作业", runs_before == 0, "runs=%d" % runs_before)
++
++        # 反向
++        page.click("#backCatBtn")
++        page.wait_for_timeout(600)
++        page.click("#newManualBtn")
++        page.wait_for_timeout(700)
++        page.click("#props details.adv summary")
++        page.wait_for_timeout(300)
++        page.select_option("#scDir", "reverse")
++        page.fill("#scGoal", "从目标反向建设：库存周转达标")
++        page.dispatch_event("#scGoal", "change")
++        page.fill("#fName", "反向上下文验证")
++        page.dispatch_event("#fName", "change")
++        page.click("#saveBtn")
++        page.wait_for_timeout(900)
++        code, body = http_json(BASE + "/api/flows")
++        rev = [f for f in (body.get("data") or []) if f.get("name") == "反向上下文验证"]
++        sc2 = (rev[0].get("sourceContext") or {}) if rev else {}
++        ck("D03 反向上下文字段保留", bool(rev) and sc2.get("direction") == "reverse",
++           json.dumps(sc2, ensure_ascii=False))
++        ck("D04 正向反向共用同一结构且无第三个创建按钮",
++           set(sc.keys()) == set(sc2.keys()) and page.eval_on_selector_all(
++               "#catalogView .cat-actions button", "e=>e.length") == 2)
++        ck("D05 独立创建无需策略数据",
++           any((f.get("sourceContext") is None) for f in (body.get("data") or [])))
++        shot(page, "24-source-context")
++
++        # ================= E. 旧产品路径回归 =================
++        app_errs = list(errs)  # 旧页之前的全部错误均来自新版 /app
++        page.goto(BASE + "/")
++        page.wait_for_timeout(1800)
++        ck("E01 旧产品页仍可访问（未被覆盖）",
++           "能力目录" in page.inner_text("body") or "Agent 编排" in page.inner_text("body"),
++           page.title())
++        shot(page, "25-old-page-regression")
++        old_errs = errs[len(app_errs):]
++
++        # ================= F. 浏览器脚本错误 =================
++        def _real(items):
++            return [e for e in items if "favicon" not in str(e).lower() and "404" not in str(e)]
++
++        ck("F01 新版页面全程无浏览器脚本错误", len(_real(app_errs)) == 0, str(_real(app_errs)[:3]))
++        # 旧页面会探测在用服务端口（8766 / 18793）。隔离环境按纪律不起这些服务，
++        # 因此旧页面出现连接被拒属既有行为、不是本次改动引入的缺陷，如实记录。
++        old_conn = [e for e in _real(old_errs) if "ERR_CONNECTION_REFUSED" in str(e)]
++        note("F02 旧页面在用服务探测失败（既有行为，隔离环境未起 8766/18793）",
++             "count=%d" % len(old_conn))
++
++        b.close()
++
++    print("\n==== SUMMARY ====")
++    print("PASS=%d FAIL=%d NOTE=%d" % (len(OK), len(BAD), len(NOTE)))
++    if BAD:
++        print("FAILED:")
++        for x in BAD:
++            print("  - " + x)
++    if NOTE:
++        print("NOTES:")
++        for x in NOTE:
++            print("  - " + x)
++    return 1 if BAD else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/web/app.html
+@@ -0,0 +1,417 @@
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++<meta charset="UTF-8" />
++<meta name="viewport" content="width=device-width, initial-scale=1" />
++<title>流程设计与共建 · 编排</title>
++<style>
++/* 视觉基准：原型图/浅色版/编排.html（浅色商务风 / 左节点库 / 中画布 / 右属性 / 曲线连线 / 顶部主操作） */
++:root{
++  --bg:#f3f7fc; --bg-2:#f8fbff; --surface:#ffffff; --surface-2:#f4f8fe; --surface-3:#eaf1fb;
++  --line:#e1e9f5; --line-2:#cbd9ec;
++  --t1:#162b48; --t2:#455c7d; --t3:#6b7f9b;
++  --accent:#2f6fed; --accent-2:#1b52cf;
++  --green:#0b8a6e; --red:#c93b3b; --amber:#b26a08; --sky:#1670c8; --violet:#6a4bdd;
++  --r-sm:8px; --r-md:12px; --r-lg:16px;
++  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
++  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
++  --card-border:#dce6f4;
++  --card-shadow:0 3px 5px #233f6810,0 9px 24px #30466f08,inset 0 1px #fff;
++}
++*{box-sizing:border-box;margin:0;padding:0}
++[hidden]{display:none!important}
++html,body{height:100%}
++body{
++  font-family:var(--sans); background:linear-gradient(150deg,#f7faff,#eef3fa 70%) fixed; color:var(--t1);
++  font-size:13px; line-height:1.5; -webkit-font-smoothing:antialiased;
++  display:flex; flex-direction:column; overflow:hidden;
++}
++::-webkit-scrollbar{width:10px;height:10px}
++::-webkit-scrollbar-track{background:transparent}
++::-webkit-scrollbar-thumb{background:#c7d6ea;border-radius:10px;border:3px solid transparent;background-clip:content-box}
++::-webkit-scrollbar-thumb:hover{background:#a9bfdb;background-clip:content-box}
++button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:none;cursor:pointer}
++input,textarea,select{font-family:inherit;font-size:inherit;color:inherit;background:none;border:none;outline:none}
++:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
++
++/* ---------- topbar ---------- */
++.topbar{
++  flex:0 0 56px; display:flex; align-items:center; gap:16px; padding:0 18px;
++  border-bottom:1px solid #e2e9f4; background:#fff; box-shadow:0 2px 12px #1b447809; z-index:20;
++}
++.brand{display:flex; align-items:center; gap:10px; flex:0 0 auto}
++.logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#3b76ff,#174dcc);box-shadow:0 4px 10px #205ed830;position:relative}
++.logo::after{content:"";position:absolute;inset:7px;border-radius:3px;background:radial-gradient(circle at 30% 30%,#fff,rgba(255,255,255,.25));opacity:.9}
++.brand-name{font-size:14px;font-weight:650;letter-spacing:.2px;color:#172b48}
++.crumb{color:var(--t3);font-size:12.5px;display:flex;align-items:center;gap:8px}
++.crumb::before{content:"";width:1px;height:14px;background:var(--line-2)}
++.wf-name{display:flex;align-items:center;gap:8px;padding:5px 11px;border-radius:9px;background:#fff;border:1px solid #d9e3f2;box-shadow:0 2px 4px #1938650a;font-size:12.5px;font-weight:550;color:var(--t1)}
++.wf-name .ver{font-family:var(--mono);font-size:10px;color:#647695;padding:1px 5px;border-radius:4px;background:#eef4fc;border:1px solid #dce6f4}
++.wf-name .edit{color:var(--t3);font-size:11px}
++.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex:0 0 auto}
++.ai-btn{
++  display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:550;
++  color:#155abf;background:linear-gradient(135deg,#ebf3ff,#e4edff); border:1px solid #c9dcfb; box-shadow:0 2px 4px #1938650a; transition:.15s;
++}
++.ai-btn:hover{background:linear-gradient(135deg,#e1edff,#dbe7ff);border-color:#81abfb;box-shadow:0 0 0 3px rgba(50,118,255,.11)}
++.ai-btn[disabled]{opacity:.55;cursor:not-allowed}
++.btn{height:32px;padding:0 13px;border-radius:9px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;color:#254265;background:#fff;border:1px solid #d9e3f2;box-shadow:0 2px 3px #1938650a;transition:.15s}
++.btn:hover{background:#f0f6ff;border-color:#81abfb;color:#1559cc}
++.btn[disabled]{opacity:.5;cursor:not-allowed}
++.btn.accent{color:#fff;background:linear-gradient(165deg,#3276ff,#1752d4);border-color:#215fe0;box-shadow:0 3px 7px #225bc32b,inset 0 1px #ffffff40}
++.btn.accent:hover{transform:translateY(-1px);color:#fff;background:linear-gradient(165deg,#3276ff,#1752d4);box-shadow:0 5px 12px #225bc33d,inset 0 1px #ffffff40}
++.btn.sm{height:28px;padding:0 10px;font-size:12px}
++.btn.danger{color:var(--red);border-color:#f0c9c9}
++.btn.danger:hover{background:#fdf3f3;border-color:#e39b9b;color:var(--red)}
++.conn-chip{font-size:11.5px;padding:3px 9px;border-radius:20px;border:1px solid var(--line-2);color:var(--t3);background:#fff;white-space:nowrap}
++.conn-chip.ok{color:var(--green);border-color:#b9e5d9;background:#f1fbf8}
++.conn-chip.err{color:var(--red);border-color:#efc9c9;background:#fdf5f5}
++
++.main{flex:1;display:flex;min-height:0}
++
++/* ---------- 目录页 ---------- */
++.catalog{flex:1;display:flex;flex-direction:column;min-height:0;padding:22px 26px 0}
++.cat-head{display:flex;align-items:flex-end;gap:16px;margin-bottom:16px}
++.cat-title{font-size:19px;font-weight:650;color:var(--t1);letter-spacing:.2px}
++.cat-sub{font-size:12px;color:var(--t3);margin-top:3px}
++.cat-actions{margin-left:auto;display:flex;gap:10px}
++.cat-filters{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
++.f-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:9px;background:#fff;border:1px solid #d9e3f2;min-width:260px;transition:.15s}
++.f-search:focus-within{border-color:#81abfb;box-shadow:0 0 0 3px rgba(50,118,255,.13)}
++.f-search input{flex:1;font-size:12.5px;color:var(--t1);min-width:0}
++.f-search input::placeholder{color:#7d90aa}
++.f-sel{height:34px;padding:0 10px;border-radius:9px;background:#fff;border:1px solid #d9e3f2;font-size:12.5px;color:var(--t2);cursor:pointer}
++.f-count{margin-left:auto;font-size:12px;color:var(--t3);font-family:var(--mono)}
++.cat-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px;align-content:start;padding-bottom:26px}
++.card{background:#fff;border:1px solid var(--card-border);border-radius:var(--r-lg);box-shadow:var(--card-shadow);padding:15px 16px;cursor:pointer;transition:.16s;display:flex;flex-direction:column;gap:9px;min-height:132px}
++.card:hover{border-color:#81abfb;transform:translateY(-2px);box-shadow:0 8px 16px #233f6814,0 18px 34px #2458c116}
++.card-top{display:flex;align-items:flex-start;gap:10px}
++.card-ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;flex:0 0 auto;background:#eaf3ff;color:#155abf}
++.card-ico.ai{background:#f1edff;color:#6842d9}
++.card-name{font-size:13.5px;font-weight:600;color:var(--t1);line-height:1.4;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
++.card-purpose{font-size:12px;color:var(--t3);line-height:1.55;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:37px}
++.card-meta{display:flex;align-items:center;gap:8px;margin-top:auto;flex-wrap:wrap}
++.chip{font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line-2);color:var(--t2);background:#f8fbff;white-space:nowrap}
++.chip.mono{font-family:var(--mono);font-size:10.5px}
++.chip.published{color:var(--green);border-color:#b9e5d9;background:#f1fbf8}
++.chip.draft{color:var(--amber);border-color:#efc26c;background:#fffaf0}
++.chip.src-ai{color:var(--violet);border-color:#d9cdfb;background:#f7f4ff}
++.chip.src-manual{color:#155abf;border-color:#c9dcfb;background:#f2f7ff}
++.card-time{margin-left:auto;font-size:11px;color:var(--t3);font-family:var(--mono)}
++.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--t3);padding:40px}
++.empty-ico{width:56px;height:56px;border-radius:16px;background:#eaf1fb;display:grid;place-items:center;color:#7f97b8}
++.empty h3{font-size:15px;font-weight:600;color:var(--t2)}
++.empty p{font-size:12.5px;max-width:420px;text-align:center;line-height:1.7}
++
++/* ---------- 设计器 ---------- */
++.library{flex:0 0 268px;width:268px;display:flex;flex-direction:column;min-height:0;border-right:1px solid #dfe7f3;background:var(--bg-2)}
++.lib-head{padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between}
++.lib-title{font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--t3)}
++.lib-search{margin:0 14px 10px;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:9px;background:#fff;border:1px solid #d9e3f2;transition:.15s}
++.lib-search:focus-within{border-color:#81abfb;box-shadow:0 0 0 3px rgba(50,118,255,.13)}
++.lib-search input{flex:1;font-size:12px;color:var(--t1);min-width:0}
++.lib-search input::placeholder{color:#7d90aa}
++.lib-scroll{flex:1;overflow-y:auto;padding:0 10px 20px}
++.lib-group{margin-bottom:8px}
++.lib-group-head{display:flex;align-items:center;justify-content:space-between;padding:8px 6px;cursor:pointer;user-select:none}
++.lib-group-head .g-name{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--t3)}
++.lib-group-head .g-count{font-family:var(--mono);font-size:10px;color:var(--t3)}
++.lib-group.collapsed .lib-items{display:none}
++.lib-items{display:flex;flex-direction:column;gap:4px}
++.lib-item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;border:1px solid transparent;cursor:grab;transition:.15s}
++.lib-item:hover{background:#f1f6ff;border-color:#dce6f4}
++.lib-item:active{cursor:grabbing}
++.lib-item.disabled{opacity:.55;cursor:not-allowed}
++.lib-ico{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-family:var(--mono);font-size:9px;font-weight:700;flex:0 0 auto}
++.lib-ico.ctl{background:#fff3df;color:#9c5f06}
++.lib-ico.cap{background:#e8f0ff;color:#1d55d0}
++.lib-ico.human{background:#fdecec;color:#b42318}
++.lib-ico.gap{background:#f1f5fa;color:#7f97b8}
++.lib-item .n{font-size:12px;color:var(--t2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.lib-item:hover .n{color:var(--t1)}
++.lib-item .hint{font-size:10px;color:var(--t3);font-family:var(--mono);flex:0 0 auto}
++.lib-note{margin:2px 6px 8px;padding:8px 10px;border-radius:9px;background:#fff;border:1px dashed var(--line-2);font-size:11.5px;color:var(--t3);line-height:1.6}
++
++.canvas-wrap{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:transparent}
++.canvas-toolbar{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:9px 14px;border-bottom:1px solid #e2e9f4;background:rgba(255,255,255,.78);flex-wrap:wrap}
++.tb-btn{display:flex;align-items:center;justify-content:center;height:30px;min-width:30px;padding:0 8px;border-radius:8px;color:#4b6180;border:1px solid transparent;transition:.15s;font-size:12px;gap:5px}
++.tb-btn:hover{background:#f0f6ff;border-color:#c9dcfb;color:#1559cc}
++.tb-btn.on{background:#eaf1fb;border-color:#b8cdf0;color:#1559cc}
++.tb-btn[disabled]{opacity:.45;cursor:not-allowed}
++.tb-sep{width:1px;height:18px;background:var(--line);margin:0 3px}
++.zoom-val{font-family:var(--mono);font-size:11px;color:var(--t2);min-width:40px;text-align:center}
++.tb-label{font-size:11.5px;color:var(--t3);margin-left:auto}
++
++.canvas-scroll{flex:1;overflow:auto;position:relative;background-color:#f8fbff;background-image:radial-gradient(#cedff6 1px, transparent 1px);background-size:19px 19px}
++.canvas-inner{position:relative;transform-origin:0 0}
++.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
++.edge{fill:none;stroke:#b6c8e1;stroke-width:1.6;transition:.2s;pointer-events:stroke;cursor:pointer}
++.edge:hover{stroke:#5a8ceb;stroke-width:2.1}
++.edge.bad{stroke:var(--red);stroke-dasharray:5 4}
++.edge.sel{stroke:var(--accent);stroke-width:2.2}
++.edge-label{font-family:var(--mono);font-size:9.5px;fill:#5b7190}
++.node{
++  position:absolute;width:176px;height:86px;padding:9px 11px;border-radius:12px;
++  background:linear-gradient(180deg,#ffffff,#f9fbff); border:1px solid #d5e2f3;
++  box-shadow:0 3px 5px #233f680d,0 8px 20px #30466f12; cursor:pointer;transition:box-shadow .15s,border-color .15s; user-select:none;
++}
++.node:hover{border-color:#81abfb;box-shadow:0 5px 8px #233f6814,0 12px 24px #2458c11c}
++.node.selected{border-color:var(--accent);box-shadow:0 0 0 3px rgba(50,118,255,.16),0 8px 22px #2458c126}
++.node.bad{border-color:var(--red);box-shadow:0 0 0 3px rgba(201,59,59,.13)}
++.node.gap{border-style:dashed;border-color:var(--red)}
++.node.inactive{opacity:.62}
++.n-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}
++.n-ico{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-family:var(--mono);font-size:8.5px;font-weight:700;flex:0 0 auto}
++.n-ico.start{background:#fff3df;color:#9c5f06}
++.n-ico.end{background:#e4f7f1;color:#087761}
++.n-ico.capability{background:#e8f0ff;color:#1d55d0}
++.n-ico.human_gate{background:#fdecec;color:#b42318}
++.n-ico.human_task{background:#fff3df;color:#9c5f06}
++.n-ico.gap{background:#fdecec;color:#b42318}
++.n-type{font-family:var(--mono);font-size:9px;letter-spacing:.4px;text-transform:uppercase;color:var(--t3)}
++.n-spacer{flex:1}
++.n-dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:#c4d4e8}
++.n-title{font-size:12px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
++.n-sub{font-size:10.5px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
++.n-port{position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;border:1.5px solid #b6c8e1;display:grid;place-items:center;color:#7f97b8;font-size:11px;line-height:1;cursor:crosshair;transition:.15s}
++.n-port:hover{border-color:var(--accent);color:var(--accent);background:#eef4ff;transform:scale(1.15)}
++.n-port.out{right:-8px;top:35px}
++.n-port.in{left:-8px;top:35px}
++
++.canvas-footer{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;border-top:1px solid #e1e9f5;background:rgba(255,255,255,.8);font-size:11.5px;color:var(--t3);flex-wrap:wrap}
++.canvas-footer .st-item{display:flex;align-items:center;gap:6px}
++.canvas-footer .st-dot{width:6px;height:6px;border-radius:50%;background:#bccde3}
++.canvas-footer .st-dot.err{background:var(--red)}
++.canvas-footer .st-dot.ok{background:var(--green)}
++.canvas-footer .right{margin-left:auto;font-family:var(--mono)}
++
++.props{flex:0 0 344px;width:344px;border-left:1px solid #dfe7f3;background:var(--bg-2);display:flex;flex-direction:column;min-height:0}
++.props-head{padding:15px 16px 0;flex:0 0 auto}
++.props-title{display:flex;align-items:center;gap:9px;margin-bottom:4px}
++.props-title .n-ico{width:26px;height:26px;font-size:9.5px;border-radius:8px}
++.props-title .t{font-size:13.5px;font-weight:600;color:var(--t1)}
++.props-sub{font-size:11.5px;color:var(--t3);margin-bottom:11px}
++.props-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line)}
++.ptab{padding:8px 12px;font-size:12px;color:var(--t3);border-bottom:2px solid transparent;margin-bottom:-1px;transition:.15s;font-weight:500}
++.ptab:hover{color:#2c5fc4}
++.ptab.active{color:#1655cf;border-bottom-color:var(--accent);font-weight:650}
++.props-body{flex:1;overflow-y:auto;padding:15px 16px 22px}
++
++.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
++.field label{font-size:11px;color:var(--t3);font-weight:500;letter-spacing:.2px;display:flex;align-items:center;justify-content:space-between;gap:8px}
++.field label .req{color:var(--red);font-size:10px}
++.field .input,.field input,.field textarea,.field select{
++  min-height:34px;padding:7px 11px;border-radius:9px;background:#fff;border:1px solid #d9e3f2;color:var(--t1);
++  font-size:12px;transition:.15s;line-height:1.5;box-shadow:0 1px 2px #19386508;width:100%;
++}
++.field .input:hover,.field input:hover,.field textarea:hover,.field select:hover{border-color:#81abfb}
++.field .input.mono,.field input.mono{font-family:var(--mono);font-size:11.5px}
++.field textarea{min-height:70px;resize:vertical;font-family:var(--mono);font-size:11px;line-height:1.6;background:#f8fbff}
++.field .hint{font-size:10.5px;color:var(--t3);line-height:1.55}
++.field .err{font-size:10.5px;color:var(--red);line-height:1.5}
++.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
++.row2 .field{margin-bottom:0}
++details.adv{border:1px solid var(--line);border-radius:10px;background:#fff;margin-bottom:12px}
++details.adv>summary{cursor:pointer;padding:9px 12px;font-size:12px;color:var(--t2);font-weight:550;list-style:none;display:flex;align-items:center;justify-content:space-between}
++details.adv>summary::-webkit-details-marker{display:none}
++details.adv>summary::after{content:"展开";font-size:11px;color:var(--t3)}
++details.adv[open]>summary::after{content:"收起"}
++details.adv .adv-body{padding:0 12px 12px}
++.map-row{display:grid;grid-template-columns:118px 1fr;gap:8px;align-items:center;margin-bottom:8px}
++.map-row .mk{font-family:var(--mono);font-size:11px;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.map-row .mk .req{color:var(--red)}
++.map-row input{height:30px;padding:0 9px;border-radius:8px;background:#fff;border:1px solid #d9e3f2;font-family:var(--mono);font-size:11px;width:100%}
++.map-row input:focus{border-color:#81abfb}
++.map-row input.missing{border-color:var(--red);background:#fdf7f7}
++.var-chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:6px;background:#ebf3ff;border:1px solid #c9dcfb;color:#155abf;margin:2px 4px 2px 0}
++.kv{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #edf2f9;font-size:12px;gap:10px}
++.kv:last-child{border-bottom:none}
++.kv .k{color:var(--t2)}
++.kv .v{font-family:var(--mono);color:var(--t1);text-align:right;word-break:break-all}
++.json{font-family:var(--mono);font-size:11px;line-height:1.65;color:#334b6c;padding:10px 11px;border-radius:9px;background:#f4f8fd;border:1px solid #e0e9f5;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
++.note{border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.6;margin-bottom:12px;border:1px solid}
++.note.warn{background:#fffaf0;border-color:#efc26c;color:#7a4a06}
++.note.err{background:#fdf5f5;border-color:#efc9c9;color:#8f2a2a}
++.note.ok{background:#f1fbf8;border-color:#b9e5d9;color:#0a6452}
++.note.info{background:#f2f7ff;border-color:#c9dcfb;color:#155abf}
++
++/* ---------- 共建面板 ---------- */
++.ai-panel{flex:0 0 400px;width:400px;border-left:1px solid #dfe7f3;background:var(--bg-2);display:flex;flex-direction:column;min-height:0}
++.ai-head{padding:15px 16px 10px;border-bottom:1px solid var(--line)}
++.ai-head .t{font-size:13.5px;font-weight:600;color:var(--t1);display:flex;align-items:center;gap:8px}
++.ai-head .s{font-size:11.5px;color:var(--t3);margin-top:3px}
++.ai-body{flex:1;overflow-y:auto;padding:14px 16px 20px}
++.ai-ask{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
++.ai-ask textarea{min-height:78px;padding:9px 11px;border-radius:10px;background:#fff;border:1px solid #d9e3f2;font-size:12.5px;line-height:1.6;resize:vertical}
++.ai-ask textarea:focus{border-color:#81abfb}
++.sec-title{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin:14px 0 8px;display:flex;align-items:center;gap:8px}
++.sec-title .cnt{font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:20px;background:#eaf1fb;color:var(--t2)}
++.sec-title .req-tip{font-size:10px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--red)}
++.reuse-card{background:#fff;border:1px solid var(--card-border);border-radius:11px;padding:11px 12px;margin-bottom:9px;box-shadow:var(--card-shadow)}
++.reuse-card .h{display:flex;align-items:center;gap:8px;margin-bottom:5px}
++.reuse-card .h .n{font-size:12.5px;font-weight:600;color:var(--t1);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.reuse-card .why{font-size:11.5px;color:var(--t2);line-height:1.6}
++.reuse-card .risk{font-size:11.5px;color:var(--amber);line-height:1.6;margin-top:4px}
++.step-row{background:#fff;border:1px solid var(--card-border);border-radius:10px;padding:9px 11px;margin-bottom:7px;display:flex;align-items:center;gap:9px}
++.step-row .idx{width:20px;height:20px;border-radius:6px;background:#eaf1fb;color:#155abf;display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;flex:0 0 auto}
++.step-row .body{flex:1;min-width:0}
++.step-row .intent{font-size:12px;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.step-row .meta{font-size:10.5px;color:var(--t3);font-family:var(--mono);margin-top:2px}
++.q-row{background:#fffaf0;border:1px solid #efc26c;border-radius:10px;padding:9px 11px;margin-bottom:7px;font-size:12px;color:#7a4a06;line-height:1.6}
++.q-row .why{font-size:11px;color:#9a6a1e;margin-top:3px}
++.gap-row{background:#fdf5f5;border:1px solid #efc9c9;border-radius:10px;padding:9px 11px;margin-bottom:7px;font-size:12px;color:#8f2a2a;line-height:1.6}
++.diff-box{background:#fff;border:1px solid var(--card-border);border-radius:11px;padding:11px 12px;margin-bottom:10px}
++.diff-line{font-family:var(--mono);font-size:11px;line-height:1.75;padding:2px 0}
++.diff-line.add{color:var(--green)}
++.diff-line.del{color:var(--red)}
++.diff-line.chg{color:var(--amber)}
++.ai-foot{padding:11px 16px;border-top:1px solid var(--line);display:flex;gap:8px;background:#fff}
++
++/* ---------- 弹层 / toast ---------- */
++.mask{position:fixed;inset:0;background:rgba(22,43,72,.32);display:grid;place-items:center;z-index:60;padding:20px}
++.modal{background:#fff;border-radius:16px;border:1px solid var(--card-border);box-shadow:0 24px 60px -18px rgba(22,43,72,.45);width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
++.modal.wide{width:min(760px,100%)}
++.modal-head{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
++.modal-head .t{font-size:14.5px;font-weight:650;color:var(--t1)}
++.modal-head .s{font-size:12px;color:var(--t3);margin-top:3px}
++.modal-body{padding:16px 18px;overflow-y:auto;flex:1}
++.modal-foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:9px;justify-content:flex-end;background:#fbfdff}
++.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,20px);padding:10px 18px;border-radius:10px;font-size:12.5px;color:#fff;background:#17345c;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px -10px rgba(23,52,92,.55);opacity:0;pointer-events:none;transition:.22s;z-index:100;display:flex;align-items:center;gap:8px;max-width:80vw}
++.toast.show{opacity:1;transform:translate(-50%,0)}
++.toast .dot{width:6px;height:6px;border-radius:50%;background:#6ee7b7;flex:0 0 auto}
++.toast.err .dot{background:#fca5a5}
++.toast.warn .dot{background:#fcd34d}
++
++.banner{flex:0 0 auto;padding:9px 18px;font-size:12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid}
++.banner.warn{background:#fffaf0;border-color:#efc26c;color:#7a4a06}
++.banner.err{background:#fdf5f5;border-color:#efc9c9;color:#8f2a2a}
++
++@media(max-width:1320px){.props{width:300px;flex-basis:300px}.ai-panel{width:340px;flex-basis:340px}}
++@media(max-width:1100px){.props,.ai-panel{display:none}}
++@media(max-width:760px){.main{flex-direction:column}.library{width:100%;flex-basis:auto;max-height:32vh;border-right:none;border-bottom:1px solid #dfe7f3}}
++@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
++</style>
++</head>
++<body>
++
++<header class="topbar">
++  <div class="brand"><div class="logo"></div><span class="brand-name">流程设计与共建</span></div>
++  <div class="crumb" id="crumb">流程目录</div>
++  <div class="wf-name" id="wfName" hidden>
++    <span id="wfNameText">—</span>
++    <span class="ver" id="wfVer">—</span>
++    <span class="edit" id="wfStatus">—</span>
++  </div>
++  <div class="topbar-right">
++    <input id="baseInput" class="btn sm" style="width:186px;font-family:var(--mono);font-size:11px" value="" aria-label="服务端地址" placeholder="服务端地址">
++    <button class="btn sm" id="probeBtn">检测连接</button>
++    <span class="conn-chip" id="connChip">未检测</span>
++    <span class="conn-chip" id="modelChip" hidden>模型：未检测</span>
++    <button class="btn sm" id="backCatBtn" hidden>返回目录</button>
++    <button class="btn sm" id="cobuildBtn" hidden>AI 共建</button>
++    <button class="btn sm" id="trialBtn" hidden>试运行</button>
++    <button class="btn sm accent" id="publishBtn" hidden>发布流程</button>
++  </div>
++</header>
++
++<div class="banner" id="banner" hidden><span id="bannerText"></span></div>
++
++<!-- ============ 流程目录 ============ -->
++<section class="catalog" id="catalogView">
++  <div class="cat-head">
++    <div>
++      <div class="cat-title">流程目录</div>
++      <div class="cat-sub">管理对象统一叫「流程」。新建仅两个入口：人工创建、AI 共建。</div>
++    </div>
++    <div class="cat-actions">
++      <button class="btn" id="newManualBtn">人工创建</button>
++      <button class="ai-btn" id="newAiBtn">
++        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z"/></svg>
++        AI 共建
++      </button>
++    </div>
++  </div>
++  <div class="cat-filters">
++    <div class="f-search">
++      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
++      <input id="catSearch" placeholder="搜索流程名称、用途或标识" aria-label="搜索流程">
++    </div>
++    <select class="f-sel" id="catStatus" aria-label="按状态筛选">
++      <option value="">全部状态</option>
++      <option value="published">已发布</option>
++      <option value="draft">草稿</option>
++    </select>
++    <select class="f-sel" id="catSource" aria-label="按创建来源筛选">
++      <option value="">全部创建来源</option>
++      <option value="manual">人工创建</option>
++      <option value="ai_cobuild">AI 共建</option>
++    </select>
++    <span class="f-count" id="catCount">0 个流程</span>
++  </div>
++  <div class="cat-grid" id="catGrid"></div>
++  <div class="empty" id="catEmpty" hidden>
++    <div class="empty-ico">
++      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
++    </div>
++    <h3 id="emptyTitle">还没有流程</h3>
++    <p id="emptyDesc">从「人工创建」开始自己搭，或用「AI 共建」描述目标，由系统给出可复用的流程与拟建步骤。</p>
++    <div style="display:flex;gap:10px">
++      <button class="btn" id="emptyManualBtn">人工创建</button>
++      <button class="ai-btn" id="emptyAiBtn">AI 共建</button>
++    </div>
++  </div>
++</section>
++
++<!-- ============ 设计器 ============ -->
++<div class="main" id="designerView" hidden>
++  <aside class="library">
++    <div class="lib-head"><span class="lib-title">节点库</span></div>
++    <div class="lib-search">
++      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
++      <input id="libSearch" placeholder="搜索节点" aria-label="搜索节点">
++    </div>
++    <div class="lib-scroll" id="libScroll"></div>
++  </aside>
++
++  <section class="canvas-wrap">
++    <div class="canvas-toolbar">
++      <button class="tb-btn" id="undoBtn" title="撤销" disabled>
++        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v1"/></svg>
++      </button>
++      <button class="tb-btn" id="redoBtn" title="重做" disabled>
++        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 00-6 6v1"/></svg>
++      </button>
++      <span class="tb-sep"></span>
++      <button class="tb-btn" id="zoomOut" title="缩小"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
++      <span class="zoom-val" id="zoomVal">100%</span>
++      <button class="tb-btn" id="zoomIn" title="放大"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
++      <button class="tb-btn" id="zoomFit" title="适应画布"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
++      <span class="tb-sep"></span>
++      <button class="tb-btn" id="validateBtn">校验</button>
++      <button class="tb-btn" id="saveBtn">保存草稿</button>
++      <button class="tb-btn" id="closeBtn">关闭</button>
++      <span class="tb-label" id="tbLabel">拖动节点到画布 · 点节点右侧加号再点目标节点完成连线</span>
++    </div>
++    <div class="canvas-scroll" id="canvasScroll">
++      <div class="canvas-inner" id="canvasInner">
++        <svg class="edges" id="edges"></svg>
++        <div id="nodes"></div>
++      </div>
++    </div>
++    <div class="canvas-footer">
++      <span class="st-item"><span class="st-dot" id="stDot"></span><span id="stText">—</span></span>
++      <span class="st-item" id="stGap" hidden><span class="st-dot err"></span><span id="stGapText"></span></span>
++      <span class="right" id="stRight">—</span>
++    </div>
++  </section>
++
++  <aside class="props" id="props"></aside>
++  <aside class="ai-panel" id="aiPanel" hidden></aside>
++</div>
++
++<div id="modalRoot"></div>
++<div class="toast" id="toast"><span class="dot"></span><span id="toastText"></span></div>
++
++<script src="/web/app.js"></script>
++</body>
++</html>
+--- /dev/null
++++ b/web/app.js
+@@ -0,0 +1,1478 @@
++/* ============================================================
++   流程设计与共建 · B-首版前端逻辑
++   - 视觉基准：原型图/浅色版/编排.html
++   - 后端：复用既有 orchestration_server（/api/flows、/api/capabilities、/api/runs…）
++           与新增只读 /api/flows(GET)、/api/runs(GET)、/api/cobuild/*
++   - 不写死业务名称、下拉、运行结果或成功状态；全部来自接口返回
++   ============================================================ */
++'use strict';
++
++const S = {
++  base: '',
++  online: false,
++  model: null,          // {available, modelConnected, isMock, notice}
++  capabilities: [],
++  catalogError: '',      // 能力目录不可用（区别于目录为空）
++  catalogStatus: null,   // /api/catalog/status 只读快照
++  flows: [],
++  filter: { q: '', status: '', source: '', scrollTop: 0 },
++  flow: null,           // 当前编辑的流程定义
++  layout: {},
++  dirty: false,
++  selectedNode: null,
++  selectedEdge: null,
++  connectFrom: null,
++  scale: 1,
++  nodeSeq: 1,
++  history: [], future: [],
++  validation: null,
++  view: 'catalog',
++  propTab: 'config',
++  ai: null,             // 最近一次共建建议
++  aiDraft: null,        // 待预览的 AI 结果
++  runs: [],
++};
++
++/* ---------- 基础工具 ---------- */
++const $ = (id) => document.getElementById(id);
++function esc(s){
++  return String(s === undefined || s === null ? '' : s)
++    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
++    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
++}
++function toast(msg, type){
++  const el = $('toast');
++  $('toastText').textContent = msg;
++  el.className = 'toast show' + (type ? ' ' + type : '');
++  clearTimeout(window.__t);
++  window.__t = setTimeout(()=>{ el.className = 'toast' + (type ? ' ' + type : ''); }, 2600);
++}
++function fmtTime(iso){
++  if(!iso) return '—';
++  const d = new Date(iso);
++  if(isNaN(d.getTime())) return String(iso);
++  const p = (n)=>String(n).padStart(2,'0');
++  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
++}
++function fmtJSON(o){ try { return JSON.stringify(o, null, 2); } catch(e){ return String(o); } }
++function enc(s){ return encodeURIComponent(s); }
++
++/* ---------- API ---------- */
++async function api(path, opts){
++  opts = opts || {};
++  const url = S.base.replace(/\/$/,'') + path;
++  const init = { method: opts.method || 'GET', headers:{ 'Accept':'application/json' }, cache:'no-store' };
++  if(opts.body !== undefined){
++    init.headers['Content-Type'] = 'application/json';
++    init.body = JSON.stringify(opts.body);
++  }
++  let res;
++  try { res = await fetch(url, init); }
++  catch(e){ throw new Error('无法连接服务端（'+S.base+'）：'+e.message); }
++  let j;
++  try { j = await res.json(); }
++  catch(e){ throw new Error('服务端返回非 JSON 内容（HTTP '+res.status+'）'); }
++  if(typeof j.ok !== 'boolean') return j;
++  if(j.ok === false) throw new Error(j.error || '服务端返回失败');
++  return (j.data !== undefined) ? j.data : j;
++}
++
++/* ---------- 弹层 ---------- */
++function openModal(title, sub, bodyHtml, footHtml, wide){
++  $('modalRoot').innerHTML =
++    '<div class="mask" id="mask"><div class="modal'+(wide?' wide':'')+'" role="dialog" aria-modal="true">'
++    + '<div class="modal-head"><div class="t">'+esc(title)+'</div>'
++    + (sub ? '<div class="s">'+esc(sub)+'</div>' : '')+'</div>'
++    + '<div class="modal-body">'+bodyHtml+'</div>'
++    + '<div class="modal-foot">'+footHtml+'</div></div></div>';
++  $('mask').addEventListener('click', (e)=>{ if(e.target.id==='mask') closeModal(); });
++  return $('modalRoot');
++}
++function closeModal(){ $('modalRoot').innerHTML = ''; }
++function confirmModal(title, text, onYes, yesLabel){
++  openModal(title, '', '<div style="font-size:13px;line-height:1.7;color:var(--t2)">'+esc(text)+'</div>',
++    '<button class="btn" id="mNo">取消</button>'
++    + '<button class="btn accent" id="mYes">'+esc(yesLabel||'确认')+'</button>');
++  $('mNo').onclick = closeModal;
++  $('mYes').onclick = ()=>{ closeModal(); onYes(); };
++}
++
++/* ---------- 连接与模型状态 ---------- */
++async function probe(){
++  const chip = $('connChip');
++  try {
++    const h = await api('/api/health');
++    S.online = true;
++    chip.textContent = '服务端在线';
++    chip.className = 'conn-chip ok';
++    $('banner').hidden = true;
++    await loadCapabilities();
++    await loadFlows();
++    await probeModel();
++  } catch(e){
++    S.online = false;
++    chip.textContent = '未连接';
++    chip.className = 'conn-chip err';
++    showBanner('err', '服务端未就绪：'+e.message+'。当前无法读取流程与能力，请确认服务端地址后点「检测连接」。');
++  }
++}
++function showBanner(type, text){
++  const b = $('banner');
++  b.className = 'banner ' + type;
++  $('bannerText').textContent = text;
++  b.hidden = false;
++}
++async function probeModel(){
++  const chip = $('modelChip');
++  chip.hidden = false;
++  try {
++    const m = await api('/api/cobuild/status');
++    S.model = m;
++    if(!m || !m.available){
++      chip.textContent = '未连接模型';
++      chip.className = 'conn-chip err';
++    } else if(!m.modelConnected){
++      chip.textContent = '未连接模型';
++      chip.className = 'conn-chip err';
++    } else if(m.isMock){
++      chip.textContent = '模型：规则演练（非真实 AI）';
++      chip.className = 'conn-chip';
++      chip.title = m.notice || '';
++    } else {
++      chip.textContent = '模型：已连接';
++      chip.className = 'conn-chip ok';
++    }
++  } catch(e){
++    S.model = { available:false, modelConnected:false };
++    chip.textContent = '未连接模型';
++    chip.className = 'conn-chip err';
++  }
++  const btn = $('newAiBtn'); if(btn) btn.disabled = false;   // 未连接模型时仍可进入，界面明确降级
++  const eb = $('emptyAiBtn'); if(eb) eb.disabled = false;
++}
++
++/* ---------- 能力目录（不可用 与 为空 分别提示） ---------- */
++async function loadCapabilities(){
++  try {
++    S.capabilities = await api('/api/capabilities') || [];
++  } catch(e){
++    S.capabilities = [];
++    S.catalogError = e.message;
++    return;
++  }
++  // 区分「能力目录不可用」（发现源全部失败）与「目录为空」（源可用但没有登记能力）。
++  // 两种情况提示不同，且都不回退任何样例能力。
++  try {
++    const st = await api('/api/catalog/status');
++    S.catalogStatus = st || null;
++    if(st && st.configured && st.available === false){
++      const bad = (st.sources||[]).filter(s=>!s.ok);
++      S.catalogError = bad.length
++        ? bad.map(s=>s.url+'：'+s.error).join('；')
++        : '能力发现源不可用';
++    } else {
++      S.catalogError = '';
++    }
++  } catch(e){
++    S.catalogStatus = null;
++    S.catalogError = '';   // 状态端点缺失时按「目录为空」处理，不误报不可用
++  }
++}
++
++/* ---------- 流程目录 ---------- */
++async function loadFlows(){
++  try { S.flows = await api('/api/flows') || []; }
++  catch(e){ S.flows = []; showBanner('warn', '读取流程目录失败：'+e.message); }
++  renderCatalog();
++}
++function filteredFlows(){
++  const q = S.filter.q.trim().toLowerCase();
++  return S.flows.filter(f=>{
++    if(S.filter.status && f.status !== S.filter.status) return false;
++    if(S.filter.source && (f.creationSource||'manual') !== S.filter.source) return false;
++    if(q){
++      const hay = [f.name, f.purpose, f.flowId].map(x=>String(x||'').toLowerCase()).join(' ');
++      if(hay.indexOf(q) < 0) return false;
++    }
++    return true;
++  });
++}
++function renderCatalog(){
++  const grid = $('catGrid'), empty = $('catEmpty');
++  const list = filteredFlows();
++  $('catCount').textContent = list.length + ' 个流程' + (list.length !== S.flows.length ? '（共 '+S.flows.length+'）' : '');
++  if(!list.length){
++    grid.hidden = true; empty.hidden = false;
++    if(S.flows.length === 0){
++      $('emptyTitle').textContent = '还没有流程';
++      $('emptyDesc').textContent = '从「人工创建」开始自己搭，或用「AI 共建」描述目标，由系统给出可复用的流程与拟建步骤。';
++    } else {
++      $('emptyTitle').textContent = '没有匹配的流程';
++      $('emptyDesc').textContent = '当前筛选条件下没有结果，可清空搜索或切换状态/创建来源。';
++    }
++    return;
++  }
++  grid.hidden = false; empty.hidden = true;
++  grid.innerHTML = list.map(f=>{
++    const src = f.creationSource || 'manual';
++    const srcLabel = src === 'ai_cobuild' ? 'AI 共建' : '人工创建';
++    const statusLabel = f.status === 'published' ? '已发布' : '草稿';
++    const name = f.name || '（未命名流程）';
++    const purpose = f.purpose || '（未填写用途）';
++    return '<div class="card" data-flow="'+esc(f.flowId)+'" tabindex="0" role="button" aria-label="打开流程 '+esc(name)+'">'
++      + '<div class="card-top"><div class="card-ico'+(src==='ai_cobuild'?' ai':'')+'">'+(src==='ai_cobuild'?'AI':'FL')+'</div>'
++      + '<div class="card-name">'+esc(name)+'</div></div>'
++      + '<div class="card-purpose">'+esc(purpose)+'</div>'
++      + '<div class="card-meta">'
++      + '<span class="chip '+esc(f.status)+'">'+statusLabel+'</span>'
++      + '<span class="chip mono">v'+esc(f.version||'—')+'</span>'
++      + '<span class="chip src-'+(src==='ai_cobuild'?'ai':'manual')+'">'+srcLabel+'</span>'
++      + '<span class="card-time">'+esc(fmtTime(f.updatedAt))+'</span>'
++      + '</div></div>';
++  }).join('');
++  grid.querySelectorAll('.card').forEach(el=>{
++    const open = ()=>openFlow(el.dataset.flow);
++    el.addEventListener('click', open);
++    el.addEventListener('keydown', (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
++  });
++}
++
++/* ---------- 视图切换 ---------- */
++function switchView(v){
++  S.view = v;
++  $('catalogView').hidden = (v !== 'catalog');
++  $('designerView').hidden = (v !== 'designer');
++  const inDesigner = (v === 'designer');
++  $('wfName').hidden = !inDesigner;
++  $('backCatBtn').hidden = !inDesigner;
++  $('cobuildBtn').hidden = !inDesigner;
++  $('trialBtn').hidden = !inDesigner;
++  $('publishBtn').hidden = !inDesigner;
++  $('crumb').textContent = inDesigner ? '流程设计' : '流程目录';
++  if(!inDesigner){
++    $('aiPanel').hidden = true;
++    renderCatalog();
++    const g = $('catGrid');
++    if(g) g.scrollTop = S.filter.scrollTop || 0;
++  }
++}
++
++/* ---------- 新建（仅两入口） ---------- */
++function newFlowId(){
++  const t = Date.now().toString(36);
++  return 'flow.design.' + t;
++}
++function blankFlow(creationSource){
++  return {
++    flowId: newFlowId(),
++    name: '', purpose: '',
++    version: 1, status: 'draft',
++    budget: { maxAmount: 0, currency: 'CNY', maxRounds: 1 },
++    nodes: [
++      { id:'start', type:'start', title:'开始', paramMap:{}, condition:'' },
++      { id:'end',   type:'end',   title:'结束', paramMap:{}, condition:'' }
++    ],
++    edges: [],
++    creationSource: creationSource || 'manual',
++    sourceContext: null,
++  };
++}
++function enterNew(creationSource){
++  S.flow = blankFlow(creationSource);
++  S.layout = {};
++  S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
++  S.history = []; S.future = [];
++  S.validation = null; S.dirty = false;
++  S.ai = null; S.aiDraft = null;
++  S.nodeSeq = 1;
++  placeDefaults();
++  switchView('designer');
++  renderAll();
++  if(creationSource === 'ai_cobuild') openCobuild();
++  else toast('已新建空白流程草稿，可保存后随时关闭重开', 'ok');
++}
++
++/* ---------- 打开已有流程 ---------- */
++async function openFlow(flowId){
++  try {
++    const draft = await api('/api/flows/'+enc(flowId)+'/draft');
++    S.flow = draft;
++  } catch(e){
++    // 无草稿时回退最新已发布版本（只读查看后另起草稿）
++    try {
++      const versions = await api('/api/flows/'+enc(flowId)+'/versions');
++      if(!versions || !versions.length) throw new Error('该流程没有可读取的版本');
++      const v = versions[versions.length-1].version;
++      S.flow = await api('/api/flows/'+enc(flowId)+'/versions/'+v);
++      toast('当前无草稿，已载入已发布版本 v'+v+'；修改后会另起新草稿，不影响已发布版本', 'warn');
++    } catch(e2){
++      toast('打开流程失败：'+e2.message, 'err'); return;
++    }
++  }
++  try { S.layout = (await api('/api/flows/'+enc(flowId)+'/layout')) || {}; }
++  catch(e){ S.layout = {}; }
++  if(S.layout && S.layout.nodes) S.layout = S.layout.nodes;
++  S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
++  S.history = []; S.future = []; S.validation = null; S.dirty = false;
++  S.ai = null; S.aiDraft = null;
++  S.nodeSeq = 1;
++  S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) S.nodeSeq = Math.max(S.nodeSeq, parseInt(m[1],10)+1); });
++  placeDefaults();
++  switchView('designer');
++  renderAll();
++}
++
++/* ---------- 撤销 / 重做 ---------- */
++function snapshot(){
++  return JSON.stringify({ flow: S.flow, layout: S.layout });
++}
++function pushHistory(){
++  S.history.push(snapshot());
++  if(S.history.length > 60) S.history.shift();
++  S.future = [];
++  S.dirty = true;
++  updateUndoRedo();
++}
++function undo(){
++  if(!S.history.length) return;
++  S.future.push(snapshot());
++  const prev = JSON.parse(S.history.pop());
++  S.flow = prev.flow; S.layout = prev.layout;
++  S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
++  renderAll(); updateUndoRedo();
++  toast('已撤销', 'ok');
++}
++function redo(){
++  if(!S.future.length) return;
++  S.history.push(snapshot());
++  const next = JSON.parse(S.future.pop());
++  S.flow = next.flow; S.layout = next.layout;
++  S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
++  renderAll(); updateUndoRedo();
++  toast('已重做', 'ok');
++}
++function updateUndoRedo(){
++  $('undoBtn').disabled = !S.history.length;
++  $('redoBtn').disabled = !S.future.length;
++}
++
++/* ---------- 布局 ---------- */
++const NODE_W = 176, NODE_H = 86;
++function placeDefaults(){
++  const mids = S.flow.nodes.filter(n=>n.type!=='start' && n.type!=='end');
++  mids.forEach((n,i)=>{
++    if(S.layout[n.id]) return;
++    S.layout[n.id] = { x: 260 + (i%3)*230, y: 150 + Math.floor(i/3)*130 };
++  });
++  if(!S.layout.start) S.layout.start = { x: 40, y: 150 };
++  if(!S.layout.end)   S.layout.end   = { x: 260 + (mids.length%3)*230, y: 150 + (Math.floor(mids.length/3)+1)*130 };
++}
++function nodePos(id){ return S.layout[id] || { x: 40, y: 40 }; }
++
++/* ---------- 节点库（左：编排内置控制 + 能力中心可用能力） ---------- */
++function libGroups(){
++  const q = ($('libSearch').value || '').trim().toLowerCase();
++  const match = (s)=> !q || String(s||'').toLowerCase().indexOf(q) >= 0;
++  const ctl = [
++    { key:'human_gate', ico:'AP', cls:'human', name:'人工审批', hint:'审批', desc:'人做批准/拒绝决定' },
++    { key:'human_task', ico:'HT', cls:'human', name:'人工处理', hint:'处理', desc:'人实际完成业务并提交结果' },
++  ].filter(i=>match(i.name) || match(i.desc));
++  const caps = S.capabilities.filter(c=>{
++    const usable = (c.visibility || 'enabled') === 'enabled';
++    return match(c.name) || match(c.capabilityId) || match(c.description);
++  }).map(c=>({
++    key:'cap', ico:'CA', cls:'cap',
++    name: c.name || c.capabilityId,
++    hint: c.version || '',
++    desc: c.description || '',
++    cap: c,
++    usable: (c.visibility || 'enabled') === 'enabled',
++  }));
++  return [
++    { name:'编排内置控制', count: ctl.length, items: ctl },
++    { name:'能力中心可用能力', count: caps.length, items: caps },
++  ];
++}
++function renderLibrary(){
++  const box = $('libScroll');
++  let html = '';
++  if(S.catalogError){
++    html += '<div class="lib-note" style="border-color:#efc9c9;color:#8f2a2a">'
++      + '<b>能力目录不可用</b><br>'+esc(S.catalogError)
++      + '<br>这与「目录为空」不同：请先恢复能力服务。此处不回退任何样例能力。</div>';
++  } else if(!S.capabilities.length){
++    html += '<div class="lib-note"><b>能力目录为空</b><br>'
++      + '当前没有已登记的能力。可先使用「编排内置控制」搭流程，或待能力登记后再添加。</div>';
++  }
++  libGroups().forEach((g,gi)=>{
++    html += '<div class="lib-group" data-g="'+gi+'"><div class="lib-group-head">'
++      + '<span class="g-name">'+esc(g.name)+'</span><span class="g-count">'+g.count+'</span></div>'
++      + '<div class="lib-items">';
++    if(!g.items.length){
++      html += '<div class="lib-note">没有匹配项</div>';
++    } else {
++      g.items.forEach((it,ii)=>{
++        const dis = (it.key==='cap' && !it.usable);
++        html += '<div class="lib-item'+(dis?' disabled':'')+'" draggable="'+(dis?'false':'true')+'" '
++          + 'data-kind="'+esc(it.key)+'" data-idx="'+ii+'" data-g="'+gi+'" '
++          + 'title="'+esc(it.desc||it.name)+(dis?'（该能力当前不可用，不能加入画布）':'')+'">'
++          + '<span class="lib-ico '+esc(it.cls)+'">'+esc(it.ico)+'</span>'
++          + '<span class="n">'+esc(it.name)+'</span>'
++          + '<span class="hint">'+esc(dis ? '不可用' : it.hint)+'</span></div>';
++      });
++    }
++    html += '</div></div>';
++  });
++  box.innerHTML = html;
++  box.querySelectorAll('.lib-group-head').forEach(h=>{
++    h.onclick = ()=> h.parentElement.classList.toggle('collapsed');
++  });
++  box.querySelectorAll('.lib-item').forEach(el=>{
++    const it = libGroups()[+el.dataset.g].items[+el.dataset.idx];
++    if(!it) return;
++    if(it.key==='cap' && !it.usable){
++      el.onclick = ()=> toast('该能力当前不可用，不能加入画布（不支持的节点不会假装可执行）', 'warn');
++      return;
++    }
++    el.onclick = ()=> addNode(it, null);
++    el.ondragstart = (ev)=>{
++      ev.dataTransfer.setData('text/plain', JSON.stringify({ g:+el.dataset.g, idx:+el.dataset.idx }));
++      ev.dataTransfer.effectAllowed = 'copy';
++    };
++  });
++}
++
++/* ---------- 节点增删 ---------- */
++function nextNodeId(){
++  let max = S.nodeSeq - 1;
++  S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) max = Math.max(max, parseInt(m[1],10)); });
++  S.nodeSeq = max + 2;
++  return 'n' + (max + 1);
++}
++function addNode(it, pos){
++  if(!S.flow) return;
++  pushHistory();
++  const id = nextNodeId();
++  let node;
++  if(it.key === 'cap'){
++    const c = it.cap;
++    node = { id, type:'capability', capabilityId:c.capabilityId, capabilityVersion:c.version,
++             title:c.name || c.capabilityId, paramMap:{}, condition:'' };
++  } else if(it.key === 'human_gate'){
++    node = { id, type:'human_gate', title:'人工审批', paramMap:{}, condition:'',
++             gate:{ mode:'approve_reject', bindTo:'candidate.digest' } };
++  } else if(it.key === 'human_task'){
++    node = { id, type:'human_task', title:'人工处理', paramMap:{}, condition:'', required:true,
++             instruction:'', outputs:[] };
++  } else { return; }
++  S.flow.nodes.push(node);
++  S.layout[id] = pos || { x: 260 + ((S.flow.nodes.length-3)%3)*230, y: 150 + Math.floor((S.flow.nodes.length-3)/3)*130 };
++  S.selectedNode = id; S.selectedEdge = null;
++  renderAll();
++  toast('已添加节点：'+(node.title||id), 'ok');
++}
++function removeNode(id){
++  if(id==='start' || id==='end'){ toast('开始/结束节点不可删除', 'warn'); return; }
++  pushHistory();
++  S.flow.nodes = S.flow.nodes.filter(n=>n.id!==id);
++  S.flow.edges = S.flow.edges.filter(e=>e.from!==id && e.to!==id);
++  delete S.layout[id];
++  if(S.selectedNode===id) S.selectedNode = null;
++  renderAll();
++  toast('已删除节点 '+id, 'ok');
++}
++function addEdge(from, to){
++  if(from===to){ toast('不能连到自己', 'warn'); return; }
++  if(S.flow.edges.some(e=>e.from===from && e.to===to)){ toast('连线已存在', 'warn'); return; }
++  pushHistory();
++  S.flow.edges.push({ from, to });
++  S.connectFrom = null;
++  renderAll();
++  toast('已连线 '+from+' → '+to, 'ok');
++}
++function removeEdge(idx){
++  const e = S.flow.edges[idx];
++  if(!e) return;
++  pushHistory();
++  S.flow.edges.splice(idx,1);
++  S.selectedEdge = null;
++  renderAll();
++  toast('已删除连线 '+e.from+' → '+e.to, 'ok');
++}
++
++/* ---------- 画布渲染 ---------- */
++function edgePath(a, b){
++  const x1 = a.x + NODE_W, y1 = a.y + NODE_H/2;
++  const x2 = b.x, y2 = b.y + NODE_H/2;
++  const dx = Math.max(40, Math.abs(x2-x1)*0.5);
++  return { d:'M '+x1+' '+y1+' C '+(x1+dx)+' '+y1+', '+(x2-dx)+' '+y2+', '+x2+' '+y2, x1, y1, x2, y2 };
++}
++function typeLabel(t){
++  return t==='start'?'开始':t==='end'?'结束':t==='human_gate'?'人工审批':t==='human_task'?'人工处理':'能力';
++}
++function nodeSub(n){
++  if(n.type==='capability'){
++    if(n.unresolved) return '缺少能力：'+(n.gapReason||'未匹配');
++    return n.capabilityId ? (n.capabilityId + (n.capabilityVersion?(' · '+n.capabilityVersion):'')) : '';
++  }
++  if(n.type==='human_gate') return '模式：'+((n.gate&&n.gate.mode)||'approve_reject');
++  if(n.type==='human_task') return (n.outputs||[]).length + ' 个结果字段';
++  return '';
++}
++function badNodes(){
++  const set = new Set();
++  const errs = (S.validation && S.validation.errors) || [];
++  errs.forEach(e=>{
++    const t = typeof e==='string' ? e : ((e && (e.message||e.error)) || JSON.stringify(e));
++    S.flow.nodes.forEach(n=>{ if(t.indexOf(n.id)>=0) set.add(n.id); });
++  });
++  return set;
++}
++function renderCanvas(){
++  const inner = $('canvasInner');
++  const nodes = S.flow.nodes;
++  let maxX = 900, maxY = 520;
++  nodes.forEach(n=>{ const p=nodePos(n.id); maxX=Math.max(maxX,p.x+NODE_W+120); maxY=Math.max(maxY,p.y+NODE_H+120); });
++  inner.style.width = maxX+'px';
++  inner.style.height = maxY+'px';
++  inner.style.transform = 'scale('+S.scale+')';
++
++  const bad = badNodes();
++  $('nodes').innerHTML = nodes.map(n=>{
++    const p = nodePos(n.id);
++    const isGap = !!n.unresolved && n.type==='capability';
++    const cls = ['node'];
++    if(S.selectedNode===n.id) cls.push('selected');
++    if(bad.has(n.id)) cls.push('bad');
++    if(isGap) cls.push('gap');
++    return '<div class="'+cls.join(' ')+'" data-node="'+esc(n.id)+'" style="left:'+p.x+'px;top:'+p.y+'px">'
++      + '<div class="n-head"><span class="n-ico '+esc(isGap?'gap':n.type)+'">'+esc(n.type==='start'?'ST':n.type==='end'?'EN':n.type==='human_gate'?'AP':n.type==='human_task'?'HT':'CA')+'</span>'
++      + '<span class="n-type">'+esc(typeLabel(n.type))+'</span><span class="n-spacer"></span>'
++      + '<span class="n-dot"></span></div>'
++      + '<div class="n-title">'+esc(n.title || n.id)+'</div>'
++      + '<div class="n-sub">'+esc(nodeSub(n))+'</div>'
++      + (n.type!=='start' ? '<div class="n-port in" data-port="in" data-node="'+esc(n.id)+'" title="输入">+</div>' : '')
++      + (n.type!=='end' ? '<div class="n-port out" data-port="out" data-node="'+esc(n.id)+'" title="从这里连线">+</div>' : '')
++      + '</div>';
++  }).join('');
++
++  const map = {};
++  nodes.forEach(n=>{ map[n.id] = nodePos(n.id); });
++  let svg = '<defs>'
++    + '<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b6c8e1"/></marker>'
++    + '<marker id="ar-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f6fed"/></marker>'
++    + '<marker id="ar-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c93b3b"/></marker>'
++    + '</defs>';
++  S.flow.edges.forEach((e,i)=>{
++    const a = map[e.from], b = map[e.to];
++    if(!a || !b) return;
++    const p = edgePath(a,b);
++    const isBad = bad.has(e.from) || bad.has(e.to);
++    const sel = S.selectedEdge === i;
++    const cls = 'edge' + (isBad?' bad':'') + (sel?' sel':'');
++    const mk = isBad ? 'url(#ar-bad)' : (sel ? 'url(#ar-sel)' : 'url(#ar)');
++    svg += '<path class="'+cls+'" data-edge="'+i+'" d="'+p.d+'" marker-end="'+mk+'"/>';
++    if(e.condition){
++      svg += '<text class="edge-label" x="'+(p.x1+(p.x2-p.x1)*0.5)+'" y="'+(p.y1+(p.y2-p.y1)*0.5 - 6)+'" text-anchor="middle">'+esc(e.condition)+'</text>';
++    }
++  });
++  $('edges').innerHTML = svg;
++
++  bindCanvasEvents();
++  $('zoomVal').textContent = Math.round(S.scale*100)+'%';
++  renderFooter();
++}
++function renderFooter(){
++  const gaps = S.flow.nodes.filter(n=>n.unresolved && n.type==='capability');
++  const errs = (S.validation && S.validation.errors) || [];
++  $('stText').textContent = errs.length ? ('校验未通过：'+errs.length+' 处') : (S.validation ? '校验通过' : '未校验');
++  $('stDot').className = 'st-dot' + (errs.length ? ' err' : (S.validation ? ' ok' : ''));
++  $('stGap').hidden = !gaps.length;
++  if(gaps.length) $('stGapText').textContent = '能力缺口 '+gaps.length+' 个（未解决不得发布）';
++  $('stRight').textContent = S.flow.nodes.length+' 个节点 · '+S.flow.edges.length+' 条连线';
++  $('wfNameText').textContent = S.flow.name || '（未命名流程）';
++  $('wfVer').textContent = 'v'+(S.flow.version||'—');
++  $('wfStatus').textContent = S.flow.status==='published' ? '已发布' : '草稿' + (S.dirty ? ' · 未保存' : '');
++}
++
++/* ---------- 画布交互：拖动 / 选择 / 加号连线 / 删除 ---------- */
++function bindCanvasEvents(){
++  const box = $('nodes');
++  box.querySelectorAll('.node').forEach(el=>{
++    const id = el.dataset.node;
++    el.addEventListener('pointerdown', (ev)=>{
++      if(ev.target.dataset && ev.target.dataset.port) return;
++      if(S.connectFrom) return;
++      startNodeDrag(ev, id, el);
++    });
++    el.addEventListener('click', (ev)=>{
++      if(ev.target.dataset && ev.target.dataset.port) return;
++      if(el.__moved) { el.__moved = false; return; }
++      if(S.connectFrom){ addEdge(S.connectFrom, id); return; }
++      S.selectedNode = id; S.selectedEdge = null;
++      renderCanvas(); renderProps();
++    });
++    el.addEventListener('dblclick', (ev)=>{
++      if(ev.target.dataset && ev.target.dataset.port) return;
++      S.selectedNode = id; renderCanvas(); renderProps();
++      $('props').querySelector('.props-body').scrollTop = 0;
++    });
++  });
++  box.querySelectorAll('.n-port.out').forEach(p=>{
++    p.addEventListener('click', (ev)=>{
++      ev.stopPropagation();
++      S.connectFrom = p.dataset.node;
++      renderCanvas();
++      $('tbLabel').textContent = '已从 '+p.dataset.node+' 发起连线：点击目标节点完成，或点「取消连线」';
++      toast('已选择起点 '+p.dataset.node+'，请点击目标节点', 'ok');
++    });
++  });
++  $('edges').querySelectorAll('[data-edge]').forEach(p=>{
++    p.addEventListener('click', ()=>{
++      S.selectedEdge = parseInt(p.dataset.edge,10);
++      S.selectedNode = null;
++      renderCanvas(); renderProps();
++    });
++  });
++}
++function startNodeDrag(ev, id, el){
++  const startX = ev.clientX, startY = ev.clientY;
++  const p0 = nodePos(id);
++  let moved = false;
++  const move = (e)=>{
++    const dx = (e.clientX - startX)/S.scale, dy = (e.clientY - startY)/S.scale;
++    if(!moved && Math.abs(dx)+Math.abs(dy) < 3) return;
++    if(!moved){ pushHistory(); moved = true; el.__moved = true; }
++    S.layout[id] = { x: Math.max(0, Math.round(p0.x+dx)), y: Math.max(0, Math.round(p0.y+dy)) };
++    el.style.left = S.layout[id].x+'px';
++    el.style.top = S.layout[id].y+'px';
++    renderEdgesOnly();
++  };
++  const up = ()=>{
++    window.removeEventListener('pointermove', move);
++    window.removeEventListener('pointerup', up);
++    if(moved){ renderCanvas(); renderProps(); }
++  };
++  window.addEventListener('pointermove', move);
++  window.addEventListener('pointerup', up);
++}
++function renderEdgesOnly(){
++  const map = {};
++  S.flow.nodes.forEach(n=>{ map[n.id] = nodePos(n.id); });
++  let svg = $('edges').innerHTML.split('</defs>')[0] + '</defs>';
++  S.flow.edges.forEach((e,i)=>{
++    const a = map[e.from], b = map[e.to];
++    if(!a||!b) return;
++    const p = edgePath(a,b);
++    svg += '<path class="edge'+(S.selectedEdge===i?' sel':'')+'" data-edge="'+i+'" d="'+p.d+'" marker-end="'+(S.selectedEdge===i?'url(#ar-sel)':'url(#ar)')+'"/>';
++  });
++  $('edges').innerHTML = svg;
++}
++
++/* ---------- 拖入画布 ---------- */
++function bindCanvasDrop(){
++  const scroll = $('canvasScroll');
++  scroll.addEventListener('dragover', (e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
++  scroll.addEventListener('drop', (e)=>{
++    e.preventDefault();
++    let data;
++    try { data = JSON.parse(e.dataTransfer.getData('text/plain')); } catch(err){ return; }
++    const g = libGroups()[data.g];
++    const it = g && g.items[data.idx];
++    if(!it) return;
++    if(it.key==='cap' && !it.usable){ toast('该能力当前不可用，不能加入画布', 'warn'); return; }
++    const rect = $('canvasInner').getBoundingClientRect();
++    const pos = {
++      x: Math.max(0, Math.round((e.clientX - rect.left)/S.scale - NODE_W/2)),
++      y: Math.max(0, Math.round((e.clientY - rect.top)/S.scale - NODE_H/2)),
++    };
++    addNode(it, pos);
++  });
++}
++
++/* ---------- 属性面板（按能力契约配置） ---------- */
++function capOf(n){
++  if(!n || n.type!=='capability') return null;
++  return S.capabilities.find(c=>c.capabilityId===n.capabilityId) || null;
++}
++function capInputs(c){
++  if(!c) return {};
++  const ps = c.paramSchema || {};
++  return ps.properties || {};
++}
++function capRequired(c){
++  if(!c) return [];
++  const ps = c.paramSchema || {};
++  return ps.required || [];
++}
++function capOutputs(c){
++  if(!c) return {};
++  const os = c.outputSchema || {};
++  return os.properties || {};
++}
++function missingMaps(n){
++  const c = capOf(n);
++  if(!c) return [];
++  const req = capRequired(c);
++  const pm = n.paramMap || {};
++  return req.filter(k=>!pm[k] || !String(pm[k]).trim());
++}
++function upstreamVars(){
++  // 上游变量：start 节点输入 + 已连入节点的能力输出
++  const out = [];
++  S.flow.nodes.forEach(n=>{
++    if(n.type==='start'){ out.push({ path:'$.start.<参数名>', label:'运行输入（start）' }); return; }
++    if(n.type==='capability'){
++      const c = capOf(n);
++      const props = capOutputs(c);
++      Object.keys(props).forEach(k=> out.push({ path:'$.'+n.id+'.'+k, label:(n.title||n.id)+' · '+k }));
++    }
++    if(n.type==='human_task'){
++      (n.outputs||[]).forEach(o=> out.push({ path:'$.'+n.id+'.'+o.name, label:(n.title||n.id)+' · '+o.name }));
++    }
++  });
++  return out;
++}
++function renderProps(){
++  const box = $('props');
++  if(!S.flow){ box.innerHTML=''; return; }
++  if(S.selectedEdge !== null && S.selectedEdge !== undefined && S.flow.edges[S.selectedEdge]){
++    const e = S.flow.edges[S.selectedEdge];
++    box.innerHTML = '<div class="props-head"><div class="props-title"><span class="n-ico capability">ED</span>'
++      + '<span class="t">连线</span></div><div class="props-sub">'+esc(e.from)+' → '+esc(e.to)+'</div></div>'
++      + '<div class="props-body">'
++      + '<div class="field"><label>条件（可选）</label>'
++      + '<input id="edgeCond" class="mono" value="'+esc(e.condition||'')+'" placeholder="留空表示无条件">'
++      + '<div class="hint">形如 <code>$.n1.total_qty &gt; 0</code>。非法条件在运行期会被阻断，不会默认放行。</div></div>'
++      + '<button class="btn danger" id="delEdgeBtn">删除这条连线</button>'
++      + '</div>';
++    $('edgeCond').onchange = (ev)=>{ pushHistory(); e.condition = ev.target.value.trim(); renderCanvas(); };
++    $('delEdgeBtn').onclick = ()=> removeEdge(S.selectedEdge);
++    return;
++  }
++  const n = S.flow.nodes.find(x=>x.id===S.selectedNode);
++  if(!n){
++    box.innerHTML = '<div class="props-head"><div class="props-title"><span class="n-ico capability">FL</span>'
++      + '<span class="t">'+esc(S.flow.name || '（未命名流程）')+'</span></div>'
++      + '<div class="props-sub">'+esc(S.flow.flowId)+' · v'+esc(S.flow.version||'—')+'</div></div>'
++      + '<div class="props-body">'
++      + '<div class="field"><label>流程名称</label><input id="fName" value="'+esc(S.flow.name||'')+'" placeholder="例如：库存只读汇总"></div>'
++      + '<div class="field"><label>用途说明</label><textarea id="fPurpose" placeholder="这个流程用来做什么">'+esc(S.flow.purpose||'')+'</textarea></div>'
++      + '<div class="field"><label>业务目标（可选）</label><input id="fGoal" value="'+esc(S.flow.goal||'')+'" placeholder="用于区分流程结束与目标完成"></div>'
++      + '<div class="row2"><div class="field"><label>预算上限</label><input id="fBudget" type="number" min="0" value="'+esc((S.flow.budget||{}).maxAmount||0)+'"></div>'
++      + '<div class="field"><label>轮次</label><input id="fRounds" type="number" min="1" value="'+esc((S.flow.budget||{}).maxRounds||1)+'"></div></div>'
++      + renderSourceContext()
++      + '<div class="note info">未选中节点时显示流程属性。点击画布节点可按能力契约配置输入、输出与上游变量映射。</div>'
++      + '</div>';
++    $('fName').onchange = (e)=>{ pushHistory(); S.flow.name = e.target.value.trim(); renderFooter(); };
++    $('fPurpose').onchange = (e)=>{ pushHistory(); S.flow.purpose = e.target.value.trim(); renderFooter(); };
++    $('fGoal').onchange = (e)=>{ pushHistory(); S.flow.goal = e.target.value.trim(); };
++    $('fBudget').onchange = (e)=>{ pushHistory(); S.flow.budget.maxAmount = Number(e.target.value)||0; };
++    $('fRounds').onchange = (e)=>{ pushHistory(); S.flow.budget.maxRounds = Number(e.target.value)||1; };
++    bindSourceContext();
++    return;
++  }
++
++  const c = capOf(n);
++  const isCap = n.type === 'capability';
++  const miss = isCap ? missingMaps(n) : [];
++  let body = '';
++
++  body += '<div class="field"><label>节点名称</label><input id="nTitle" value="'+esc(n.title||'')+'"></div>';
++
++  if(isCap){
++    body += '<div class="field"><label>能力 <span class="req">来自已登记目录</span></label>'
++      + '<div class="input mono">'+esc(n.capabilityId||'—')+(n.capabilityVersion?(' · '+esc(n.capabilityVersion)):'')+'</div>'
++      + (c ? '<div class="hint">'+esc(c.description||'')+'</div>'
++           : '<div class="err">该能力当前不在目录中（可能已停用或未登记）。发布前必须处理，不能假装可执行。</div>')
++      + '</div>';
++    if(n.unresolved){
++      body += '<div class="note err"><b>能力缺口未解决</b><br>'+esc(n.gapReason||'未匹配到可用能力')
++        + '<br>可选：登记新能力 / 改为人工处理 / 调整目标。未解决前不能发布。</div>';
++    }
++    // 输入映射
++    const props = capInputs(c);
++    const req = capRequired(c);
++    const pm = n.paramMap || {};
++    const keys = Object.keys(props);
++    body += '<div class="sec-title" style="margin-top:2px">输入映射<span class="cnt">'+keys.length+'</span>'
++      + (req.length ? '<span class="req-tip">* 为契约必填</span>' : '')+'</div>';
++    if(!c){
++      body += '<div class="note warn">能力卡不可用，无法按契约渲染输入项。可先手工填写映射，或先解决能力缺口。</div>';
++      Object.keys(pm).forEach(k=>{
++        body += '<div class="map-row"><div class="mk">'+esc(k)+'</div><input data-map="'+esc(k)+'" value="'+esc(pm[k]||'')+'"></div>';
++      });
++      body += '<button class="btn sm" id="addMapBtn">+ 手工添加映射项</button>';
++    } else if(!keys.length){
++      body += '<div class="note info">该能力契约未声明输入参数。</div>';
++    } else {
++      keys.forEach(k=>{
++        const isReq = req.indexOf(k) >= 0;
++        const val = pm[k] || '';
++        const isMiss = isReq && !String(val).trim();
++        body += '<div class="map-row"><div class="mk" title="'+esc(k)+'">'+esc(k)+(isReq?' <span class="req" title="契约必填">*</span>':'')+'</div>'
++          + '<input data-map="'+esc(k)+'" class="'+(isMiss?'missing':'')+'" value="'+esc(val)+'" placeholder="$.start.'+esc(k)+'"></div>';
++      });
++    }
++    body += '<div class="field"><div class="hint">可用上游变量：'+upstreamVars().map(v=>'<span class="var-chip" data-var="'+esc(v.path)+'">'+esc(v.label)+'</span>').join('')+'</div></div>';
++    // 输出
++    const outs = capOutputs(c);
++    const okeys = Object.keys(outs);
++    body += '<div class="sec-title">输出（契约声明）<span class="cnt">'+okeys.length+'</span></div>';
++    if(!okeys.length){
++      body += '<div class="note info">该能力未声明输出字段。</div>';
++    } else {
++      body += '<div>'+okeys.map(k=>'<span class="var-chip">'+esc(k)+'</span>').join('')+'</div>';
++    }
++  }
++
++  if(n.type === 'human_gate'){
++    body += '<div class="note info">人工审批：由人做批准/拒绝决定。与「人工处理」不同，审批不提交业务结果。</div>'
++      + '<div class="field"><label>审批模式</label><select id="gMode">'
++      + '<option value="approve_reject"'+((n.gate&&n.gate.mode)==='approve_reject'?' selected':'')+'>批准 / 拒绝</option>'
++      + '<option value="acknowledge"'+((n.gate&&n.gate.mode)==='acknowledge'?' selected':'')+'>仅知会</option>'
++      + '</select></div>'
++      + '<div class="field"><label>绑定字段</label><input id="gBind" class="mono" value="'+esc((n.gate&&n.gate.bindTo)||'candidate.digest')+'"></div>';
++  }
++  if(n.type === 'human_task'){
++    body += '<div class="note info">人工处理：由人实际完成业务并提交结构化结果。</div>'
++      + '<div class="field"><label>任务说明 <span class="req">必填</span></label>'
++      + '<textarea id="tInstr" placeholder="说明人工需要完成的具体业务工作">'+esc(n.instruction||'')+'</textarea></div>'
++      + '<div class="sec-title">结果字段<span class="cnt">'+((n.outputs||[]).length)+'</span></div>'
++      + '<div id="tOutputs">'+ (n.outputs||[]).map((o,i)=>
++          '<div class="map-row"><div class="mk" title="'+esc(o.name)+'">'+esc(o.name)+(o.required?' <span class="req">*</span>':'')+'</div>'
++          + '<input data-out="'+i+'" value="'+esc(o.description||'')+'" placeholder="字段说明"></div>').join('')
++        + '</div>'
++      + '<button class="btn sm" id="addOutBtn">+ 添加结果字段</button>';
++  }
++
++  // 条件（边条件之外的节点条件）
++  body += '<div class="field"><label>节点条件（可选）</label><input id="nCond" class="mono" value="'+esc(n.condition||'')+'" placeholder="留空表示无条件"></div>';
++
++  // 高级项：按支持情况收起
++  const c2 = c;
++  const supportsRetry = !!(c2 && c2.guarantees && c2.guarantees.idempotent);
++  body += '<details class="adv"><summary>高级设置</summary><div class="adv-body">'
++    + '<div class="field"><label>是否必要步骤</label><select id="nReq">'
++    + '<option value="true"'+(n.required===false?'':' selected')+'>必要</option>'
++    + '<option value="false"'+(n.required===false?' selected':'')+'>可选</option></select>'
++    + (n.required===false ? '<div class="hint">可选步骤被省略时须填写依据。</div>' : '')
++    + '</div>'
++    + (n.required===false ? '<div class="field"><label>省略依据</label><input id="nOptReason" value="'+esc(n.optionalReason||'')+'"></div>' : '')
++    + '<div class="note info">超时与重试：当前能力契约'
++    + (supportsRetry ? '声明幂等，可安全重试' : '未声明幂等，平台不代为设置重试')
++    + '。本版不在此伪造未支持的运行参数。</div>'
++    + '</div></details>';
++
++  body += '<button class="btn danger" id="delNodeBtn">删除节点</button>';
++
++  box.innerHTML = '<div class="props-head"><div class="props-title">'
++    + '<span class="n-ico '+esc(n.unresolved?'gap':n.type)+'">'+esc(n.type==='start'?'ST':n.type==='end'?'EN':n.type==='human_gate'?'AP':n.type==='human_task'?'HT':'CA')+'</span>'
++    + '<span class="t">'+esc(n.title || n.id)+'</span></div>'
++    + '<div class="props-sub">'+esc(typeLabel(n.type))+' · 节点 '+esc(n.id)+'</div>'
++    + '<div class="props-tabs"><button class="ptab active">配置</button></div></div>'
++    + '<div class="props-body">'+body+'</div>';
++
++  $('nTitle').onchange = (e)=>{ pushHistory(); n.title = e.target.value.trim(); renderCanvas(); };
++  $('nCond').onchange = (e)=>{ pushHistory(); n.condition = e.target.value.trim(); renderCanvas(); };
++  const reqSel = $('nReq');
++  if(reqSel) reqSel.onchange = (e)=>{
++    pushHistory();
++    n.required = (e.target.value === 'true');
++    renderCanvas(); renderProps();
++  };
++  const optReason = $('nOptReason');
++  if(optReason) optReason.onchange = (e)=>{ pushHistory(); n.optionalReason = e.target.value.trim(); };
++  box.querySelectorAll('[data-map]').forEach(inp=>{
++    inp.onchange = ()=>{
++      pushHistory();
++      const k = inp.dataset.map;
++      const v = inp.value.trim();
++      n.paramMap = n.paramMap || {};
++      if(v) n.paramMap[k] = v; else delete n.paramMap[k];
++      renderCanvas(); renderProps();
++    };
++  });
++  box.querySelectorAll('[data-var]').forEach(chip=>{
++    chip.onclick = ()=>{
++      const cur = document.activeElement;
++      const path = chip.dataset.var.replace('<参数名>', '');
++      if(cur && cur.dataset && cur.dataset.map){
++        pushHistory();
++        n.paramMap = n.paramMap || {};
++        n.paramMap[cur.dataset.map] = cur.value.trim() ? (cur.value.trim() + path.replace('$.start','')) : path;
++        renderCanvas(); renderProps();
++      } else {
++        toast('先点一下要填的映射输入框，再点变量插入', 'warn');
++      }
++    };
++  });
++  const addMapBtn = $('addMapBtn');
++  if(addMapBtn) addMapBtn.onclick = ()=>{
++    openModal('添加映射项','手工添加一个参数映射（能力卡不可用时使用）',
++      '<div class="field"><label>参数名</label><input id="mkName" class="mono" placeholder="参数名"></div>'
++      + '<div class="field"><label>取值路径</label><input id="mkVal" class="mono" placeholder="$.start.xxx"></div>',
++      '<button class="btn" id="mCancel">取消</button><button class="btn accent" id="mOk">添加</button>');
++    $('mCancel').onclick = closeModal;
++    $('mOk').onclick = ()=>{
++      const k = $('mkName').value.trim(), v = $('mkVal').value.trim();
++      if(!k || !v){ toast('参数名与取值路径都不能为空','warn'); return; }
++      pushHistory();
++      n.paramMap = n.paramMap || {}; n.paramMap[k] = v;
++      closeModal(); renderCanvas(); renderProps();
++    };
++  };
++  const gMode = $('gMode');
++  if(gMode) gMode.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.mode = e.target.value; renderCanvas(); };
++  const gBind = $('gBind');
++  if(gBind) gBind.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.bindTo = e.target.value.trim(); };
++  const tInstr = $('tInstr');
++  if(tInstr) tInstr.onchange = (e)=>{ pushHistory(); n.instruction = e.target.value; };
++  box.querySelectorAll('[data-out]').forEach(inp=>{
++    inp.onchange = ()=>{
++      pushHistory();
++      const i = parseInt(inp.dataset.out,10);
++      if(n.outputs && n.outputs[i]) n.outputs[i].description = inp.value.trim();
++    };
++  });
++  const addOutBtn = $('addOutBtn');
++  if(addOutBtn) addOutBtn.onclick = ()=>{
++    openModal('添加结果字段','人工处理节点需要提交的结构化字段',
++      '<div class="field"><label>字段名 <span class="req">必填</span></label><input id="oName" class="mono" placeholder="例如 result"></div>'
++      + '<div class="field"><label>类型</label><select id="oType">'
++      + '<option value="string">string</option><option value="number">number</option>'
++      + '<option value="integer">integer</option><option value="boolean">boolean</option></select></div>'
++      + '<div class="field"><label>是否必填</label><select id="oReq"><option value="true">必填</option><option value="false">选填</option></select></div>'
++      + '<div class="field"><label>说明</label><input id="oDesc" placeholder="字段含义"></div>',
++      '<button class="btn" id="mCancel">取消</button><button class="btn accent" id="mOk">添加</button>');
++    $('mCancel').onclick = closeModal;
++    $('mOk').onclick = ()=>{
++      const name = $('oName').value.trim();
++      if(!name){ toast('字段名必填','warn'); return; }
++      pushHistory();
++      n.outputs = n.outputs || [];
++      n.outputs.push({ name, type:$('oType').value, required: $('oReq').value==='true', description:$('oDesc').value.trim() });
++      closeModal(); renderCanvas(); renderProps();
++    };
++  };
++  $('delNodeBtn').onclick = ()=> removeNode(n.id);
++}
++
++/* ---------- 来源上下文（可选，不要求用户填写） ---------- */
++function renderSourceContext(){
++  const sc = S.flow.sourceContext || {};
++  const has = Object.keys(sc).length > 0;
++  return '<details class="adv"'+(has?' open':'')+'><summary>需求来源上下文（可选）</summary><div class="adv-body">'
++    + '<div class="note info">创建方式与需求来源分开记录。独立创建无需填写本区；'
++    + '从策略措施带入时会自动填充。正向与反向共用同一结构。</div>'
++    + '<div class="field"><label>方向</label><select id="scDir">'
++    + '<option value="">（未指定）</option>'
++    + '<option value="forward"'+(sc.direction==='forward'?' selected':'')+'>正向设计</option>'
++    + '<option value="reverse"'+(sc.direction==='reverse'?' selected':'')+'>从目标反向建设</option>'
++    + '</select></div>'
++    + '<div class="row2"><div class="field"><label>策略版本</label><input id="scVer" value="'+esc(sc.strategyVersion||'')+'"></div>'
++    + '<div class="field"><label>措施标识</label><input id="scMeasure" value="'+esc(sc.measureId||'')+'"></div></div>'
++    + '<div class="field"><label>目标</label><input id="scGoal" value="'+esc(sc.goal||'')+'"></div>'
++    + '<div class="field"><label>范围</label><input id="scScope" value="'+esc(sc.scope||'')+'"></div>'
++    + '<div class="field"><label>约束</label><input id="scCons" value="'+esc(sc.constraints||'')+'"></div>'
++    + '<div class="field"><label>输入</label><input id="scIn" value="'+esc(sc.inputs||'')+'"></div>'
++    + '<div class="field"><label>预期输出</label><input id="scOut" value="'+esc(sc.expectedOutputs||'')+'"></div>'
++    + '<div class="field"><label>验收依据</label><input id="scAcc" value="'+esc(sc.acceptanceBasis||'')+'"></div>'
++    + '</div></details>';
++}
++function bindSourceContext(){
++  const read = ()=>({
++    direction: ($('scDir').value||'').trim(),
++    strategyVersion: ($('scVer').value||'').trim(),
++    measureId: ($('scMeasure').value||'').trim(),
++    goal: ($('scGoal').value||'').trim(),
++    scope: ($('scScope').value||'').trim(),
++    constraints: ($('scCons').value||'').trim(),
++    inputs: ($('scIn').value||'').trim(),
++    expectedOutputs: ($('scOut').value||'').trim(),
++    acceptanceBasis: ($('scAcc').value||'').trim(),
++  });
++  ['scDir','scVer','scMeasure','scGoal','scScope','scCons','scIn','scOut','scAcc'].forEach(id=>{
++    const el = $(id);
++    if(!el) return;
++    el.onchange = ()=>{
++      pushHistory();
++      const v = read();
++      const allEmpty = Object.values(v).every(x=>!x);
++      S.flow.sourceContext = allEmpty ? null : v;
++    };
++  });
++}
++
++/* ---------- 构建 / 校验 / 保存 / 发布 ---------- */
++function buildDefinition(status){
++  const def = {
++    flowId: S.flow.flowId,
++    version: S.flow.version,
++    status: status || S.flow.status || 'draft',
++    budget: {
++      maxAmount: Number((S.flow.budget||{}).maxAmount)||0,
++      currency: 'CNY',
++      maxRounds: Number((S.flow.budget||{}).maxRounds)||1,
++    },
++    nodes: JSON.parse(JSON.stringify(S.flow.nodes)),
++    edges: JSON.parse(JSON.stringify(S.flow.edges)),
++  };
++  ['name','purpose','goal','goalStatus','requiredSteps','optionalSteps',
++   'missingCapabilities','suggestedGates','warnings','creationSource','sourceContext']
++    .forEach(k=>{ if(S.flow[k] !== undefined && S.flow[k] !== null) def[k] = JSON.parse(JSON.stringify(S.flow[k])); });
++  return def;
++}
++async function validateFlow(){
++  try {
++    const res = await api('/api/flows/'+enc(S.flow.flowId)+'/validate', { method:'POST', body: buildDefinition('draft') });
++    S.validation = res;
++    renderCanvas(); renderProps();
++    if(res && res.valid) toast('校验通过', 'ok');
++    else toast('校验未通过，共 '+((res&&res.errors)||[]).length+' 处', 'err');
++    return res;
++  } catch(e){
++    S.validation = { valid:false, errors:[e.message] };
++    renderCanvas();
++    toast('校验失败：'+e.message, 'err');
++    return S.validation;
++  }
++}
++async function saveDraft(){
++  try {
++    const d = await api('/api/flows', { method:'POST', body: buildDefinition('draft') });
++    if(d && d.flowId) S.flow.flowId = d.flowId;
++    if(d && d.version) S.flow.version = d.version;
++    S.flow.status = 'draft';
++    S.dirty = false;
++    try { await api('/api/flows/'+enc(S.flow.flowId)+'/layout', { method:'PUT', body:{ flowId:S.flow.flowId, nodes:S.layout, edges:[] } }); }
++    catch(e){ /* 布局保存失败不阻断草稿 */ }
++    renderAll();
++    toast('草稿已保存：'+S.flow.flowId+' · v'+S.flow.version, 'ok');
++  } catch(e){ toast('保存草稿失败：'+e.message, 'err'); }
++}
++async function publishFlow(){
++  const gaps = S.flow.nodes.filter(n=>n.unresolved && n.type==='capability');
++  if(gaps.length){
++    toast('存在 '+gaps.length+' 个未解决的能力缺口，不能发布', 'err');
++    S.selectedNode = gaps[0].id; renderCanvas(); renderProps();
++    return;
++  }
++  const val = await validateFlow();
++  if(!val || !val.valid){
++    toast('校验未通过，已定位问题节点，请修复后再发布', 'err');
++    return;
++  }
++  confirmModal('人工确认发布',
++    '将发布流程「'+(S.flow.name||'（未命名）')+'」为版本 v'+S.flow.version+'。发布后该版本不可原地修改；后续修改会另起新草稿，不影响已发布版本。',
++    async ()=>{
++      try {
++        await api('/api/flows', { method:'POST', body: buildDefinition('draft') });
++        const d = await api('/api/flows/'+enc(S.flow.flowId)+'/publish', { method:'POST', body:{} });
++        S.flow.status = 'published';
++        S.dirty = false;
++        try { await api('/api/flows/'+enc(S.flow.flowId)+'/layout', { method:'PUT', body:{ flowId:S.flow.flowId, nodes:S.layout, edges:[] } }); }
++        catch(e){}
++        renderAll();
++        toast('已发布 v'+(d&&d.version ? d.version : S.flow.version)+'，返回目录可核对版本', 'ok');
++      } catch(e){ toast('发布失败：'+e.message, 'err'); }
++    }, '确认发布');
++}
++
++/* ---------- 试运行（隔离、只读/模拟） ---------- */
++function openTrial(){
++  openModal('试运行', '仅在隔离环境以只读或模拟动作执行；不会发布、不会调度、不会外发',
++    '<div class="field"><label>运行参数 JSON</label>'
++    + '<textarea id="trialInput" class="mono" style="min-height:120px">{}</textarea>'
++    + '<div class="hint">运行输入根为 <code>$.start.*</code>，映射里引用的字段需在此提供。</div></div>'
++    + '<div class="field"><label>模式</label><select id="trialMode">'
++    + '<option value="trial">试算（trial）</option></select>'
++    + '<div class="hint">本版仅提供试算运行；正式执行与启用调度分开，不在此触发。</div></div>',
++    '<button class="btn" id="mCancel">取消</button><button class="btn accent" id="mRun">开始试运行</button>', true);
++  $('mCancel').onclick = closeModal;
++  $('mRun').onclick = async ()=>{
++    let input;
++    try { input = JSON.parse($('trialInput').value || '{}'); }
++    catch(e){ toast('运行参数不是合法 JSON：'+e.message, 'err'); return; }
++    const mode = $('trialMode').value;
++    closeModal();
++    try {
++      // 草稿试运行：直接用当前草稿定义，不发布、不写入正式运行历史
++      const run = await api('/api/runs/draft-trial', { method:'POST', body:{ flow: buildDefinition('draft'), input } });
++      showRunResult(run);
++    } catch(e){ toast('试运行失败：'+e.message, 'err'); }
++  };
++}
++function outcomeText(bo){
++  // 业务目标完成四态（goal_completed / partial / not_completed / flow_ended_only）
++  if(!bo || typeof bo !== 'object') return '—';
++  const MAP = {
++    goal_completed: '业务目标已完成',
++    partial: '部分完成',
++    not_completed: '业务目标未完成',
++    flow_ended_only: '仅流程结束（未产生业务成果）'
++  };
++  const parts = [MAP[bo.outcome] || String(bo.outcome || '—')];
++  if(bo.reason) parts.push('原因：' + bo.reason);
++  parts.push('必要步骤 ' + (bo.requiredCompleted||[]).length + '/' + (bo.requiredSteps||[]).length
++    + ' · 已验证产出 ' + (bo.outcomeVerifiedCount||0) + '/' + (bo.productionNodeCount||0));
++  if(bo.outcomeFailures && bo.outcomeFailures.length) parts.push('未达标节点：' + bo.outcomeFailures.join('、'));
++  if(bo.identityMismatchNodes && bo.identityMismatchNodes.length) parts.push('身份不一致待核对：' + bo.identityMismatchNodes.join('、'));
++  if(bo.unresolvedCount) parts.push('未解决能力缺口 ' + bo.unresolvedCount + ' 项');
++  return parts.join(' · ');
++}
++function showRunResult(run){
++  const steps = run.steps || [];
++  const rows = steps.map((s,i)=>{
++    const out = s.output || {};
++    const err = out && out.error;
++    return '<div class="step-row"><div class="idx">'+(i+1)+'</div><div class="body">'
++      + '<div class="intent">'+esc(s.title || s.phase || s.nodeId || ('步骤 '+(i+1)))+'</div>'
++      + '<div class="meta">'+esc(s.phase||'')+' · '+esc(s.agent||'')+(err?(' · 异常：'+err):'')+'</div>'
++      + '</div><span class="chip '+(err?'':'published')+'">'+esc(err?'异常':'完成')+'</span></div>';
++  }).join('');
++  const detail = steps.map((s,i)=>{
++    return '<div class="sec-title">步骤 '+(i+1)+' · '+esc(s.title||s.phase||'')+'</div>'
++      + '<div class="field"><label>输入</label><div class="json">'+esc(fmtJSON(s.input||{}))+'</div></div>'
++      + '<div class="field"><label>输出</label><div class="json">'+esc(fmtJSON(s.output||{}))+'</div></div>';
++  }).join('');
++  openModal('试运行结果', '运行号 '+run.runId+' · 状态 '+run.status,
++    '<div class="note '+(run.draftTrial?'warn':'info')+'">'
++    + (run.draftTrial
++        ? '<b>草稿试运行</b>：验证当前草稿能否跑通，只读、不发布、不写入正式运行历史。'
++        : '试运行只验证流程能否跑通并显示实际输入输出，不产生业务成果。')
++    + '</div>'
++    + '<div class="field"><label>业务结果</label><div class="json">'+esc(outcomeText(run.businessOutcome))+'</div></div>'
++    + '<div class="sec-title">节点状态<span class="cnt">'+steps.length+'</span></div>' + rows
++    + '<div class="sec-title">实际输入输出</div>' + detail,
++    '<button class="btn" id="mClose">关闭</button><button class="btn" id="mHist">查看历史运行</button>', true);
++  $('mClose').onclick = closeModal;
++  $('mHist').onclick = ()=>{ closeModal(); openHistory(); };
++}
++async function openHistory(){
++  try { S.runs = await api('/api/runs?flowId='+enc(S.flow.flowId)) || []; }
++  catch(e){ toast('读取历史运行失败：'+e.message, 'err'); return; }
++  const rows = S.runs.map(r=>
++    '<div class="step-row"><div class="idx">'+esc(String(r.version||'—'))+'</div><div class="body">'
++    + '<div class="intent">'+esc(r.runId)+'</div>'
++    + '<div class="meta">'+esc(r.mode||'')+' · '+esc(r.status||'')+' · '+esc(fmtTime(r.startedAt))+'</div>'
++    + '</div><button class="btn sm" data-run="'+esc(r.runId)+'">回看</button></div>').join('');
++  openModal('历史运行回看', S.flow.flowId+' · 共 '+S.runs.length+' 次',
++    rows || '<div class="note info">该流程还没有运行记录。</div>',
++    '<button class="btn" id="mClose">关闭</button>', true);
++  $('mClose').onclick = closeModal;
++  document.querySelectorAll('[data-run]').forEach(b=>{
++    b.onclick = async ()=>{
++      try {
++        const run = await api('/api/runs/'+enc(b.dataset.run));
++        closeModal(); showRunResult(run);
++      } catch(e){ toast('读取运行失败：'+e.message, 'err'); }
++    };
++  });
++}
++
++/* ---------- AI 共建 ---------- */
++function openCobuild(){
++  const panel = $('aiPanel');
++  panel.hidden = false;
++  renderCobuild();
++}
++function closeCobuild(){ $('aiPanel').hidden = true; }
++function modelNote(){
++  const m = S.model;
++  if(!m || !m.available) return '<div class="note err"><b>未连接模型</b><br>AI 共建不可用，人工路径不受影响，可继续手工搭建流程。</div>';
++  if(!m.modelConnected) return '<div class="note err"><b>未连接模型</b><br>'+esc(m.reason||'模型通道不可用')+'。人工路径不受影响。</div>';
++  if(m.isMock) return '<div class="note warn"><b>规则演练（非真实 AI）</b><br>'+esc(m.notice||'模拟模型返回，规则驱动')+'。建议内容仅供参考，采纳前请人工复核。</div>';
++  return '<div class="note ok"><b>模型已连接</b><br>'+esc(m.adapter||'')+'</div>';
++}
++function renderCobuild(){
++  const panel = $('aiPanel');
++  const hasDraft = !!S.flow;
++  panel.innerHTML =
++    '<div class="ai-head"><div class="t">'
++    + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z"/></svg>'
++    + 'AI 共建</div>'
++    + '<div class="s">'+(hasDraft ? '基于当前草稿给建议；提交前可预览差异，取消保持原状。' : '描述目标，系统先查可复用流程与能力，再给建议。')+'</div></div>'
++    + '<div class="ai-body" id="aiBody">'
++    + modelNote()
++    + '<div class="ai-ask"><label style="font-size:11px;color:var(--t3);font-weight:500">目标说明</label>'
++    + '<textarea id="aiText" placeholder="用自然语言说明要达成的目标，例如：把巡检异常整理后交人工确认"></textarea>'
++    + '<div style="display:flex;gap:8px">'
++    + '<button class="btn accent" id="aiGoBtn">生成建议</button>'
++    + '<button class="btn" id="aiEditBtn"'+(hasDraft?'':' disabled')+'>按指令修改当前草稿</button>'
++    + '</div></div>'
++    + '<div id="aiResult"></div>'
++    + '</div>'
++    + '<div class="ai-foot"><button class="btn" id="aiCloseBtn">关闭面板</button></div>';
++  $('aiCloseBtn').onclick = closeCobuild;
++  $('aiGoBtn').onclick = doPropose;
++  $('aiEditBtn').onclick = doEdit;
++  if(S.ai) renderProposeResult();
++}
++async function doPropose(){
++  const text = ($('aiText').value||'').trim();
++  if(!text){ toast('请先填写目标说明', 'warn'); return; }
++  const box = $('aiResult');
++  box.innerHTML = '<div class="note info">正在查可复用流程与能力…</div>';
++  try {
++    const res = await api('/api/cobuild/propose', { method:'POST', body:{ text, flowId: S.flow ? S.flow.flowId : '' } });
++    S.ai = res; S.aiDraft = null;
++    renderProposeResult();
++  } catch(e){
++    box.innerHTML = '<div class="note err">共建失败：'+esc(e.message)+'</div>';
++  }
++}
++function renderProposeResult(){
++  const box = $('aiResult');
++  const r = S.ai;
++  if(!r){ box.innerHTML=''; return; }
++  let html = '';
++  if(r.modelConnected === false){
++    html += '<div class="note err"><b>未连接模型</b>：AI 共建当前不可用，已保留人工路径'
++      + '（可继续手工创建与修改流程，不会假装已生成方案）。'
++      + (r.modelError ? '<br>原因：'+esc(r.modelError) : '')+'</div>';
++  }
++  if(r.modelNotice){
++    html += '<div class="note warn">'+esc(r.modelNotice)+'</div>';
++  }
++  if(r.catalog){
++    if(r.catalog.available === false){
++      const bad = (r.catalog.sources||[]).filter(s=>!s.ok);
++      html += '<div class="note err"><b>能力目录不可用</b>：发现源全部失败，'
++        + '本次不会编造能力标识，也不会回退样例能力。请先恢复能力服务。'
++        + (bad.length ? '<br>'+esc(bad.map(s=>s.url+'：'+s.error).join('；')) : '')+'</div>';
++    } else if(r.catalog.capabilityCount === 0){
++      html += '<div class="note warn">能力目录为空：没有已登记能力可匹配。建议中不会编造能力标识。</div>';
++    }
++  }
++  // 复用推荐
++  const reuse = r.reusableFlows || [];
++  html += '<div class="sec-title">可复用流程<span class="cnt">'+reuse.length+'</span></div>';
++  if(!reuse.length){
++    html += '<div class="note info">没有找到可直接复用的已登记流程。</div>';
++  } else {
++    reuse.forEach(f=>{
++      html += '<div class="reuse-card"><div class="h"><span class="n">'+esc(f.name||f.flowId)+'</span>'
++        + '<span class="chip '+(f.fit==='likely'?'published':'draft')+'">'+(f.fit==='likely'?'建议优先复用':'需确认')+'</span></div>'
++        + (f.purpose ? '<div class="why">'+esc(f.purpose)+'</div>' : '')
++        + (f.reasons||[]).map(x=>'<div class="why">· '+esc(x)+'</div>').join('')
++        + (f.risks||[]).map(x=>'<div class="risk">注意：'+esc(x)+'</div>').join('')
++        + '<div style="margin-top:8px"><button class="btn sm" data-reuse="'+esc(f.flowId)+'">打开这个流程</button></div>'
++        + '</div>';
++    });
++  }
++  // 拟建步骤
++  const steps = r.proposedSteps || [];
++  html += '<div class="sec-title">拟建步骤<span class="cnt">'+steps.length+'</span></div>';
++  if(!steps.length){
++    html += '<div class="note warn">未能从描述中拆出步骤，可补充说明或改用人工创建。</div>';
++  } else {
++    steps.forEach((s,i)=>{
++      html += '<div class="step-row"><div class="idx">'+(i+1)+'</div><div class="body">'
++        + '<div class="intent">'+esc(s.intent)+'</div>'
++        + '<div class="meta">'+esc(s.kind)+(s.capabilityId?(' · '+s.capabilityId):'')+(s.unresolved?' · 能力缺口':'')+'</div>'
++        + '</div></div>';
++    });
++  }
++  // 能力缺口
++  const gaps = r.capabilityGaps || [];
++  if(gaps.length){
++    html += '<div class="sec-title">能力缺口<span class="cnt">'+gaps.length+'</span></div>';
++    gaps.forEach(g=>{
++      html += '<div class="gap-row"><b>'+esc(g.needed)+'</b>'
++        + (g.required?'（必要）':'（可选）')
++        + '<br>'+esc(g.reason||'')+'</div>';
++    });
++  }
++  // 待确认项
++  const qs = r.openQuestions || [];
++  if(qs.length){
++    html += '<div class="sec-title">待确认项<span class="cnt">'+qs.length+'</span></div>';
++    qs.forEach(q=>{
++      html += '<div class="q-row">'+esc(q.question)+'<div class="why">'+esc(q.why||'')+'</div></div>';
++    });
++  }
++  if((r.warnings||[]).length){
++    html += '<div class="sec-title">提示</div>'
++      + (r.warnings||[]).map(w=>'<div class="note info">'+esc(w)+'</div>').join('');
++  }
++  html += '<div style="display:flex;gap:8px;margin-top:14px">'
++    + '<button class="btn accent" id="aiAdoptBtn"'+((steps.length && r.flowDraft)?'':' disabled')+'>带入画布</button>'
++    + '<button class="btn" id="aiDiscardBtn">放弃本次建议</button></div>';
++  box.innerHTML = html;
++
++  box.querySelectorAll('[data-reuse]').forEach(b=>{
++    b.onclick = ()=>{ if(S.dirty){ toast('当前草稿有未保存修改，请先保存或放弃','warn'); return; } openFlow(b.dataset.reuse); };
++  });
++  const adopt = $('aiAdoptBtn');
++  if(adopt) adopt.onclick = ()=> adoptDraft(r.flowDraft);
++  const discard = $('aiDiscardBtn');
++  if(discard) discard.onclick = ()=>{ S.ai = null; renderCobuild(); toast('已放弃本次建议，画布保持不变','ok'); };
++}
++function adoptDraft(draft){
++  if(!draft){ toast('没有可带入的草稿','warn'); return; }
++  // 带入同一画布：保留当前流程标识与人工已填的流程属性
++  const keepId = S.flow.flowId;
++  const keepName = S.flow.name, keepPurpose = S.flow.purpose;
++  pushHistory();
++  const d = JSON.parse(JSON.stringify(draft));
++  d.flowId = keepId;
++  d.version = S.flow.version;
++  d.creationSource = 'ai_cobuild';
++  if(keepName) d.name = keepName;
++  if(keepPurpose) d.purpose = keepPurpose;
++  S.flow = d;
++  S.layout = {};
++  S.nodeSeq = 1;
++  S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) S.nodeSeq = Math.max(S.nodeSeq, parseInt(m[1],10)+1); });
++  placeDefaults();
++  S.selectedNode = null; S.selectedEdge = null;
++  renderAll();
++  toast('已带入画布，可继续手工修改或再次共建；未发布','ok');
++}
++async function doEdit(){
++  const ins = ($('aiText').value||'').trim();
++  if(!ins){ toast('请先填写修改指令', 'warn'); return; }
++  const box = $('aiResult');
++  box.innerHTML = '<div class="note info">正在生成修改建议…</div>';
++  try {
++    const res = await api('/api/cobuild/edit', { method:'POST', body:{ instruction: ins, currentFlow: buildDefinition('draft') } });
++    if(!res.modelConnected){
++      box.innerHTML = '<div class="note err"><b>未连接模型</b><br>'+esc(res.modelError||'')+'。草稿保持不变。</div>';
++      return;
++    }
++    S.aiDraft = res;
++    renderDiff(res);
++  } catch(e){
++    box.innerHTML = '<div class="note err">AI 修改失败：'+esc(e.message)+'</div>';
++  }
++}
++function renderDiff(res){
++  const box = $('aiResult');
++  const d = res.diff || {};
++  let html = '';
++  if(res.modelConnected === false || !res.flow){
++    // 未连接模型：不给差异、不给采纳按钮，画布保持原状，保留人工路径
++    box.innerHTML = '<div class="note err"><b>未连接模型</b>：本次无法给出修改建议，画布保持原状。'
++      + '可继续手工修改流程。'+(res.modelError ? '<br>原因：'+esc(res.modelError) : '')+'</div>'
++      + ((res.warnings||[]).map(w=>'<div class="note warn">'+esc(w)+'</div>').join(''))
++      + '<div style="margin-top:12px"><button class="btn" id="diffBack">返回建议</button></div>';
++    $('diffBack').onclick = ()=>{ S.aiDraft = null; renderProposeResult(); };
++    return;
++  }
++  if(res.modelNotice) html += '<div class="note warn">'+esc(res.modelNotice)+'</div>';
++  html += '<div class="sec-title">修改预览（未落盘）</div><div class="diff-box">';
++  const adds = d.addedNodes || [], dels = d.removedNodes || [], chgs = d.changedNodes || [];
++  const aedges = d.addedEdges || [], dedges = d.removedEdges || [];
++  if(!adds.length && !dels.length && !chgs.length && !aedges.length && !dedges.length){
++    html += '<div class="diff-line">无结构变化</div>';
++  }
++  adds.forEach(n=>{ html += '<div class="diff-line add">+ 节点 '+esc(n.id||'')+' '+esc(n.title||n.type||'')+'</div>'; });
++  dels.forEach(n=>{ html += '<div class="diff-line del">- 节点 '+esc(n.id||'')+' '+esc(n.title||n.type||'')+'</div>'; });
++  chgs.forEach(c=>{ html += '<div class="diff-line chg">~ 节点 '+esc(c.id||'')+' · '+esc(c.field||'')+'：'+esc(JSON.stringify(c.from))+' → '+esc(JSON.stringify(c.to))+'</div>'; });
++  aedges.forEach(e=>{ html += '<div class="diff-line add">+ 连线 '+esc(e.from)+' → '+esc(e.to)+'</div>'; });
++  dedges.forEach(e=>{ html += '<div class="diff-line del">- 连线 '+esc(e.from)+' → '+esc(e.to)+'</div>'; });
++  html += '</div>';
++  if(d.summary) html += '<div class="note info">'+esc(typeof d.summary==='string'?d.summary:fmtJSON(d.summary))+'</div>';
++  if((res.warnings||[]).length){
++    html += (res.warnings||[]).map(w=>'<div class="note warn">'+esc(w)+'</div>').join('');
++  }
++  html += '<div style="display:flex;gap:8px;margin-top:12px">'
++    + '<button class="btn accent" id="diffApply">采纳</button>'
++    + '<button class="btn" id="diffCancel">取消</button></div>';
++  box.innerHTML = html;
++  $('diffCancel').onclick = ()=>{
++    S.aiDraft = null;
++    renderProposeResult();
++    toast('已取消，画布保持原状', 'ok');
++  };
++  $('diffApply').onclick = async ()=>{
++    try {
++      const merged = await api('/api/cobuild/merge', { method:'POST', body:{ currentFlow: buildDefinition('draft'), aiFlow: res.flow } });
++      pushHistory();
++      const d2 = JSON.parse(JSON.stringify(merged.flow));
++      d2.flowId = S.flow.flowId;
++      d2.version = S.flow.version;
++      S.flow = d2;
++      S.layout = {};
++      S.flow.nodes.forEach(n=>{ if(!S.layout[n.id] && n.type!=='start' && n.type!=='end') S.layout[n.id] = { x:260, y:150 }; });
++      placeDefaults();
++      S.selectedNode = null; S.selectedEdge = null;
++      S.aiDraft = null;
++      renderAll();
++      renderProposeResult();
++      toast('已采纳，未涉及的人工配置已保留；可用撤销恢复', 'ok');
++    } catch(e){ toast('采纳失败：'+e.message, 'err'); }
++  };
++}
++
++/* ---------- 汇总渲染 ---------- */
++function renderAll(){
++  if(!S.flow) return;
++  renderLibrary();
++  renderCanvas();
++  renderProps();
++  updateUndoRedo();
++}
++
++/* ---------- 事件绑定 ---------- */
++function bindEvents(){
++  $('probeBtn').onclick = probe;
++  $('catSearch').oninput = (e)=>{ S.filter.q = e.target.value; S.filter.scrollTop = 0; renderCatalog(); };
++  $('catStatus').onchange = (e)=>{ S.filter.status = e.target.value; renderCatalog(); };
++  $('catSource').onchange = (e)=>{ S.filter.source = e.target.value; renderCatalog(); };
++  $('catGrid').addEventListener('scroll', (e)=>{ S.filter.scrollTop = e.target.scrollTop; });
++  $('newManualBtn').onclick = ()=> enterNew('manual');
++  $('emptyManualBtn').onclick = ()=> enterNew('manual');
++  $('newAiBtn').onclick = ()=> enterNew('ai_cobuild');
++  $('emptyAiBtn').onclick = ()=> enterNew('ai_cobuild');
++
++  $('backCatBtn').onclick = ()=>{
++    if(S.dirty){
++      confirmModal('返回目录', '当前草稿有未保存的修改，返回将丢失这些修改。', ()=>{
++        S.dirty = false; S.flow = null; switchView('catalog'); loadFlows();
++      }, '放弃修改并返回');
++      return;
++    }
++    S.flow = null; switchView('catalog'); loadFlows();
++  };
++  $('cobuildBtn').onclick = ()=>{
++    if($('aiPanel').hidden) openCobuild(); else closeCobuild();
++  };
++  $('trialBtn').onclick = openTrial;
++  $('publishBtn').onclick = publishFlow;
++  $('validateBtn').onclick = validateFlow;
++  $('saveBtn').onclick = saveDraft;
++  $('closeBtn').onclick = $('backCatBtn').onclick;
++  $('undoBtn').onclick = undo;
++  $('redoBtn').onclick = redo;
++  $('libSearch').oninput = renderLibrary;
++  $('zoomIn').onclick = ()=>{ S.scale = Math.min(1.6, S.scale+0.1); renderCanvas(); };
++  $('zoomOut').onclick = ()=>{ S.scale = Math.max(0.5, S.scale-0.1); renderCanvas(); };
++  $('zoomFit').onclick = ()=>{ S.scale = 1; renderCanvas(); toast('已适应画布','ok'); };
++  bindCanvasDrop();
++
++  document.addEventListener('keydown', (e)=>{
++    if(S.view !== 'designer') return;
++    const tag = (e.target && e.target.tagName) || '';
++    if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
++    if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z'){
++      e.preventDefault();
++      if(e.shiftKey) redo(); else undo();
++    } else if(e.key==='Delete' || e.key==='Backspace'){
++      if(S.selectedEdge !== null && S.selectedEdge !== undefined) removeEdge(S.selectedEdge);
++      else if(S.selectedNode) removeNode(S.selectedNode);
++    } else if(e.key==='Escape'){
++      if(S.connectFrom){ S.connectFrom = null; renderCanvas(); $('tbLabel').textContent = '拖动节点到画布 · 点节点右侧加号再点目标节点完成连线'; }
++    }
++  });
++}
++
++/* ---------- 启动 ---------- */
++(function init(){
++  S.base = location.origin && location.origin !== 'null' ? location.origin : 'http://127.0.0.1:8766';
++  $('baseInput').value = S.base;
++  bindEvents();
++  switchView('catalog');
++  probe();
++})();

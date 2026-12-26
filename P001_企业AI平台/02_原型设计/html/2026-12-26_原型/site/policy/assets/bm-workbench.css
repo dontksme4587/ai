@@ -1,0 +1,184 @@
+/* ============================================================================
+ * v0.30 · 任务10/11B｜交互式业务建模画布（B 独立交付）
+ * 文件：assets/bm-workbench.css（配合 assets/bm-workbench.js）
+ * 说明：仅新增画布模块样式，前缀 bmw-，复用平台蓝白商务风格变量（theme.css）。
+ *      不覆盖、不修改任何既有类（.bz-* / .bm-* / .dc-*）。
+ * ==========================================================================*/
+
+.bmw { --bmw-node-w: 188px; --bmw-node-h: 58px; font-size: 13px; color: var(--ink); }
+
+/* 顶部：图例 + 两步提示 + 布局动作（不重复宿主页面已有的“添加对象/新建关系/添加指标”主按钮） */
+.bmw-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 2px 0 10px; }
+.bmw-legend { display: flex; align-items: center; gap: 14px; color: var(--ink-3); font-size: 12px; }
+.bmw-legend .k { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bmw-legend .sw { width: 22px; height: 0; border-top: 2px solid #1e40af; }
+.bmw-legend .sw.dash { border-top: 2px dashed #64748b; }
+
+.bmw-steps { display: inline-flex; align-items: center; }
+.bmw-step { height: 30px; padding: 0 14px; font-size: 13px; border: 1px solid var(--line-2); background: #fff; color: var(--ink-2);
+  display: inline-flex; align-items: center; border-radius: 8px; white-space: nowrap; }
+.bmw-step.on { border-color: #1e40af; color: var(--brand-deep); background: var(--brand-soft); }
+.bmw-link { width: 16px; height: 1px; background: var(--line-2); flex: none; }
+
+.bmw-head .sp { margin-left: auto; }
+.bmw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font-size: 12.5px; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(24,72,140,.06); transition: var(--t); white-space: nowrap; }
+.bmw-btn:hover { border-color: rgba(37,99,235,.35); color: var(--brand-deep); }
+.bmw-btn:active { transform: translateY(1px); box-shadow: inset 0 1px 2px rgba(24,72,140,.14); }
+.bmw-btn:focus-visible { outline: 2px solid rgba(37,99,235,.6); outline-offset: 2px; }
+.bmw-btn:disabled { opacity: .45; cursor: not-allowed; }
+.bmw-btn.primary { background: #1e40af; border-color: #1e40af; color: #fff; box-shadow: 0 1px 2px rgba(24,72,140,.22), inset 0 1px 0 rgba(255,255,255,.22); }
+.bmw-btn.primary:hover { background: #1d4ed8; color: #fff; }
+.bmw-btn.ghost { border-color: transparent; background: transparent; color: var(--ink-3); box-shadow: none; }
+.bmw-btn.ghost:hover { color: var(--brand-deep); }
+
+/* 主体：画布 + 可收起上下文侧栏 */
+.bmw-body { display: grid; grid-template-columns: minmax(0,1fr) 348px; gap: 12px; align-items: stretch; }
+.bmw-body.side-collapsed { grid-template-columns: minmax(0,1fr) 46px; }
+@media (max-width: 1180px) { .bmw-body { grid-template-columns: minmax(0,1fr) 300px; } }
+
+.bmw-stage { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: linear-gradient(180deg,#fbfcfe,#f6f9fd); height: 520px; }
+.bmw-stage.expanded { height: 74vh; }
+.bmw-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: default; }
+.bmw-viewport.panning { cursor: grabbing; }
+.bmw-viewport.linking { cursor: crosshair; }
+.bmw-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.bmw-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.bmw-edges .hit { stroke: transparent; stroke-width: 16; fill: none; pointer-events: stroke; cursor: pointer; }
+.bmw-edges .line { fill: none; stroke: #1e40af; stroke-width: 1.7; }
+.bmw-edges .line.warn { stroke: #b26a00; }
+.bmw-edges .line.blocked { stroke: #c02626; }
+.bmw-edges .line.unknown { stroke: #64748b; stroke-dasharray: none; }
+.bmw-edges .line.dep { stroke: #64748b; stroke-width: 1.4; stroke-dasharray: 5 4; }
+.bmw-edges .line.sel { stroke-width: 2.6; }
+.bmw-edges .lblbox { fill: #fff; stroke-opacity: .30; }
+.bmw-edges .lbl { font-size: 10.5px; }
+.bmw-edges g.edge:hover .line { stroke-width: 2.4; }
+
+.bmw-node { position: absolute; width: var(--bmw-node-w); height: var(--bmw-node-h); box-sizing: border-box;
+  background: #fff; border: 1px solid #dbe3f0; border-radius: 12px; padding: 9px 12px; cursor: grab;
+  box-shadow: 0 1px 2px rgba(24,40,72,.05); user-select: none; transition: box-shadow var(--t), border-color var(--t); }
+.bmw-node:hover { border-color: rgba(37,99,235,.45); }
+.bmw-node.sel { border-color: #1e40af; box-shadow: 0 0 0 2px rgba(37,99,235,.18), 0 8px 20px rgba(24,58,102,.10); }
+.bmw-node.hl { border-color: #1e40af; box-shadow: 0 0 0 3px rgba(37,99,235,.22); }
+.bmw-node.dragging { cursor: grabbing; box-shadow: 0 12px 26px rgba(24,58,102,.16); }
+.bmw-node.metric { border-style: dashed; border-color: #94a3b8; background: #fcfdff; }
+.bmw-node:focus-visible { outline: 2px solid rgba(37,99,235,.7); outline-offset: 2px; }
+.bmw-node:focus { outline-offset: 2px; }
+.bmw-node .nm { font-weight: 600; font-size: 13px; color: #16233a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bmw-node .meta { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-3); }
+.bmw-node .meta .num { font-variant-numeric: tabular-nums; }
+.bmw-node .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
+.bmw-node .dot.ok { background: var(--ok); }
+.bmw-node .dot.bad { background: var(--bad); }
+.bmw-port { position: absolute; top: 50%; right: -8px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; border: 2px solid #2563eb; transform: translateY(-50%); cursor: crosshair; }
+.bmw-port:hover { background: #2563eb; }
+.bmw-port.in { right: auto; left: -8px; border-color: #94a3b8; }
+
+.bmw-hint { position: absolute; left: 10px; top: 10px; z-index: 3; display: flex; gap: 8px; align-items: center;
+  background: rgba(255,255,255,.9); border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; font-size: 12px; color: var(--ink-3); }
+.bmw-hint b { color: var(--ink-2); font-weight: 600; }
+.bmw-mini { position: absolute; right: 10px; top: 10px; z-index: 3; display: flex; gap: 6px; align-items: center; }
+.bmw-save { position: absolute; left: 10px; bottom: 10px; z-index: 3; font-size: 11.5px; color: var(--warn);
+  background: var(--warn-soft); border-radius: 8px; padding: 3px 9px; }
+.bmw-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; text-align: center; padding: 24px; color: var(--ink-3); }
+.bmw-empty[hidden] { display: none; }
+.bmw-empty .t { color: var(--ink-2); font-size: 13.5px; font-weight: 600; }
+.bmw-empty .d { font-size: 12px; max-width: 460px; line-height: 1.6; }
+
+/* 侧栏 */
+.bmw-side { border: 1px solid var(--line); border-radius: 12px; background: #fff; display: flex; flex-direction: column;
+  height: 520px; overflow: hidden; }
+.bmw-body.stage-expanded .bmw-side { height: 74vh; }
+.bmw-side.collapsed { align-items: center; }
+.bmw-side-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.bmw-side-head .t { font-weight: 600; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.bmw-side-head .sp { margin-left: auto; }
+.bmw-q { margin: 10px 12px 6px; height: 32px; border: 1px solid var(--line-2); border-radius: 9px; padding: 0 10px;
+  font-size: 12.5px; color: var(--ink); background: #fff; }
+.bmw-q:focus { outline: none; border-color: rgba(37,99,235,.5); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+.bmw-list { overflow: auto; padding: 4px 8px 10px; flex: 1; min-height: 0; }
+.bmw-grp { margin: 6px 4px 2px; display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px; }
+.bmw-grp .c { margin-left: auto; }
+.bmw-row { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
+  border-radius: 9px; padding: 7px 9px; cursor: pointer; font: inherit; color: var(--ink); }
+.bmw-row:hover { background: var(--surface-3); }
+.bmw-row:focus-visible { outline: 2px solid rgba(37,99,235,.55); outline-offset: 1px; }
+.bmw-row.on { background: var(--brand-soft); border-color: rgba(37,99,235,.28); }
+.bmw-row .r1 { display: flex; align-items: center; gap: 7px; }
+.bmw-row .r1 b { font-weight: 600; font-size: 12.5px; }
+.bmw-row .r2 { margin-top: 2px; color: var(--ink-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bmw-tagchip { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 11px;
+  background: var(--grey-soft); color: var(--grey); white-space: nowrap; }
+.bmw-tagchip.ok { background: var(--ok-soft); color: var(--ok); }
+.bmw-tagchip.warn { background: var(--warn-soft); color: var(--warn); }
+.bmw-tagchip.bad { background: var(--bad-soft); color: var(--bad); }
+.bmw-tagchip.blue { background: var(--brand-soft); color: var(--brand-deep); }
+
+/* 详情 */
+.bmw-det { overflow: auto; padding: 10px 12px 14px; flex: 1; min-height: 0; }
+.bmw-det .back { margin-bottom: 8px; }
+.bmw-det h4 { margin: 0 0 2px; font-size: 14px; color: #16233a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bmw-det .code { color: var(--ink-3); font-size: 11.5px; }
+.bmw-kv { display: grid; grid-template-columns: 78px minmax(0,1fr); gap: 4px 10px; margin-top: 10px; font-size: 12.5px; }
+.bmw-kv .k { color: var(--ink-3); }
+.bmw-kv .v { color: var(--ink); word-break: break-word; }
+.bmw-kv .v .unknown { color: var(--warn); }
+.bmw-sub { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.bmw-sub .sp { margin-left: auto; font-weight: 400; }
+.bmw-mini-btn { border: 1px solid var(--line); background: #fff; border-radius: 7px; height: 24px; padding: 0 9px; font-size: 11.5px;
+  color: var(--ink-2); cursor: pointer; }
+.bmw-mini-btn:hover { border-color: rgba(37,99,235,.4); color: var(--brand-deep); }
+.bmw-mini-btn:focus-visible { outline: 2px solid rgba(37,99,235,.55); outline-offset: 1px; }
+.bmw-note { font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+.bmw-flag { font-size: 12px; border-radius: 9px; padding: 8px 10px; margin-top: 10px; line-height: 1.6; }
+.bmw-flag.warn { background: var(--warn-soft); color: #7a4a00; }
+.bmw-flag.bad { background: var(--bad-soft); color: #8f1d1d; }
+.bmw-flag.info { background: var(--brand-soft); color: var(--brand-deep); }
+.bmw-flag.mute { background: var(--grey-soft); color: var(--grey); }
+.bmw-flag code { background: rgba(255,255,255,.7); border-radius: 5px; padding: 1px 5px; font-size: 11.5px; }
+
+/* 关系三段语义 */
+.bmw-sent { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); font-size: 12.5px; line-height: 1.9; }
+.bmw-sent .verb { color: var(--brand-deep); font-weight: 600; }
+.bmw-sent .card { font-variant-numeric: tabular-nums; }
+.bmw-dir { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.bmw-dist { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+.bmw-dist th, .bmw-dist td { border: 1px solid var(--line); padding: 5px 7px; text-align: right; font-variant-numeric: tabular-nums; }
+.bmw-dist th:first-child, .bmw-dist td:first-child { text-align: left; }
+.bmw-dist thead th { background: var(--surface-3); color: var(--ink-3); font-weight: 600; }
+.bmw-issue { border: 1px solid var(--line); border-left-width: 3px; border-radius: 9px; padding: 8px 10px; margin-top: 8px; font-size: 12px; }
+.bmw-issue.error { border-left-color: var(--bad); background: rgba(192,38,38,.03); }
+.bmw-issue.warn { border-left-color: var(--warn); background: rgba(178,106,0,.03); }
+.bmw-issue.info { border-left-color: var(--brand); background: var(--brand-soft); }
+.bmw-issue .ic { color: var(--ink-3); font-size: 11px; }
+.bmw-issue .tx { color: var(--ink); margin-top: 3px; line-height: 1.6; }
+.bmw-samples { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.bmw-sample { border: 1px solid var(--line-2); background: #fff; border-radius: 8px; padding: 3px 8px; font-size: 11.5px; cursor: pointer; color: var(--ink-2); }
+.bmw-sample:hover { border-color: rgba(37,99,235,.4); color: var(--brand-deep); }
+.bmw-dep { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 0; }
+.bmw-dep .k { color: var(--ink-3); }
+.bmw-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* 抽屉式证据（点击样本/error 记录时使用，避免嵌套 modal 冲突） */
+.bmw-evi { position: absolute; right: 10px; bottom: 10px; z-index: 6; width: min(380px, 84%); background: #fff;
+  border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--sh-2); padding: 10px 12px; font-size: 12px;
+  max-height: calc(100% - 20px); display: flex; flex-direction: column; }
+.bmw-evi .h { display: flex; align-items: center; gap: 8px; }
+.bmw-evi .h b { font-size: 12.5px; }
+.bmw-evi .body { margin-top: 6px; color: var(--ink-2); line-height: 1.7; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.bmw-evi .body:focus-visible { outline: 2px solid rgba(37,99,235,.5); outline-offset: 2px; border-radius: 8px; }
+.bmw-evi .body code { background: var(--brand-soft); color: var(--brand-deep); border-radius: 5px; padding: 1px 5px; }
+
+/* 匹配情况：默认收起、按需展开（当前数据观测；不是关系合格结论） */
+.bmw-fold { border: 1px solid var(--line); border-radius: 9px; margin-top: 10px; background: #fff; }
+.bmw-fold > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 12px; color: var(--ink-2); cursor: pointer; list-style: none; }
+.bmw-fold > summary::-webkit-details-marker { display: none; }
+.bmw-fold > summary::before { content: "\25B8"; color: var(--ink-3); font-size: 11px; }
+.bmw-fold[open] > summary::before { content: "\25BE"; }
+.bmw-foldsum { margin-left: auto; color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.bmw-foldbody { padding: 0 10px 10px; border-top: 1px solid var(--line); }

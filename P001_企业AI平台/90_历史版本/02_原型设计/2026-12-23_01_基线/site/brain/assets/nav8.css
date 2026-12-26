@@ -1,0 +1,29 @@
+body:has(#rail8){--width8:219px;padding-left:var(--width8)}
+body.mini8:has(#rail8){--width8:66px}
+#siteHeader:has(.nav8){display:contents}
+body .nav8,.brand8{display:flex;gap:12px;align-items:center;background:white;border-bottom:1px solid #e2e9f4;min-height:68px;padding:10px 24px;color:#647695}
+.nav8 em{font-style:normal;color:#b2bfd3}.nav8 strong,.brand8 strong{font-size:16px;color:#172b48}
+.nav8 small{margin-left:auto;color:#687c99;font-size:13px}
+#rail8{position:fixed;inset:0 auto 0 0;z-index:12;width:var(--width8);background:white;border-right:1px solid #dfe7f3;overflow:auto;box-shadow:3px 0 14px #233f6b04}
+#rail8 .brand8{padding:10px 16px;gap:9px;white-space:nowrap}
+.brand8 b{background:linear-gradient(145deg,#3b76ff,#174dcc);color:white;border-radius:11px;padding:5px 9px;font-size:18px;box-shadow:0 4px 10px #205ed830}
+#rail8 button,#links8 a{display:flex;align-items:center;gap:11px;width:calc(100% - 20px);margin:4px 10px;min-height:43px;padding:8px 14px;border-radius:11px;color:#485f82;font-size:14px;text-decoration:none;white-space:nowrap;background:white;font-weight:500}
+#rail8 #toggle8{margin:17px 10px 23px;justify-content:center;box-shadow:0 3px 9px #1937660d;border:1px solid #e0e7f2}
+#rail8 #group8{background:#f5f8fd;color:#1d3657;font-weight:650;border:1px solid #e6edf8}
+#group8 i{margin-left:auto;font-style:normal;color:#3566cd}
+#links8{margin-top:8px}#links8 a{padding-left:22px}#links8 svg,#group8 svg{color:#6782ae}
+#rail8 button:hover,#links8 a:hover{background:#f1f6ff}#links8 a[aria-current]{background:#e6efff;color:#1655cf;font-weight:650}#links8 a[aria-current] svg{color:inherit}
+.mini8 #rail8 span,.mini8 #rail8 strong,.mini8 #rail8 #group8{display:none}
+.mini8 #links8 a,.mini8 #rail8 .brand8{padding:6px;justify-content:center}
+body>main .grid>div{min-width:0}
+@media(max-width:1020px){body:has(#rail8){padding-left:66px}body:not(.mini8) #rail8{box-shadow:0 0 0 100vw #112a5238}}
+@media(max-width:600px){body .nav8{gap:7px;padding:9px 12px}.nav8 small{display:none}}
+
+#rail8 button,#kgLinks a{display:flex;align-items:center;gap:11px;width:calc(100% - 20px);margin:4px 10px;min-height:43px;padding:8px 14px;border-radius:11px;color:#485f82;font-size:14px;text-decoration:none;white-space:nowrap;background:white;font-weight:500}
+#rail8 #kgGroup{background:#f5f8fd;color:#1d3657;font-weight:650;border:1px solid #e6edf8}
+#kgGroup i{margin-left:auto;font-style:normal;color:#3566cd}
+#kgLinks{margin-top:8px}#kgLinks a{padding-left:22px}#kgLinks svg,#kgGroup svg{color:#6782ae}
+#rail8 button:hover,#kgLinks a:hover{background:#f1f6ff}#kgLinks a[aria-current]{background:#e6efff;color:#1655cf;font-weight:650}#kgLinks a[aria-current] svg{color:inherit}
+.mini8 #rail8 span,.mini8 #rail8 strong,.mini8 #rail8 #kgGroup{display:none}
+.mini8 #kgLinks a,.mini8 #rail8 .brand8{padding:6px;justify-content:center}
+#rail8 #kgGroup{margin-top:16px}

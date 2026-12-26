@@ -1,0 +1,24 @@
+--- 00-基线/site/ucc/assets/ui-joint-trace.js
++++ 运行副本/site/ucc/assets/ui-joint-trace.js
+@@ -34,7 +34,7 @@
+   function jtBase() {
+     if (JT.base) return JT.base.replace(/\/+$/, '');
+-    if (window.location && window.location.protocol === 'http:') return window.location.origin + '/bridge';
++    if (window.location && window.location.origin && window.location.origin !== 'null') return window.location.origin + '/bridge';
+     try { const s = window.localStorage.getItem(LS_KEY); if (s) return s.replace(/\/+$/, ''); } catch (e) { /* ignore */ }
+-    return 'http://127.0.0.1:18486/bridge';
++    return '/bridge';
+   }
+   function getJson(url, opts) {
+@@ -203,9 +203,9 @@
+     }
+     if (JT.conn !== 'ok') {
+-      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span>本机回环桥接地址</span><input class="input mono" id="jt-base" value="' + esc(jtBase()) + '" placeholder="http://127.0.0.1:18486/bridge"></label>' +
++      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span>同源回环桥接地址</span><input class="input mono" id="jt-base" value="' + esc(jtBase()) + '" placeholder="/bridge"></label>' +
+         '<button class="btn small" data-act="jt-connect" style="align-self:flex-end;margin-bottom:1px">连接联合追溯</button></div>';
+     }
+     h += '<div id="jt-list-wrap" style="margin-top:8px">' + listHtml() + '</div>';
+-    h += '<div class="note small" style="margin-top:8px">来源：02 证据（<span class="mono">/api/ucc/evidence</span>，不可达时读本机证据文件并标注）· UCC 决定行（本机隔离库只读打开）+ 决定复验 · UCC 准入（版本 + 审计事件）· 03 作业（<span class="mono">/api/operation/{{operation_id}}</span>）。只按完全相等的标识关联；不写任何系统；<b>不含模型调用</b>。点任意一行看决定、锁定版本、实例与逐次尝试。</div>';
++    h += '<div class="note small" data-dev-note style="margin-top:8px">来源：02 证据（<span class="mono">/api/ucc/evidence</span>，不可达时读本机证据文件并标注）· UCC 决定行（本机隔离库只读打开）+ 决定复验 · UCC 准入（版本 + 审计事件）· 03 作业（<span class="mono">/api/operation/{{operation_id}}</span>）。只按完全相等的标识关联；不写任何系统；<b>不含模型调用</b>。点任意一行看决定、锁定版本、实例与逐次尝试。</div>';
+     h += '</div>';
+     return h;

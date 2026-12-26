@@ -1,0 +1,109 @@
+--- 00-基线/site/flow/index.html
++++ 运行副本/site/flow/index.html
+@@ -273,5 +273,5 @@
+   </div>
+   <div class="spacer"></div>
+-  <input id="baseInput" class="base-input" value="http://127.0.0.1:8766" aria-label="服务端地址">
++  <input id="baseInput" class="base-input" value="" data-dev-note aria-label="服务端地址（同源派生）" placeholder="服务端地址（同源）">
+   <button class="btn sm" id="probeBtn">检测连接</button>
+   <span class="conn-chip" id="connChip">未检测</span>
+@@ -314,5 +314,5 @@
+         <button class="btn sm" id="aiEditBtn" title="画布内编辑辅助：AI 修改建议 + 差异，人工决定是否采纳">AI 修改画布</button>
+         <span class="ai-model-chip" id="aiModelChip">模型：未检测</span>
+-        <input id="aiBaseInput" class="base-input" value="http://127.0.0.1:18793" aria-label="AI 服务地址" style="max-width:190px">
++        <input id="aiBaseInput" class="base-input" value="" data-dev-note aria-label="AI 服务地址（同源派生）" placeholder="AI 服务地址（同源）" style="max-width:190px">
+         <span class="hint" style="font-size:11px">AI 仅产出草稿，发布权在人 · 模拟模型非真实AI · 未接企业AI大脑</span>
+       </div>
+@@ -408,5 +408,5 @@
+ 
+ const S = {
+-  base: 'http://127.0.0.1:8766',
++  base: (location.origin && location.origin !== 'null') ? location.origin : '',
+   online: false,
+   capabilities: [],
+@@ -435,20 +435,20 @@
+   sampleStrategies: [      // 样例策略（明确标注，非企业AI大脑真实接口）
+     {
+-      id: 'sample-001', name: '库存补货建议（样例）',
+-      goal: '对库存低于安全线的物料生成补货建议并人工确认',
+-      objective: '在不产生实际采购的前提下，给出可人工核验的补货建议',
+-      constraints: ['只读推演，不写业务系统', '金额与数量须人工确认', '预算上限 2,000,000 CNY'],
+-      basis: ['库存快照 snap-2026w1', '安全线规则(规则示例)'],
+-      version: 'sample-v1', source: 'SAMPLE（本地样例，未接企业AI大脑）',
+-      text: '查询库存，人工确认后汇总生成采购建议'
++      id: 'sample-001', name: 'ZERO 18 双十一备料节奏确认（样例）',
++      goal: '按 W40–W43 启动、W42–W45 入库节奏备齐 W45 末 200 台',
++      objective: '核对 10000003 物料库存与缺口，计划员确认后下发联动计划',
++      constraints: ['只读模拟，不写真实业务系统', '周产能上限 150 台/周（额外 50 台/周）'],
++      basis: ['雷神产销·双十一备料周计划', '周产能与物料清单'],
++      version: 'sample-v1', source: 'SAMPLE（本地样例，模拟规则）',
++      text: '查询物料可用库存，测算周计划缺口，计划员复核确认后下发'
+     },
+     {
+-      id: 'sample-002', name: '合同条款核对（样例）',
+-      goal: '查询合同条款并人工确认异常条款',
+-      objective: '只读核对合同条款，输出异常清单供人工确认',
+-      constraints: ['只读', '条款引用须可追溯', '不内嵌端点'],
+-      basis: ['合同库快照(样例)'],
+-      version: 'sample-v1', source: 'SAMPLE（本地样例，未接企业AI大脑）',
+-      text: '查询合同条款，人工确认异常条款'
++      id: 'sample-002', name: 'ZERO Air 15 试产订单排产（样例）',
++      goal: '按试产确认订单 W44=200、W48=100 排产，不串用双十一促销增量',
++      objective: '核对物料 10000005 试产订单与库存，计划员确认排产结果',
++      constraints: ['只读模拟，不命中 W46 促销增量', '人工确认后记录'],
++      basis: ['雷神产销·试产ZERO15周计划', '试产确认订单口径'],
++      version: 'sample-v1', source: 'SAMPLE（本地样例，模拟规则）',
++      text: '核对试产确认订单与可用库存，计划员确认后生成排产结果'
+     }
+   ]
+@@ -618,5 +618,5 @@
+   const skeleton = JSON.stringify({
+     capabilityId:'cap.xxx.readonly', name:'能力名称', kind:'legacy_api',
+-    provider:'提供方', version:'1.0.0', endpoint:'http://127.0.0.1:9000/...',
++    provider:'提供方', version:'1.0.0', endpoint:'/api/demo/capability',
+     discovery:'custom_http', inputSchema:{type:'object',properties:{},required:[]},
+     outputSchema:{type:'object',properties:{}},
+@@ -1473,5 +1473,5 @@
+ /* ---------- 事件绑定 ---------- */
+ /* ---------- AI 三入口（模型适配层，仅产草稿，发布权在人） ---------- */
+-function aiBase(){ return ($('aiBaseInput').value||'').trim() || 'http://127.0.0.1:18793'; }
++function aiBase(){ return ($('aiBaseInput').value||'').trim() || ((location.origin && location.origin !== 'null') ? location.origin : ''); }
+ async function aiApi(path, body){
+   const res = await fetch(aiBase()+path, {
+@@ -1693,6 +1693,6 @@
+ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>switchView(t.dataset.view));
+ $('probeBtn').onclick = ()=>{ $('connChip').textContent='检测中…'; $('connChip').className='conn-chip'; probe(); };
+-$('baseInput').addEventListener('change', e=>{ S.base = e.target.value.trim() || 'http://127.0.0.1:8766'; probe(); });
+-$('baseInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ S.base=e.target.value.trim()||'http://127.0.0.1:8766'; probe(); } });
++$('baseInput').addEventListener('change', e=>{ S.base = e.target.value.trim() || ((location.origin && location.origin !== 'null') ? location.origin : ''); probe(); });
++$('baseInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ S.base=e.target.value.trim()||((location.origin && location.origin !== 'null') ? location.origin : ''); probe(); } });
+ 
+ $('regCapBtn').onclick = openRegisterCapability;
+@@ -1760,6 +1760,25 @@
+ renderInspector();
+ renderControls();
+-probe();
+-probeAI();
++/* 演示适配：支持 ?flowId= 打开指定已发布流程画布（不指定时保留原默认草稿画布）；先装布局再 probe 避免空布局覆盖 */
++(function(){
++  const qid = new URLSearchParams(location.search).get('flowId');
++  const startProbe = ()=>{ probe(); };
++  if(!qid || !/^[a-zA-Z0-9_.-]+$/.test(qid)){ startProbe(); return; }
++  (async()=>{
++    try {
++      const def = await api('/api/flows/' + encodeURIComponent(qid) + '/published/1');
++      if(def && Array.isArray(def.nodes)){
++        S.flow = def;
++        S.viewedVersion = null;
++        $('flowIdInput').value = def.flowId || qid;
++        try { const ld = await api('/api/flows/' + encodeURIComponent(qid) + '/layout?scope=v1'); if(ld && ld.nodes) S.layout = ld.nodes; } catch(_){}
++        switchView('author');
++        renderFlowMeta(); renderCanvas(); renderVersions();
++      }
++    } catch(_){}
++    startProbe();
++  })();
++})();
++/* 模型/AI 服务状态改为按需探测：初始加载不自动请求 AI 端点，由用户手动连接或触发动作时再 probeAI()。 */
+ </script>
+ </body>

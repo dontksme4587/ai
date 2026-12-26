@@ -1,0 +1,1118 @@
+--- B-第二批/agent-orchestration/orchestration_engine.py
++++ B-第三批/agent-orchestration/orchestration_engine.py
+@@ -128,4 +128,23 @@
+             return None
+     return cur
++
++
++def _set_path(ctx: dict, path: str, value) -> bool:
++    """把 $.n1.draft 形式的路径写入已有对象；路径不存在返回 False（不新建中间层）。"""
++    if not isinstance(ctx, dict) or not isinstance(path, str) or not path.startswith("$"):
++        return False
++    parts = [p for p in path[1:].split(".") if p]
++    if not parts:
++        return False
++    cur = ctx
++    for part in parts[:-1]:
++        if isinstance(cur, dict) and part in cur:
++            cur = cur[part]
++        else:
++            return False
++    if not isinstance(cur, dict):
++        return False
++    cur[parts[-1]] = value
++    return True
+ 
+ 
+@@ -509,7 +528,12 @@
+     # =====================================================================
+     _SUBFLOW_TYPE = "subflow"
++    # B-第三批：请求判断节点。只用画布节点配置向已登记的判断服务提出判断请求，
++    # 只接收判断意见（通过 / 退回+问题单），不执行动作能力、不启动子流程/策略。
++    _JUDGE_TYPE = "judge"
++    _JUDGE_VERDICT_PASS = ("pass", "passed", "通过", "approved", "ok")
++    _JUDGE_VERDICT_RETURN = ("return", "returned", "退回", "reject", "rejected", "fail", "failed")
+     # 引擎当前真正具备执行支持的节点类型。其余类型（含「调用子流程」）允许设计保存，
+     # 但发布与试运行一律明确阻断，绝不跳过节点报成功。
+-    _EXECUTABLE_TYPES = ("start", "end", "capability", "human_gate", "human_task")
++    _EXECUTABLE_TYPES = ("start", "end", "capability", "human_gate", "human_task", "judge")
+     _REF_SCAN_DEPTH = 16
+ 
+@@ -1072,4 +1096,7 @@
+                 elif cv and str(card.get("version")) != str(cv):
+                     errors.append("capabilityVersion 不匹配: %s@%s" % (cid, cv))
++                elif card.get("kind") == "judge_service":
++                    errors.append("判断服务只能通过「请求判断」节点使用，不能配置为执行能力节点: %s"
++                                  % n.get("id"))
+                 pm = n.get("paramMap") or {}
+                 if not isinstance(pm, dict):
+@@ -1083,4 +1110,56 @@
+                             if ref not in allowed_refs:
+                                 errors.append("paramMap 引用不存在节点: %s.%s -> %s" % (n.get("id"), k, ref))
++            if n.get("type") == self._JUDGE_TYPE:
++                # B-第三批：请求判断节点校验。
++                # 1) 只返回判断：禁止同时配置执行能力/子流程/人工输出等执行语义；
++                # 2) 判断服务须为能力目录中已登记的 kind=judge_service（不内嵌端点，C-FLOW-4）；
++                # 3) 待判断内容须带版本（subjectPath 需指向带 version 的对象，运行期校验）；
++                # 4) 退回后的修复能力须已登记且不是判断服务（原实例最多驱动一次修复）。
++                jnid = n.get("id")
++                forbidden = [k for k in ("capabilityId", "targetFlowId", "outputs", "gate")
++                             if n.get(k) not in (None, "", [], {})]
++                if forbidden:
++                    errors.append("请求判断节点 %s 只返回判断，不得配置 %s" % (jnid, ", ".join(forbidden)))
++                jcid = n.get("judgeCapabilityId")
++                jcard = self._catalog.get(jcid) if isinstance(jcid, str) else None
++                if not jcid:
++                    errors.append("请求判断节点 %s 缺少 judgeCapabilityId（已登记的判断服务）" % jnid)
++                elif not isinstance(jcard, dict):
++                    errors.append("请求判断节点 %s 的判断服务未登记: %s" % (jnid, jcid))
++                elif jcard.get("kind") != "judge_service":
++                    errors.append("请求判断节点 %s 引用的能力不是已登记的判断服务（kind=judge_service）: %s"
++                                  % (jnid, jcid))
++                elif jcard.get("visibility") == "disabled":
++                    errors.append("请求判断节点 %s 的判断服务已停用: %s" % (jnid, jcid))
++                sp = n.get("subjectPath")
++                if not isinstance(sp, str) or not _JSONPATH_RE.match(sp):
++                    errors.append("请求判断节点 %s 的 subjectPath 非法（须形如 $.n1.draft）" % jnid)
++                else:
++                    ref = sp.split(".")[1]
++                    if ref not in allowed_refs:
++                        errors.append("请求判断节点 %s 的 subjectPath 引用不存在节点: %s" % (jnid, sp))
++                rcid = n.get("repairCapabilityId")
++                rcard = self._catalog.get(rcid) if isinstance(rcid, str) else None
++                if not rcid:
++                    errors.append("请求判断节点 %s 缺少 repairCapabilityId（退回后的修复能力）" % jnid)
++                elif not isinstance(rcard, dict):
++                    errors.append("请求判断节点 %s 的修复能力未登记: %s" % (jnid, rcid))
++                elif rcard.get("kind") == "judge_service":
++                    errors.append("请求判断节点 %s 的修复能力不能是判断服务: %s" % (jnid, rcid))
++                elif rcard.get("visibility") == "disabled":
++                    errors.append("请求判断节点 %s 的修复能力已停用: %s" % (jnid, rcid))
++                pm = n.get("paramMap") or {}
++                if not isinstance(pm, dict):
++                    errors.append("paramMap 必须为对象: %s" % jnid)
++                else:
++                    for k, v in pm.items():
++                        if not isinstance(v, str) or not _JSONPATH_RE.match(v):
++                            errors.append("paramMap 引用非法: %s.%s = %r" % (jnid, k, v))
++                        elif v.split(".")[1] not in allowed_refs:
++                            errors.append("paramMap 引用不存在节点: %s.%s -> %s" % (jnid, k, v))
++                # 自动修复上限固定为 1（首轮最多自动修复一次），不允许配置放大
++                if n.get("maxRepair") not in (None, 1, "1"):
++                    errors.append("请求判断节点 %s 的 maxRepair 固定为 1（首轮最多自动修复一次，复审失败转人工）"
++                                  % jnid)
+         # C-FLOW-4：流程内不得内嵌端点地址
+         blob = json.dumps(definition, ensure_ascii=False)
+@@ -1108,5 +1187,5 @@
+                 continue
+             nid = n.get("id")
+-            if (n.get("type") in ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE)
++            if (n.get("type") in ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE, self._JUDGE_TYPE)
+                     and nid not in reachable):
+                 has_in = any(isinstance(e, dict) and e.get("to") == nid for e in edges)
+@@ -1179,5 +1258,5 @@
+         business_nodes = [n for n in nodes
+                           if isinstance(n, dict) and n.get("type") in
+-                          ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE)]
++                          ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE, self._JUDGE_TYPE)]
+         goal = str(definition.get("goal") or "").strip()
+         if not business_nodes and (goal or required_gaps):
+@@ -1623,5 +1702,5 @@
+             if isinstance(out, dict) and out.get("skipped"):
+                 skipped.add(nid)
+-            elif s.get("phase") in ("exec", "gate", "submit"):
++            elif s.get("phase") in ("exec", "gate", "submit", "judge"):
+                 # 只把真实业务动作（能力执行/人工审批/人工任务提交）算作执行；
+                 # dispatch/end 是编排控制事件，不证明业务成果。
+@@ -1707,9 +1786,13 @@
+                                % ", ".join(sorted(identity_mismatch_nodes)))
+         # 1) 阻断/取消/等待/错误 → not_completed
+-        if status in ("blocked", "cancelled", "cancelling", "waiting_gate", "waiting_task", "running") or run.get("error"):
+-            return dict(base, outcome="not_completed",
+-                        reason=("等待人工任务提交处理结果" if status == "waiting_task" else
+-                                "等待人工确认，尚未完成" if status == "waiting_gate" else
+-                                "流程被阻断/取消/未完成"))
++        if status in ("blocked", "cancelled", "cancelling", "waiting_gate", "waiting_task", "running",
++                      "waiting_judgment", "waiting_human") or run.get("error"):
++            _reason = {
++                "waiting_task": "等待人工任务提交处理结果",
++                "waiting_gate": "等待人工确认，尚未完成",
++                "waiting_judgment": "等待审计意见（请求判断未返回），尚未完成",
++                "waiting_human": "复审仍退回已转人工处理，尚未完成",
++            }.get(status) or run.get("error") or "流程被阻断/取消/未完成"
++            return dict(base, outcome="not_completed", reason=_reason)
+         # 2) 无「能产出业务成果的节点」(capability/human_task)，仅有审批/控制节点或空白流程，
+         #    即使人工点击同意也不算业务成果 → flow_ended_only
+@@ -1748,5 +1831,15 @@
+ 
+     def _load_run(self, run_id: str):
+-        return _read_json(self._run_path(run_id))
++        run = _read_json(self._run_path(run_id))
++        if isinstance(run, dict):
++            return run
++        # B-第三批：草稿试运行若在「请求判断」处等待回执，回执接口/运行详情需能找回该实例；
++        # 仍不并入正式运行历史（list_runs 不读该目录）。
++        if isinstance(run_id, str) and run_id and "/" not in run_id and "\\" not in run_id \
++                and ".." not in run_id:
++            draft = _read_json(os.path.join(self._draft_trial_dir(), run_id + ".json"))
++            if isinstance(draft, dict):
++                return draft
++        return None
+ 
+     def list_runs(self, flow_id: str = "") -> list:
+@@ -1766,4 +1859,6 @@
+             if flow_id and run.get("flowId") != flow_id:
+                 continue
++            jn = run.get("judgeNodeId")
++            js = ((run.get("judge") or {}).get(jn) or {}) if jn else {}
+             out.append({
+                 "runId": run.get("runId"),
+@@ -1773,5 +1868,9 @@
+                 "status": run.get("status"),
+                 "startedAt": run.get("startedAt"),
+-                "businessOutcome": run.get("businessOutcome"),
++                "businessOutcome": run.get("businessOutcome") or self._business_outcome(run),
++                "judgeNodeId": jn,
++                "judgeRound": js.get("round"),
++                "subjectVersion": js.get("subjectVersion"),
++                "waitingReason": js.get("waitingReason") or run.get("error") or "",
+             })
+         out.sort(key=lambda r: (r.get("startedAt") or ""), reverse=True)
+@@ -1886,5 +1985,5 @@
+             if s.get("title") == "跳过节点" or (s.get("output") or {}).get("skipped"):
+                 continue
+-            if s.get("phase") in ("dispatch", "exec", "gate", "end"):
++            if s.get("phase") in ("dispatch", "exec", "gate", "end", "judge"):
+                 executed.add(s.get("nodeId"))
+         reachable = False
+@@ -2086,4 +2185,8 @@
+             "nodeOps": {}, "nodeAttempts": {}, "lastEventId": None,
+             "cursor": 0, "externalCallCount": 0, "gateNodeId": None,
++            # B-第三批：判断返回与原流程恢复。只保存「原流程」快照用于运行详情与回执续跑，
++            # 不改执行语义；judge 状态仅由请求判断节点维护。
++            "judge": {}, "judgeNodeId": None,
++            "flowSnapshot": copy.deepcopy(flow),
+             "goal": str(flow.get("goal") or ""),
+             "requiredSteps": list(flow.get("requiredSteps") or []),
+@@ -2092,5 +2195,5 @@
+             # 第四批：区分「能产出业务成果的节点」(capability/human_task) 与「审批/控制节点」(human_gate)
+             "businessNodeIds": [n.get("id") for n in flow.get("nodes", [])
+-                                if isinstance(n, dict) and n.get("type") in ("capability", "human_gate", "human_task")],
++                                if isinstance(n, dict) and n.get("type") in ("capability", "human_gate", "human_task", "judge")],
+             "productionNodeIds": [n.get("id") for n in flow.get("nodes", [])
+                                   if isinstance(n, dict) and n.get("type") in ("capability", "human_task")],
+@@ -2102,4 +2205,13 @@
+         if mode == "trial":
+             for n in flow.get("nodes", []):
++                if n.get("type") == self._JUDGE_TYPE:
++                    # 试算隔离同样约束判断服务与修复能力：写能力一律拒绝（C-OP-1）
++                    for _jk in ("judgeCapabilityId", "repairCapabilityId"):
++                        jc = self._catalog.get(n.get(_jk))
++                        if jc and jc.get("writeScope") != "none":
++                            self._block(run, "试算模式禁止调用写能力: %s (writeScope=%s)" % (
++                                n.get(_jk), jc.get("writeScope")))
++                            return _err(run["error"], self._run_view(run))
++                    continue
+                 if n.get("type") != "capability":
+                     continue
+@@ -2124,4 +2236,490 @@
+             return _err("流程校验未通过: " + "; ".join(val["errors"]))
+         return self._execute_flow_object(flow, flow_id, int(version), mode, inputs or {})
++
++    # ===== B-第三批：请求判断（只返回判断）+ 原流程恢复 =========================
++    # 设计边界（与 06 派工任务书一致）：
++    #   * 判断服务只接收「待判断内容 + 版本 + 轮次」并只返回意见（verdict/issues/opinion），
++    #     不执行动作能力、不启动子流程、不生成策略；流程定义里只出现节点配置与已登记的能力 id，
++    #     不出现任何端点地址（C-FLOW-4 仍由契约校验兜底）。
++    #   * 退回时由**原运行实例**驱动一次修复（repairCapabilityId），产出新版本后在下一轮复审；
++    #     复审仍退回 / 修复失败 / 修复未产出新版本 → 转人工（waiting_human），不做第二次自动修复。
++    #   * 回执按 receiptId / round / subjectVersion 判定：重复回执（duplicate）不推进；
++    #     旧版本或旧轮次迟到（stale）不采纳；两者都只记审计，不改变当前轮次与状态。
++    #   * 判断服务不可用（网络/HTTP 错误）时保持 waiting_judgment 并标「待复核」，
++    #     不自动重发、不替它给通过结论。
++    def _judge_step(self, run: dict, node: dict, *, agent: str, agent_name: str, title: str,
++                    inp: dict, out: dict, note: str = "", frm: str = "orch", to: str = "orch",
++                    visibility: str = "visible") -> dict:
++        return self._step(run, node, agent=agent, agent_name=agent_name, proto="internal",
++                          title=title, phase="judge", inp=inp, out=out, frm=frm, to=to,
++                          visibility=visibility, context_id=run.get("contextId"), note=note)
++
++    def _judge_escalate(self, run: dict, node: dict, jstate: dict, reason: str,
++                        title: str = "复审仍退回 → 转人工") -> str:
++        jstate["status"] = "escalated"
++        jstate["waitingReason"] = reason
++        run["status"] = "waiting_human"
++        run["judgeNodeId"] = node.get("id")
++        run["error"] = reason
++        run["updatedAt"] = real_now()
++        self._judge_step(run, node, agent="orch", agent_name="编排控制面", title=title,
++                         inp={"round": jstate.get("round"), "subjectVersion": jstate.get("subjectVersion"),
++                              "autoRepairUsed": jstate.get("autoRepairUsed"),
++                              "autoRepairLimit": jstate.get("autoRepairLimit"),
++                              "unresolvedIssueCount": len(jstate.get("unresolvedIssues") or [])},
++                         out={"status": "waiting_human", "reason": reason,
++                              "unresolvedIssues": jstate.get("unresolvedIssues") or []},
++                         note="转人工处理：保留未解决问题；不再自动修复（首轮最多自动修复一次），不再派发新实例")
++        self._save_run(run)
++        return "escalated"
++
++    def _judge_enter(self, run: dict, flow: dict, node: dict, order: list, i: int) -> str:
++        """进入请求判断节点（原流程内，不新建实例）。返回 pass / waiting / escalated / blocked。"""
++        jnid = node.get("id")
++        if not isinstance(run.get("judge"), dict):
++            run["judge"] = {}
++        jstate = run["judge"].get(jnid)
++        if not jstate:
++            card = self._catalog.get(node.get("judgeCapabilityId"))
++            if not isinstance(card, dict):
++                self._block(run, "判断服务未登记: %s" % node.get("judgeCapabilityId"))
++                return "blocked"
++            subj = _resolve_path(run.get("context", {}), node.get("subjectPath"))
++            if not isinstance(subj, dict):
++                self._block(run, "请求判断：待判断内容不存在或不是对象（%s）" % node.get("subjectPath"))
++                return "blocked"
++            ver = subj.get("version")
++            if not isinstance(ver, str) or not ver.strip():
++                self._block(run, "请求判断：待判断内容缺少版本标识 version（%s）" % node.get("subjectPath"))
++                return "blocked"
++            run["contextId"] = run.get("contextId") or ("ctx-" + uuid.uuid4().hex[:8])
++            jstate = {
++                "nodeId": jnid, "round": 1, "status": "waiting",
++                "subjectPath": node.get("subjectPath"), "subjectVersion": ver.strip(),
++                "versions": [ver.strip()],
++                "waitingReason": "等待审计意见（第 1 轮）",
++                "judgeCapabilityId": card.get("capabilityId"),
++                "repairCapabilityId": node.get("repairCapabilityId"),
++                "autoRepairUsed": 0, "autoRepairLimit": 1, "maxRounds": 2,
++                "receipts": [], "repairs": [], "history": [], "unresolvedIssues": [],
++            }
++            run["judge"][jnid] = jstate
++            run["judgeNodeId"] = jnid
++            self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                             title="进入请求判断节点（第 1 轮）",
++                             inp={"judgeCapabilityId": card.get("capabilityId"),
++                                  "subjectPath": node.get("subjectPath"),
++                                  "subjectVersion": ver.strip(),
++                                  "repairCapabilityId": node.get("repairCapabilityId")},
++                             out={"status": "requesting", "round": 1},
++                             frm="orch", to=str(card.get("capabilityId") or ""),
++                             note="只用画布节点配置发起判断请求：判断服务只返回意见，不执行动作能力、不生成策略")
++        action = self._dispatch_judge_request(run, flow, node, order, i)
++        guard = 0
++        while action in ("pass", "return") and guard < 4:
++            guard += 1
++            if action == "pass":
++                run["status"] = "running"
++                run["error"] = None
++                run["judgeNodeId"] = None
++                run["updatedAt"] = real_now()
++                self._save_run(run)
++                return "pass"
++            action = self._judge_repair_and_review(run, flow, node, order, i)
++        self._save_run(run)
++        return ("waiting" if action in ("waiting", "return") else action)
++
++    def _dispatch_judge_request(self, run: dict, flow: dict, node: dict, order: list, i: int) -> str:
++        """向判断服务提交一轮判断请求（POST taskEndpoint）。同步带意见 → 按回执规则处理。"""
++        jnid = node.get("id")
++        jstate = (run.get("judge") or {}).get(jnid) or {}
++        card = self._catalog.get(node.get("judgeCapabilityId"))
++        if not isinstance(card, dict):
++            self._block(run, "判断服务未登记: %s" % node.get("judgeCapabilityId"))
++            return "blocked"
++        cid = card.get("capabilityId") or node.get("judgeCapabilityId")
++        if card.get("visibility") == "disabled":
++            self._block(run, "判断服务已停用，禁止请求: %s" % cid)
++            return "blocked"
++        if run.get("mode") == "trial" and card.get("writeScope") != "none":
++            self._block(run, "试算模式禁止调用写能力（判断服务）: %s" % cid)
++            return "blocked"
++        round_no = int(jstate.get("round") or 1)
++        subj = _resolve_path(run.get("context", {}), node.get("subjectPath"))
++        if not isinstance(subj, dict):
++            self._block(run, "请求判断：待判断内容不存在（%s）" % node.get("subjectPath"))
++            return "blocked"
++        params = {}
++        for k, p in (node.get("paramMap") or {}).items():
++            params[k] = _resolve_path(run.get("context", {}), p)
++        op = run["nodeOps"].setdefault(jnid, "op-" + uuid.uuid4().hex[:10])
++        request_id = "%s-r%d" % (op, round_no)
++        jstate["requestId"] = request_id
++        run["status"] = "waiting_judgment"
++        run["judgeNodeId"] = jnid
++        jstate["status"] = "waiting"
++        jstate["waitingReason"] = ("等待审计意见（第 %d 轮）" if round_no == 1
++                                   else "等待复审意见（第 %d 轮）") % round_no
++        run["cursor"] = i + 1
++        run["updatedAt"] = real_now()
++        url = card.get("taskEndpoint") or self._derive_task_endpoint(card.get("endpoint", "") or "")
++        self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                         title="提交判断请求（第 %d 轮，%s）" % (round_no, jstate.get("subjectVersion")),
++                         inp={"requestId": request_id, "round": round_no,
++                              "subjectVersion": jstate.get("subjectVersion"),
++                              "subject": copy.deepcopy(subj), "inputs": params},
++                         out={"status": "waiting_judgment", "requestId": request_id,
++                              "round": round_no, "subjectVersion": jstate.get("subjectVersion")},
++                         frm="orch", to=str(cid),
++                         note="只提交待判断内容与版本；判断服务只返回意见，退回时由本实例驱动修复")
++        payload = {
++            "requestId": request_id, "flowRunId": run.get("runId"), "flowId": run.get("flowId"),
++            "flowVersion": run.get("flowVersion"), "nodeId": jnid, "round": round_no,
++            "subject": copy.deepcopy(subj), "subjectVersion": jstate.get("subjectVersion"),
++            "inputs": params, "callerId": CALLER_ID, "contextId": run.get("contextId"),
++        }
++        data, error = None, None
++        if not url:
++            error = "判断服务缺少 taskEndpoint"
++        else:
++            meta = {"role": "judge", "interop": "judge_service"}
++            if card.get("kind") == "task_template" and cid in self._templates:
++                # 本地模板判断服务（仅测试/内置）：走同一入参与出参口径
++                try:
++                    data = self._templates[cid](payload)
++                except Exception as exc:  # noqa: BLE001
++                    error = "判断服务执行失败: %s" % exc
++            else:
++                try:
++                    req = Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
++                                  headers={"Content-Type": "application/json"}, method="POST")
++                    with urlopen(req, timeout=5) as resp:
++                        env = json.loads(resp.read().decode("utf-8"))
++                    if not isinstance(env, dict) or not env.get("ok"):
++                        error = (isinstance(env, dict) and env.get("error")) or "判断服务返回失败"
++                    else:
++                        data = env.get("data")
++                        if isinstance(data, dict) and isinstance(data.get("result"), dict) \
++                                and "verdict" not in data and "status" not in data:
++                            data = data["result"]
++                        if not isinstance(data, dict):
++                            error = "判断服务响应 data 非法（应为对象）"
++                except HTTPError as exc:
++                    error = "判断服务 HTTP 错误: %s" % exc.code
++                except Exception as exc:  # noqa: BLE001
++                    error = "判断服务不可达: %s" % exc
++        if card.get("kind") != "task_template":
++            run["externalCallCount"] = run.get("externalCallCount", 0) + 1
++        if error:
++            jstate["status"] = "waiting"
++            jstate["waitingReason"] = "审计服务不可用，待复核：%s" % error
++            run["status"] = "waiting_judgment"
++            run["error"] = None
++            run["updatedAt"] = real_now()
++            self._judge_step(run, node, agent=str(cid), agent_name=str(card.get("name") or cid),
++                             title="判断服务不可用（保持等待，待复核）",
++                             inp={"requestId": request_id, "round": round_no},
++                             out={"error": error, "status": "waiting_judgment",
++                                  "waitingReason": jstate["waitingReason"]},
++                             frm=str(cid), to="orch", visibility="remote_unavailable",
++                             note="判断服务不可用：保持等待待复核，不自动重发、不代替判断服务给出结论")
++            return "waiting"
++        verdict = data.get("verdict")
++        if verdict is None:
++            # 尚未给出意见（已受理/处理中）：保持等待，等回执入口送达
++            jstate["status"] = "waiting"
++            run["status"] = "waiting_judgment"
++            run["updatedAt"] = real_now()
++            self._judge_step(run, node, agent=str(cid), agent_name=str(card.get("name") or cid),
++                             title="判断服务已受理，等待返回意见（第 %d 轮）" % round_no,
++                             inp={"requestId": request_id, "round": round_no},
++                             out={"status": "pending", "requestId": request_id,
++                                  "remoteStatus": data.get("status")},
++                             frm=str(cid), to="orch",
++                             note="判断服务未同步给出意见：保持等待状态，等待回执（不自动重发）")
++            return "waiting"
++        receipt = dict(data)
++        if not str(receipt.get("receiptId") or "").strip():
++            # 同步意见缺少回执号：用请求号+版本派发一个稳定回执号（仍是该次判断的唯一回执）
++            receipt["receiptId"] = "rcpt-" + stable_digest(
++                {"requestId": request_id, "round": round_no,
++                 "subjectVersion": jstate.get("subjectVersion")})[:12]
++        receipt.setdefault("round", round_no)
++        receipt.setdefault("subjectVersion", jstate.get("subjectVersion"))
++        receipt["source"] = "sync"
++        outcome, _rec = self._judge_receive(run, node, receipt)
++        if outcome in ("duplicate", "stale", "invalid"):
++            # 同步返回的回执被判定重复/过期/非法：不允许推进，保持等待待复核
++            jstate["waitingReason"] = "判断回执未采纳（%s），待复核" % outcome
++            run["status"] = "waiting_judgment"
++            run["updatedAt"] = real_now()
++            return "waiting"
++        return outcome  # pass / return / escalated
++
++    def _judge_receive(self, run: dict, node: dict, receipt: dict):
++        """按回执规则处理一条判断意见。返回 (outcome, record)。
++
++        outcome: applied 的细分为 pass / return / escalated；
++        未采纳为 duplicate / stale / invalid（只记审计，不改当前轮次与状态）。
++        """
++        jnid = node.get("id")
++        jstate = (run.get("judge") or {}).get(jnid) or {}
++        rid = str(receipt.get("receiptId") or "").strip()
++        now = real_now()
++        base = {"receiptId": rid, "at": now, "source": receipt.get("source") or "receipt",
++                "round": receipt.get("round"), "subjectVersion": receipt.get("subjectVersion"),
++                "verdict": receipt.get("verdict"), "opinion": receipt.get("opinion") or "",
++                "issues": receipt.get("issues") if isinstance(receipt.get("issues"), list) else []}
++        # 1) 重复回执：同一 receiptId 已处理过 → 不重复推进（不重复触发修复）
++        for prev in jstate.get("receipts") or []:
++            if rid and prev.get("receiptId") == rid:
++                rec = dict(base, outcome="duplicate",
++                           note="重复回执：receiptId=%s 已处理过，忽略，不推进、不重复修复" % rid)
++                jstate.setdefault("receipts", []).append(rec)
++                self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                                 title="忽略重复回执（%s）" % rid,
++                                 inp={"receiptId": rid, "round": receipt.get("round"),
++                                      "subjectVersion": receipt.get("subjectVersion")},
++                                 out={"outcome": "duplicate", "applied": False},
++                                 note=rec["note"])
++                return "duplicate", rec
++        # 2) 旧版本 / 旧轮次迟到：与当前等待的版本与轮次不一致 → 不采纳
++        cur_ver = str(jstate.get("subjectVersion") or "")
++        cur_round = int(jstate.get("round") or 1)
++        stale = []
++        r_ver = receipt.get("subjectVersion")
++        r_round = receipt.get("round")
++        try:
++            r_round_i = int(r_round) if r_round not in (None, "") else None
++        except Exception:  # noqa: BLE001
++            r_round_i = -1
++        if r_ver not in (None, "") and str(r_ver) != cur_ver:
++            stale.append("subjectVersion=%s≠当前版本 %s" % (r_ver, cur_ver))
++        if r_round_i is not None and r_round_i != cur_round:
++            stale.append("round=%s≠当前轮次 %s" % (r_round, cur_round))
++        if jstate.get("status") != "waiting" or run.get("status") != "waiting_judgment" \
++                or run.get("judgeNodeId") != jnid:
++            stale.append("实例当前不在等待该节点意见（运行状态 %s / 判断状态 %s）"
++                         % (run.get("status"), jstate.get("status")))
++        if stale:
++            rec = dict(base, outcome="stale",
++                       note="过期/迟到回执不采纳：" + "；".join(stale))
++            jstate.setdefault("receipts", []).append(rec)
++            self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                             title="拒绝过期回执（%s）" % (rid or "无回执号"),
++                             inp={"receiptId": rid, "round": receipt.get("round"),
++                                  "subjectVersion": receipt.get("subjectVersion"),
++                                  "currentRound": cur_round, "currentVersion": cur_ver},
++                             out={"outcome": "stale", "applied": False, "reasons": stale},
++                             note=rec["note"])
++            return "stale", rec
++        # 3) 意见归一化
++        raw = str(receipt.get("verdict") or "").strip().lower()
++        if raw in self._JUDGE_VERDICT_PASS:
++            verdict = "pass"
++        elif raw in self._JUDGE_VERDICT_RETURN:
++            verdict = "return"
++        else:
++            rec = dict(base, outcome="invalid",
++                       note="回执 verdict 非法（%r）：只接受通过/退回两类意见，未采纳" % receipt.get("verdict"))
++            jstate.setdefault("receipts", []).append(rec)
++            self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                             title="回执意见非法，未采纳（%s）" % (rid or "无回执号"),
++                             inp={"receiptId": rid, "verdict": receipt.get("verdict")},
++                             out={"outcome": "invalid", "applied": False},
++                             note=rec["note"])
++            return "invalid", rec
++        issues = base["issues"]
++        rec = dict(base, verdict=verdict, outcome="applied",
++                   note="采纳第 %d 轮意见（版本 %s）：%s" % (cur_round, cur_ver,
++                                                         "通过" if verdict == "pass" else "退回 %d 项问题" % len(issues)))
++        jstate.setdefault("receipts", []).append(rec)
++        jstate.setdefault("history", []).append({
++            "round": cur_round, "subjectVersion": cur_ver, "verdict": verdict,
++            "issues": issues, "opinion": base["opinion"], "receiptId": rid, "at": now,
++        })
++        self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                         title="收到判断意见（第 %d 轮，%s）：%s" % (cur_round, cur_ver,
++                                                                 "通过" if verdict == "pass" else "退回"),
++                         inp={"receiptId": rid, "round": cur_round, "subjectVersion": cur_ver},
++                         out={"receiptId": rid, "verdict": verdict, "issues": issues,
++                              "opinion": base["opinion"]},
++                         note="判断服务只返回意见；是否修复与复审由本运行实例按规则处理")
++        if verdict == "pass":
++            jstate["status"] = "passed"
++            jstate["waitingReason"] = ""
++            jstate["unresolvedIssues"] = []
++            run["status"] = "running"
++            run["judgeNodeId"] = None
++            run["updatedAt"] = real_now()
++            return "pass", rec
++        # verdict == return
++        jstate["unresolvedIssues"] = issues
++        used = int(jstate.get("autoRepairUsed") or 0)
++        limit = int(jstate.get("autoRepairLimit") or 1)
++        if used >= limit:
++            reason = ("复审仍退回（第 %d 轮，版本 %s）：自动修复已用 %d/%d 次，转人工处理"
++                      % (cur_round, cur_ver, used, limit))
++            self._judge_escalate(run, node, jstate, reason,
++                                 title="复审仍退回 → 转人工（不再自动修复）")
++            return "escalated", rec
++        jstate["status"] = "returned"
++        return "return", rec
++
++    def _judge_repair_and_review(self, run: dict, flow: dict, node: dict, order: list, i: int) -> str:
++        """首轮退回：原实例驱动唯一一次修复 → 新版本 → 下一轮复审。"""
++        jnid = node.get("id")
++        jstate = run["judge"][jnid]
++        cid = node.get("repairCapabilityId")
++        _card_ref = self._catalog.get(cid)
++        card = dict(_card_ref) if isinstance(_card_ref, dict) else _card_ref
++        round_no = int(jstate.get("round") or 1)
++        old_ver = str(jstate.get("subjectVersion") or "")
++        if not isinstance(card, dict):
++            return self._judge_escalate(run, node, jstate,
++                                        "修复能力未登记（%s），转人工" % cid,
++                                        title="修复能力不可用 → 转人工")
++        if card.get("visibility") == "disabled":
++            return self._judge_escalate(run, node, jstate,
++                                        "修复能力已停用（%s），转人工" % cid,
++                                        title="修复能力已停用 → 转人工")
++        if run.get("mode") == "trial" and card.get("writeScope") != "none":
++            return self._judge_escalate(run, node, jstate,
++                                        "试算模式禁止调用写能力（修复能力 %s），转人工" % cid,
++                                        title="试算隔离：修复能力为写能力 → 转人工")
++        subj = _resolve_path(run.get("context", {}), node.get("subjectPath"))
++        if not isinstance(subj, dict):
++            return self._judge_escalate(run, node, jstate,
++                                        "待判断内容缺失（%s），转人工" % node.get("subjectPath"),
++                                        title="待修复内容缺失 → 转人工")
++        issues = copy.deepcopy(jstate.get("unresolvedIssues") or [])
++        # 自动修复上限 1 次：进入修复即计入，任何失败/未升版都不得再试第二次
++        jstate["autoRepairUsed"] = int(jstate.get("autoRepairUsed") or 0) + 1
++        op = run["nodeOps"].setdefault(jnid, "op-" + uuid.uuid4().hex[:10])
++        context_id = run.get("contextId") or ("ctx-" + uuid.uuid4().hex[:8])
++        run["contextId"] = context_id
++        attempt = int(jstate["autoRepairUsed"])
++        params = {"subject": copy.deepcopy(subj), "issues": issues, "round": round_no,
++                  "flowRunId": run.get("runId"), "nodeId": jnid}
++        self._judge_step(run, node, agent="orch", agent_name="编排控制面",
++                         title="原实例驱动修复（第 %d 次自动修复，唯一一次；版本 %s）"
++                               % (attempt, old_ver),
++                         inp={"capabilityId": cid, "fromVersion": old_ver,
++                              "issueCount": len(issues), "issues": issues},
++                         out={"autoRepairUsed": jstate["autoRepairUsed"],
++                              "autoRepairLimit": jstate.get("autoRepairLimit", 1),
++                              "sameInstance": True, "runId": run.get("runId")},
++                         frm="orch", to=str(cid),
++                         note="将问题单连同待修复内容与版本交回同一运行实例内的修复能力；不新建实例、不额外派单")
++        proto = {"external_agent": "A2A", "legacy_api": "MCP",
++                 "task_template": "internal"}.get(card.get("kind", "external_agent"), "internal")
++        try:
++            result, _meta = self._transport(card, params, op + "-fix-r%d" % round_no,
++                                            context_id, attempt)
++        except Exception as exc:  # noqa: BLE001
++            if card.get("kind") != "task_template":
++                run["externalCallCount"] = run.get("externalCallCount", 0) + 1
++            return self._judge_escalate(run, node, jstate,
++                                        "自动修复失败（%s: %s），转人工" % (cid, exc),
++                                        title="自动修复失败 → 转人工")
++        if card.get("kind") != "task_template":
++            run["externalCallCount"] = run.get("externalCallCount", 0) + 1
++        rep = None
++        if isinstance(result, dict):
++            for k in ("subject", "draft", "repaired"):
++                if isinstance(result.get(k), dict):
++                    rep = result[k]
++                    break
++            if rep is None and isinstance(result.get("version"), str):
++                rep = result
++        new_ver = str(rep.get("version") or "").strip() if isinstance(rep, dict) else ""
++        if not isinstance(rep, dict) or not new_ver:
++            return self._judge_escalate(run, node, jstate,
++                                        "修复未返回带版本的新内容（%s），转人工" % cid,
++                                        title="修复未产出新版本 → 转人工")
++        if new_ver == old_ver:
++            return self._judge_escalate(run, node, jstate,
++                                        "修复未升版本（仍为 %s），转人工" % old_ver,
++                                        title="修复未升版本 → 转人工")
++        _set_path(run.get("context", {}), node.get("subjectPath"), rep)
++        changes = result.get("changes") if isinstance(result, dict) and isinstance(result.get("changes"), list) else []
++        jstate.setdefault("repairs", []).append({
++            "round": round_no, "capabilityId": cid, "fromVersion": old_ver, "toVersion": new_ver,
++            "changes": changes, "at": real_now(), "runId": run.get("runId"),
++        })
++        jstate.setdefault("versions", []).append(new_ver)
++        jstate["subjectVersion"] = new_ver
++        jstate["round"] = round_no + 1
++        jstate["status"] = "waiting"
++        run["updatedAt"] = real_now()
++        self._judge_step(run, node, agent=str(cid), agent_name=str(card.get("name") or cid),
++                         title="修复完成并升版（%s → %s），准备复审" % (old_ver, new_ver),
++                         inp={"fromVersion": old_ver, "issueCount": len(issues)},
++                         out={"toVersion": new_ver, "changes": changes,
++                              "nextRound": jstate["round"]},
++                         frm=str(cid), to="orch", note="同一运行实例内完成修复；下一轮用新版本复审")
++        return self._dispatch_judge_request(run, flow, node, order, i)
++
++    def apply_judge_receipt(self, run_id: str, node_id: str, receipt: dict) -> dict:
++        """回执入口：向等待中的请求判断节点送达一条判断意见（POST /api/runs/{id}/judge/{node}/receipt）。
++
++        重复回执（duplicate）、旧版本/旧轮次迟到（stale）、非法意见（invalid）均只记审计不推进；
++        采纳后按规则：通过 → 原流程继续；退回 → 原实例自动修复一次 → 复审；
++        复审仍退回 → 转人工（waiting_human）。
++        """
++        run = self._load_run(run_id)
++        if not isinstance(run, dict):
++            return _err("运行实例不存在: %s" % run_id)
++        if not isinstance(receipt, dict) or not str(receipt.get("receiptId") or "").strip():
++            return _err("判断回执缺少 receiptId（无法去重）")
++        node = None
++        for n in (run.get("flowSnapshot") or {}).get("nodes") or []:
++            if isinstance(n, dict) and n.get("id") == node_id:
++                node = n
++                break
++        if not node or node.get("type") != self._JUDGE_TYPE:
++            return _err("该运行不存在请求判断节点: %s" % node_id)
++        if not isinstance((run.get("judge") or {}).get(node_id), dict):
++            return _err("请求判断节点尚未开始，无法接收回执: %s" % node_id)
++        flow = run.get("flowSnapshot")
++        action, rec = self._judge_receive(run, node, receipt)
++        jstate = run["judge"][node_id]
++        if action in ("duplicate", "stale", "invalid"):
++            self._save_run(run)
++            return _ok({"applied": False, "outcome": action, "receipt": rec,
++                        "run": self._run_view(run)})
++        order = self._topo_order(flow)
++        try:
++            i = next(idx for idx, n in enumerate(order) if n.get("id") == node_id)
++        except StopIteration:
++            return _err("请求判断节点不在流程执行序列中: %s" % node_id)
++        if action == "pass":
++            run["status"] = "running"
++            run["error"] = None
++            run["judgeNodeId"] = None
++            run["updatedAt"] = real_now()
++            self._save_run(run)
++            self._advance(run, flow, order, i + 1)
++            run = self._load_run(run_id) or run
++            return _ok({"applied": True, "outcome": "applied", "verdict": "pass",
++                        "receipt": rec, "run": self._run_view(run),
++                        "status": run.get("status")})
++        # action == "return"：原实例驱动修复 + 复审
++        res = self._judge_repair_and_review(run, flow, node, order, i)
++        if res == "pass":
++            # 复审通过：继续原流程后续节点
++            run["status"] = "running"
++            run["error"] = None
++            run["judgeNodeId"] = None
++            run["updatedAt"] = real_now()
++            self._save_run(run)
++            self._advance(run, flow, order, i + 1)
++        else:
++            self._save_run(run)
++        run = self._load_run(run_id) or run
++        return _ok({"applied": True, "outcome": "applied", "verdict": "return",
++                    "receipt": rec, "run": self._run_view(run),
++                    "status": run.get("status"),
++                    "judge": copy.deepcopy(jstate)})
+ 
+     def _advance(self, run: dict, flow: dict, order: list, start: int) -> dict:
+@@ -2203,4 +2801,9 @@
+                 self._save_run(run)
+                 return _ok(self._run_view(run))
++            if node.get("type") == self._JUDGE_TYPE:
++                act = self._judge_enter(run, flow, node, order, i)
++                if act == "pass":
++                    continue  # 判断通过：原流程继续后续节点
++                break         # waiting_judgment / waiting_human / blocked：暂停等待
+             if node.get("type") == "end":
+                 self._step(run, node, agent="orch", agent_name="编排控制面", proto="internal",
+@@ -2616,4 +3219,8 @@
+         if run.get("error"):
+             data["error"] = run["error"]
++        if run.get("judge"):
++            # B-第三批：判断返回状态（轮次 / 当前版本 / 等待原因 / 回执 / 修复 / 未解决项）
++            data["judge"] = copy.deepcopy(run.get("judge"))
++            data["judgeNodeId"] = run.get("judgeNodeId")
+         # P0 修复：区分「流程结束」与「业务目标完成」，避免 done 被误读为业务成功。
+         data["businessOutcome"] = self._business_outcome(run)
+--- B-第二批/agent-orchestration/orchestration_server.py
++++ B-第三批/agent-orchestration/orchestration_server.py
+@@ -415,5 +415,12 @@
+             if len(parts) == 3 and method == "GET":
+                 run = engine._load_run(rid)
+-                return _ok(run) if run else _err("运行实例不存在: %s" % rid)
++                if not run:
++                    return _err("运行实例不存在: %s" % rid)
++                # B-第三批：运行详情补充「业务成果」派生视图（只读派生，不写盘、不改状态）
++                try:
++                    run["businessOutcome"] = engine._business_outcome(run)
++                except Exception:
++                    pass
++                return _ok(run)
+             if len(parts) == 4 and parts[3] == "steps" and method == "GET":
+                 return engine.get_steps(rid)
+@@ -437,4 +444,7 @@
+                     rid, node, body.get("result") or body.get("outputs") or {},
+                     note=body.get("note", ""))
++            if len(parts) == 6 and parts[3] == "judge" and parts[5] == "receipt" and method == "POST":
++                # B-第三批：判断回执入口（只接收判断意见；重复/过期回执只记审计不推进）
++                return engine.apply_judge_receipt(rid, parts[4], body)
+         return _err("not found: %s %s" % (method, self.path))
+ 
+--- B-第二批/agent-orchestration/web\app.html
++++ B-第三批/agent-orchestration/web\app.html
+@@ -313,4 +313,19 @@
+ .n-ico.subflow{background:#eaf7f4;color:#087761}
+ .lib-ico.collab{background:#eaf7f4;color:#087761}
++/* B-第三批：请求判断节点（只返回判断）——紫色区分于执行能力与人工节点 */
++.n-ico.judge{background:#f3efff;color:#5b3cc4}
++.lib-ico.judge{background:#f3efff;color:#5b3cc4}
++.rv-kv{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;font-size:12px;margin-bottom:10px}
++.rv-kv .k{color:var(--t3)}
++.rv-kv .v{color:var(--t1);word-break:break-word}
++.issue-card{border:1px solid #efc9c9;background:#fdf9f9;border-radius:10px;padding:9px 11px;margin-bottom:8px;font-size:12px;line-height:1.6}
++.issue-card .ih{font-weight:600;color:#8f2a2a;font-size:11.5px;font-family:var(--mono)}
++.issue-card .if{color:var(--t2)}
++.issue-card .if b{color:var(--t3);font-weight:500}
++.rcpt-tag{font-size:10.5px;padding:1px 7px;border-radius:20px;border:1px solid var(--line-2);white-space:nowrap}
++.rcpt-tag.ok{color:var(--green);border-color:#b9e5d9;background:#f1fbf8}
++.rcpt-tag.warn{color:var(--amber);border-color:#efc26c;background:#fffaf0}
++.rcpt-tag.muted{color:var(--t3);background:#f8fbff}
++.rcpt-tag.bad{color:#8f2a2a;border-color:#efc9c9;background:#fdf5f5}
+ .n-ico.locked{background:#f1f5fa;color:#7f97b8}
+ 
+@@ -355,4 +370,5 @@
+     <span class="conn-chip" id="connChip">未检测</span>
+     <span class="conn-chip" id="modelChip" hidden>模型：未检测</span>
++    <button class="btn sm" id="runMgrBtn">运行管理</button>
+     <button class="btn sm" id="backCatBtn" hidden>返回目录</button>
+     <button class="btn sm" id="cobuildBtn" hidden>AI 共建</button>
+--- B-第二批/agent-orchestration/web\app.js
++++ B-第三批/agent-orchestration/web\app.js
+@@ -896,6 +896,7 @@
+   const collab = [
+     { key:'subflow', ico:'SF', cls:'collab', name:'调用子流程', hint:'协作', desc:'调用另一个已发布流程并锁定版本' },
++    { key:'judge', ico:'JD', cls:'judge', name:'请求判断', hint:'判断', desc:'只向已登记的判断服务要判断意见；退回时原实例修复一次并复审，复审失败转人工' },
+   ].filter(i=>match(i.name) || match(i.desc));
+-  const caps = S.capabilities.filter(c=>{
++  const caps = S.capabilities.filter(c=>c.kind !== 'judge_service').filter(c=>{
+     return match(c.name) || match(c.capabilityId) || match(c.description);
+   }).map(c=>({
+@@ -994,4 +995,8 @@
+     node = { id, type:'subflow', title:'调用子流程', targetFlowId:'', targetVersion:null,
+              callMode:'wait', paramMap:{}, condition:'' };
++  } else if(it.key === 'judge'){
++    // 判断服务与修复能力都只能从已登记目录中选择；未选择时保持为空，不写死默认值
++    node = { id, type:'judge', title:'请求判断', judgeCapabilityId:'', subjectPath:'',
++             repairCapabilityId:'', paramMap:{}, condition:'' };
+   } else { return; }
+   S.flow.nodes.push(node);
+@@ -1042,5 +1047,5 @@
+ function typeLabel(t){
+   return t==='start'?'开始':t==='end'?'结束':t==='human_gate'?'人工审批'
+-    :t==='human_task'?'人工处理':t==='subflow'?'调用子流程':'能力';
++    :t==='human_task'?'人工处理':t==='subflow'?'调用子流程':t==='judge'?'请求判断':'能力';
+ }
+ function nodeIcon(n){
+@@ -1050,4 +1055,5 @@
+   if(n.type==='human_task') return 'HT';
+   if(n.type==='subflow') return 'SF';
++  if(n.type==='judge') return 'JD';
+   return 'CA';
+ }
+@@ -1063,4 +1069,9 @@
+     return n.targetFlowId + (n.targetVersion ? (' · 锁定 v'+n.targetVersion) : ' · 未锁定版本')
+       + (n.callMode==='detached' ? ' · 独立执行' : ' · 等待完成');
++  }
++  if(n.type==='judge'){
++    if(!n.judgeCapabilityId) return '未选择判断服务';
++    return '判断：' + n.judgeCapabilityId
++      + (n.repairCapabilityId ? (' · 修复：' + n.repairCapabilityId) : ' · 未选修复能力');
+   }
+   return '';
+@@ -1459,4 +1470,42 @@
+       body += '<div style="margin-top:6px"><button class="btn sm" id="sfOpen">打开该版本并查看</button></div>';
+     }
++  }
++
++  if(n.type === 'judge'){
++    const judges = S.capabilities.filter(c=>c.kind==='judge_service' && (c.visibility||'enabled')==='enabled');
++    const repairs = S.capabilities.filter(c=>c.kind!=='judge_service' && (c.visibility||'enabled')==='enabled');
++    body += '<div class="note info"><b>请求判断</b>：只用本节点配置向已登记的判断服务提出判断请求；'
++      + '判断服务<b>只返回意见</b>（通过 / 退回 + 问题单），不执行动作能力、不生成策略。'
++      + '退回时由<b>本运行实例</b>驱动修复一次并复审；复审仍退回、修复失败或未升版本则转人工处理。</div>';
++    body += '<div class="field"><label>判断服务 <span class="req">必填 · 已登记 kind=judge_service</span></label>'
++      + '<select id="jdJudge"'+dis+'><option value="">（请选择）</option>'
++      + judges.map(c=>'<option value="'+esc(c.capabilityId)+'"'+(n.judgeCapabilityId===c.capabilityId?' selected':'')+'>'
++          + esc((c.name||c.capabilityId)+'（'+c.capabilityId+'）')+'</option>').join('')
++      + '</select>'
++      + (judges.length ? '<div class="hint">只列出能力目录中登记为判断服务的能力（不含执行能力）。</div>'
++           : '<div class="hint">当前能力目录没有登记为 judge_service 的判断服务：请先由能力中心登记，不在此编造。</div>')
++      + '</div>';
++    const vars = upstreamVars();
++    body += '<div class="field"><label>待判断内容路径 <span class="req">必填</span></label>'
++      + '<input id="jdSubject" class="mono" value="'+esc(n.subjectPath||'')+'" placeholder="$.n2.draft"'+dis+'>'
++      + '<div class="hint">指向上下文里带 <code>version</code> 的对象（每次修复后升版，旧版本回执不采纳）。点选上游变量填入：'
++      + vars.map(v=>'<span class="var-chip" data-jdvar="'+esc(v.path.replace('<参数名>',''))+'">'+esc(v.label)+'</span>').join('')
++      + '</div></div>';
++    body += '<div class="field"><label>退回后的修复能力 <span class="req">必填 · 不能是判断服务</span></label>'
++      + '<select id="jdRepair"'+dis+'><option value="">（请选择）</option>'
++      + repairs.map(c=>'<option value="'+esc(c.capabilityId)+'"'+(n.repairCapabilityId===c.capabilityId?' selected':'')+'>'
++          + esc((c.name||c.capabilityId)+'（'+c.capabilityId+'）')+'</option>').join('')
++      + '</select><div class="hint">首轮退回时由本实例调用它修复一次（必须产出新版本）；不提供第二次自动修复。</div></div>';
++    const pmj = n.paramMap || {};
++    const jkeys = Object.keys(pmj);
++    body += '<div class="sec-title" style="margin-top:2px">判断附加参数（可选）<span class="cnt">'+jkeys.length+'</span></div>';
++    if(!jkeys.length){
++      body += '<div class="note info">未配置附加参数：判断只接收待判断内容、版本与轮次。</div>';
++    } else {
++      jkeys.forEach(k=>{
++        body += '<div class="map-row"><div class="mk">'+esc(k)+'</div><input data-map="'+esc(k)+'" value="'+esc(pmj[k]||'')+'"'+dis+'></div>';
++      });
++    }
++    if(!S.readonly) body += '<button class="btn sm" id="addMapBtn">+ 添加判断参数</button>';
+   }
+ 
+@@ -1647,4 +1696,26 @@
+ 
+   if(n.type === 'subflow') bindSubflowProps(n);
++  if(n.type === 'judge') bindJudgeProps(n);
++}
++
++/* 请求判断：判断服务 / 待判断内容路径 / 修复能力 */
++function bindJudgeProps(n){
++  const jSel = $('jdJudge'), sInp = $('jdSubject'), rSel = $('jdRepair');
++  if(jSel && !S.readonly) jSel.onchange = ()=>{
++    pushHistory(); n.judgeCapabilityId = jSel.value || ''; patchNodeDom(n.id); renderProps();
++  };
++  if(rSel && !S.readonly) rSel.onchange = ()=>{
++    pushHistory(); n.repairCapabilityId = rSel.value || ''; patchNodeDom(n.id); renderProps();
++  };
++  if(sInp && !S.readonly) sInp.onchange = ()=>{
++    pushHistory(); n.subjectPath = sInp.value.trim(); patchNodeDom(n.id); renderFooter();
++  };
++  const box = $('props');
++  box.querySelectorAll('[data-jdvar]').forEach(chip=>{
++    chip.onclick = ()=>{
++      if(!canEdit()){ toast('只读查看，不能修改配置','warn'); return; }
++      pushHistory(); n.subjectPath = chip.dataset.jdvar; patchNodeDom(n.id); renderProps();
++    };
++  });
+ }
+ 
+@@ -1976,7 +2047,9 @@
+     + '<div class="sec-title">节点状态<span class="cnt">'+steps.length+'</span></div>' + rows
+     + '<div class="sec-title">实际输入输出</div>' + detail,
+-    '<button class="btn" id="mClose">关闭</button><button class="btn" id="mHist">查看历史运行</button>', true);
++    '<button class="btn" id="mClose">关闭</button><button class="btn" id="mDetail">运行详情</button>'
++    + '<button class="btn" id="mHist">查看历史运行</button>', true);
+   $('mClose').onclick = closeModal;
+   $('mHist').onclick = ()=>{ closeModal(); openHistory(); };
++  $('mDetail').onclick = ()=>{ closeModal(); openRunDetail(run.runId); };
+ }
+ async function openHistory(){
+@@ -1987,5 +2060,7 @@
+     + '<div class="intent">'+esc(r.runId)+'</div>'
+     + '<div class="meta">'+esc(r.mode||'')+' · '+esc(r.status||'')+' · '+esc(fmtTime(r.startedAt))+'</div>'
+-    + '</div><button class="btn sm" data-run="'+esc(r.runId)+'">回看</button></div>').join('');
++    + (r.waitingReason ? '<div class="meta">等待/异常原因：'+esc(r.waitingReason)+'</div>' : '')
++    + '</div><button class="btn sm" data-run="'+esc(r.runId)+'">回看</button>'
++    + '<button class="btn sm" data-run-detail="'+esc(r.runId)+'">运行详情</button></div>').join('');
+   openModal('历史运行回看', S.flow.flowId+' · 共 '+S.runs.length+' 次',
+     rows || '<div class="note info">该流程还没有运行记录。</div>',
+@@ -2000,4 +2075,199 @@
+     };
+   });
++  document.querySelectorAll('[data-run-detail]').forEach(b=>{
++    b.onclick = ()=> openRunDetail(b.dataset.runDetail);
++  });
++}
++
++/* ---------- 运行管理 / 运行详情（B-第三批：判断返回与原流程恢复） ---------- */
++const RUN_STATUS = {
++  done:'已完成', running:'运行中', blocked:'已阻断', cancelled:'已取消', cancelling:'取消中',
++  waiting_gate:'等待人工审批', waiting_task:'等待人工处理',
++  waiting_judgment:'等待审计意见', waiting_human:'转人工处理', result_unknown:'结果未知',
++};
++const RCPT_OUTCOME = {
++  applied:'已采纳', duplicate:'重复回执（忽略，不推进）', stale:'过期/迟到回执（不采纳）', invalid:'意见非法（未采纳）',
++};
++function runStatusChip(st){
++  const cls = st==='done' ? 'published'
++    : (st==='waiting_judgment' || st==='waiting_human' || st==='waiting_gate' || st==='waiting_task') ? 'draft'
++    : (st==='blocked' || st==='result_unknown') ? '' : '';
++  return '<span class="chip '+cls+'">'+esc(RUN_STATUS[st] || st || '—')+'</span>';
++}
++async function openRunManager(){
++  let runs = [];
++  try { runs = await api('/api/runs') || []; }
++  catch(e){ toast('读取运行列表失败：'+e.message, 'err'); return; }
++  S.runsAll = runs;
++  const rows = runs.map(r=>{
++    const st = r.status || '';
++    const jinfo = r.judgeNodeId
++      ? ('判断节点 '+r.judgeNodeId+' · 第 '+(r.judgeRound||'—')+' 轮 · 当前版本 '+(r.subjectVersion||'—')) : '';
++    return '<div class="step-row" data-run-row="'+esc(r.runId)+'"><div class="idx">'+esc(String(r.version||'—'))+'</div>'
++      + '<div class="body"><div class="intent">'+esc(r.runId)+' '+runStatusChip(st)+'</div>'
++      + '<div class="meta">'+esc(r.flowId||'')+(r.version?('@v'+esc(r.version)):'')+' · '+esc(r.mode||'')+' · '+esc(fmtTime(r.startedAt))+'</div>'
++      + (jinfo ? '<div class="meta">'+esc(jinfo)+'</div>' : '')
++      + (r.waitingReason ? '<div class="meta" data-run-wait="1">等待/异常原因：'+esc(r.waitingReason)+'</div>' : '')
++      + '<div class="meta">业务结果：'+esc(outcomeText(r.businessOutcome))+'</div>'
++      + '</div><button class="btn sm accent" data-run-detail="'+esc(r.runId)+'">运行详情</button></div>';
++  }).join('');
++  openModal('运行管理', '全部运行实例（只读回查）· 共 '+runs.length+' 个',
++    (runs.length ? rows : '<div class="note info">还没有运行实例。可在流程里试运行，或由上游调度触发。</div>')
++    + '<div class="note info">运行只读：本页不改状态、不重发、不新建实例。等待中的请求判断由回执入口恢复。</div>',
++    '<button class="btn" id="mClose">关闭</button>', true);
++  $('mClose').onclick = closeModal;
++  document.querySelectorAll('[data-run-detail]').forEach(b=>{
++    b.onclick = ()=> openRunDetail(b.dataset.runDetail);
++  });
++}
++async function openRunDetail(runId){
++  let run;
++  try { run = await api('/api/runs/'+enc(runId)); }
++  catch(e){ toast('读取运行详情失败：'+e.message, 'err'); return; }
++  S.runDetail = run;
++  openModal('运行详情', '运行号 '+run.runId+' · '+run.flowId+(run.version?('@v'+run.version):'')+' · '+run.mode,
++    runDetailHtml(run),
++    '<button class="btn" id="mClose">关闭</button><button class="btn" id="mRuns">返回运行管理</button>', true);
++  $('mClose').onclick = closeModal;
++  $('mRuns').onclick = openRunManager;
++}
++function issueCardHtml(it){
++  if(!it || typeof it !== 'object') it = { code:String(it||'') };
++  return '<div class="issue-card"><div class="ih">'+esc(it.code||'问题')
++    + (it.where ? (' · '+esc(it.where)) : '')+'</div>'
++    + (it.original !== undefined ? '<div class="if"><b>原文：</b>'+esc(it.original)+'</div>' : '')
++    + (it.basis !== undefined ? '<div class="if"><b>依据：</b>'+esc(it.basis)+'</div>' : '')
++    + (it.impact !== undefined ? '<div class="if"><b>影响：</b>'+esc(it.impact)+'</div>' : '')
++    + (it.fixRequest !== undefined ? '<div class="if"><b>修复要求：</b>'+esc(it.fixRequest)+'</div>' : '')
++    + '</div>';
++}
++function runDetailHtml(run){
++  const st = run.status || '';
++  const bo = run.businessOutcome || {};
++  let html = '';
++  // 1) 概览
++  html += '<div id="runDetailTop">'
++    + '<div class="rv-kv">'
++    + '<div class="k">运行状态</div><div class="v" data-rd-status="'+esc(st)+'">'+runStatusChip(st)+'</div>'
++    + '<div class="k">业务结果</div><div class="v" data-rd-outcome="'+esc(bo.outcome||'')+'">'+esc(outcomeText(bo))+'</div>'
++    + '<div class="k">运行号 / 模式</div><div class="v mono">'+esc(run.runId)+' · '+esc(run.mode||'—')
++    + (run.draftTrial ? ' · 草稿试运行（不写入正式运行历史）' : '')+'</div>'
++    + '<div class="k">开始 / 更新</div><div class="v mono">'+esc(fmtTime(run.createdAt||run.startedAt))+' → '+esc(fmtTime(run.updatedAt))+'</div>'
++    + '<div class="k">外部调用次数</div><div class="v">'+esc(String(run.externalCallCount||0))+'</div>'
++    + (run.error ? '<div class="k">异常 / 等待原因</div><div class="v">'+esc(run.error)+'</div>' : '')
++    + '</div></div>';
++  // 2) 原流程（运行开始时的流程快照）
++  const snap = run.flowSnapshot || {};
++  const nodes = snap.nodes || [];
++  const jnode = run.judgeNodeId || '';
++  html += '<div class="sec-title">原流程（运行开始时的流程快照）<span class="cnt">'+nodes.length+' 个节点</span></div>';
++  html += '<div class="note info">流程 '+esc(snap.flowId || run.flowId || '')+(snap.version?('@v'+snap.version):'')
++    + '。运行期间不改流程定义；下面展示的是该实例实际执行的节点配置（只读）。</div>';
++  html += nodes.map(nd=>{
++    let cfg = '';
++    if(nd.type==='capability') cfg = '能力 '+(nd.capabilityId||'—')+(nd.capabilityVersion?(' · '+nd.capabilityVersion):'');
++    else if(nd.type==='judge') cfg = '判断服务 '+(nd.judgeCapabilityId||'—')+' · 待判断 '+(nd.subjectPath||'—')
++      + ' · 修复能力 '+(nd.repairCapabilityId||'—');
++    else if(nd.type==='subflow') cfg = '目标 '+(nd.targetFlowId||'—')+(nd.targetVersion?('@v'+nd.targetVersion):'');
++    else if(nd.type==='human_task') cfg = (nd.outputs||[]).length + ' 个结果字段';
++    return '<div class="step-row" data-rd-node="'+esc(nd.id)+'" data-rd-type="'+esc(nd.type||'')+'">'
++      + '<div class="idx">'+esc(nodeIcon(nd))+'</div><div class="body">'
++      + '<div class="intent">'+esc(nd.id)+' · '+esc(nd.title||'')+' <span class="chip">'+esc(typeLabel(nd.type))+'</span></div>'
++      + (cfg ? '<div class="meta">'+esc(cfg)+'</div>' : '')
++      + '</div></div>';
++  }).join('') || '<div class="note warn">该运行没有流程快照（旧实例）。</div>';
++  const edges = snap.edges || [];
++  if(edges.length) html += '<div class="hint mono">连线：'+esc(edges.map(e=>e.from+' → '+e.to).join('  |  '))+'</div>';
++
++  // 3) 判断与原流程恢复
++  const jmap = run.judge || {};
++  Object.keys(jmap).forEach(nid=>{
++    const j = jmap[nid] || {};
++    html += '<div data-rd-judge="'+esc(nid)+'">';
++    html += '<div class="sec-title">请求判断 · 节点 '+esc(nid)+'（'+(nid===jnode && (st==='waiting_judgment' || st==='waiting_human') ? '等待中' : '已结束')+'）</div>';
++    html += '<div class="rv-kv">'
++      + '<div class="k">当前轮次</div><div class="v" data-rd-round="'+esc(String(j.round||''))+'">第 '+esc(String(j.round||'—'))+' 轮'+(j.maxRounds?('（自动修复最多 '+(j.autoRepairLimit||1)+' 次）'):'')+'</div>'
++      + '<div class="k">当前版本</div><div class="v" data-rd-version="'+esc(j.subjectVersion||'')+'">'+esc(j.subjectVersion||'—')+'</div>'
++      + '<div class="k">版本链</div><div class="v">'+esc((j.versions||[]).join(' → ')||'—')+'</div>'
++      + '<div class="k">判断 / 修复</div><div class="v">'+esc(j.judgeCapabilityId||'—')+' / '+esc(j.repairCapabilityId||'—')+'</div>'
++      + '<div class="k">等待原因</div><div class="v" data-rd-reason="1">'+esc(j.waitingReason||'—')+'</div>'
++      + '<div class="k">自动修复</div><div class="v">已用 '+esc(String(j.autoRepairUsed||0))+' / 上限 '+esc(String(j.autoRepairLimit||1))+' 次</div>'
++      + '<div class="k">未解决问题</div><div class="v">'+(j.unresolvedIssues && j.unresolvedIssues.length ? esc(j.unresolvedIssues.length+' 项'):'无')+'</div>'
++      + '</div>';
++    // 未解决问题（转人工时重点）
++    if(j.unresolvedIssues && j.unresolvedIssues.length){
++      html += '<div class="sec-title">未解决问题（转人工依据）<span class="cnt">'+j.unresolvedIssues.length+'</span></div>'
++        + j.unresolvedIssues.map(issueCardHtml).join('');
++    }
++    // 回执台账
++    const rcpts = j.receipts || [];
++    html += '<div class="sec-title">回执台账<span class="cnt">'+rcpts.length+'</span></div>';
++    if(!rcpts.length){
++      html += '<div class="note info">尚未收到判断回执（等待中）。</div>';
++    } else {
++      html += '<div class="step-row" style="font-size:10.5px;color:var(--t3)"><div class="idx">#</div><div class="body"><div class="meta">轮次 · 版本 · 意见 · 处理结果 · 回执号 · 说明</div></div></div>';
++      rcpts.forEach((x,i)=>{
++        const oc = x.outcome || '';
++        const tagCls = oc==='applied' ? 'ok' : (oc==='duplicate'||oc==='stale') ? 'warn' : 'bad';
++        html += '<div class="step-row" data-rd-receipt="'+esc(oc)+'"><div class="idx">'+(i+1)+'</div><div class="body">'
++          + '<div class="intent">第 '+esc(String(x.round||'—'))+' 轮 · '+esc(x.subjectVersion||'—')
++          + ' · '+esc(x.verdict==='pass'?'通过':(x.verdict==='return'||x.verdict==='returned'?'退回':String(x.verdict||'—')))
++          + ' <span class="rcpt-tag '+tagCls+'">'+esc(RCPT_OUTCOME[oc]||oc||'—')+'</span></div>'
++          + '<div class="meta">'+esc(x.receiptId||'—')+(x.source?(' · '+x.source):'')+' · '+esc(fmtTime(x.at))+'</div>'
++          + (x.note ? '<div class="meta" style="white-space:normal">'+esc(x.note)+'</div>' : '')
++          + '</div></div>';
++      });
++    }
++    // 复审记录（每轮意见）
++    const hist = j.history || [];
++    html += '<div class="sec-title">复审记录<span class="cnt">'+hist.length+'</span></div>';
++    if(!hist.length){
++      html += '<div class="note info">尚无已采纳的判断意见。</div>';
++    } else {
++      hist.forEach(h=>{
++        html += '<div class="step-row" data-rd-review="'+esc(String(h.round||''))+'"><div class="idx">'+esc(String(h.round||'—'))+'</div>'
++          + '<div class="body"><div class="intent">第 '+esc(String(h.round||'—'))+' 轮 · '+esc(h.subjectVersion||'—')
++          + ' · '+esc(h.verdict==='pass'?'通过':'退回')+'（'+((h.issues||[]).length)+' 项问题）</div>'
++          + '<div class="meta">'+esc(h.receiptId||'')+' · '+esc(fmtTime(h.at))+'</div>'
++          + (h.opinion ? '<div class="meta" style="white-space:normal">意见：'+esc(h.opinion)+'</div>' : '')
++          + '</div></div>';
++        if((h.issues||[]).length) html += (h.issues||[]).map(issueCardHtml).join('');
++      });
++    }
++    // 修复记录
++    const reps = j.repairs || [];
++    html += '<div class="sec-title">修复记录<span class="cnt">'+reps.length+'</span></div>';
++    if(!reps.length){
++      html += '<div class="note info">未发生修复。</div>';
++    } else {
++      reps.forEach(rp=>{
++        html += '<div class="step-row" data-rd-repair="'+esc(rp.fromVersion+'→'+rp.toVersion)+'"><div class="idx">FX</div><div class="body">'
++          + '<div class="intent">'+esc(rp.capabilityId||'—')+' · '+esc(rp.fromVersion||'—')+' → '+esc(rp.toVersion||'—')+'（同一实例）</div>'
++          + '<div class="meta">第 '+esc(String(rp.round||'—'))+' 轮退回后 · runId '+esc(rp.runId||'')+' · '+esc(fmtTime(rp.at))+'</div>'
++          + '<div class="meta" style="white-space:normal">变更：'+esc(fmtJSON(rp.changes||[]))+'</div>'
++          + '</div></div>';
++      });
++    }
++    html += '</div>';
++  });
++
++  // 4) 步骤时间线
++  const steps = run.steps || [];
++  html += '<div class="sec-title">步骤时间线<span class="cnt">'+steps.length+'</span></div>';
++  html += steps.map((s,i)=>{
++    const out = s.output || {};
++    const err = out && out.error;
++    const vis = s.resultVisibility && s.resultVisibility !== 'visible'
++      ? ' <span class="chip draft">'+esc(s.resultVisibility==='remote_unavailable'?'远端不可用':'不可见')+'</span>' : '';
++    return '<details class="adv" data-rd-step="'+i+'" style="margin-bottom:6px"><summary>'
++      + '#'+(i+1)+' ['+esc(s.phase||'')+'] '+esc(s.title||s.nodeId||'')
++      + ' <span class="meta">'+esc(s.nodeId||'')+' · '+esc(s.agentName||s.agent||'')+' · '+esc(s.ts||'')+'</span>'+vis
++      + (err?(' <span class="rcpt-tag bad">异常</span>'):'')+'</summary><div class="adv-body">'
++      + (s.note ? '<div class="note info">'+esc(s.note)+'</div>' : '')
++      + '<div class="field"><label>输入</label><div class="json">'+esc(fmtJSON(s.input||{}))+'</div></div>'
++      + '<div class="field"><label>输出</label><div class="json">'+esc(fmtJSON(s.output||{}))+'</div></div>'
++      + '</div></details>';
++  }).join('');
++  return html;
+ }
+ 
+@@ -2265,4 +2535,5 @@
+   };
+   $('trialBtn').onclick = openTrial;
++  $('runMgrBtn').onclick = openRunManager;
+   $('publishBtn').onclick = publishFlow;
+   $('validateBtn').onclick = validateFlow;

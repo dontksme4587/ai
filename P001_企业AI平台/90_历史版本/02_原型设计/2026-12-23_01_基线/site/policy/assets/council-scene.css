@@ -1,0 +1,181 @@
+/* ============================================================================
+ * v0.30 · 任务 23C｜生长树、策略网与思路时序线（C 独立交付）
+ * 文件：assets/council-scene.css（配合 assets/council-scene.js）
+ * 说明：全部选择器限定在 .cs23 根节点之下；不覆盖、不改动任何既有类
+ *      （.bz-* / .bm-* / .bmw-* / .mc-* / .dc-*）。视觉对照原件工作区。
+ * ==========================================================================*/
+
+.cs23 { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #f7f6f2;
+  color: #1e3041; font-size: 13px; position: relative;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.cs23 * { box-sizing: border-box; }
+.cs23 button { font: inherit; cursor: pointer; }
+.cs23-ico { width: 14px; height: 14px; flex: none; }
+
+/* ---------------- 顶栏 ---------------- */
+.cs23-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 18px; background: rgba(247,246,242,.82); backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(180,195,210,.22); flex: none; z-index: 8; }
+.cs23-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cs23-title h2 { margin: 0; font-size: 13.5px; font-weight: 600; color: #1e3041; }
+.cs23-title p { margin: 1px 0 0; font-size: 10.5px; color: #8494a4; }
+.cs23-switch { display: inline-flex; background: rgba(255,255,255,.68); border: 1px solid rgba(170,190,210,.35);
+  border-radius: 999px; padding: 3px; gap: 2px; }
+.cs23-tab { border: 0; background: transparent; padding: 5px 12px; border-radius: 999px; font-size: 11px; color: #5d7285;
+  display: inline-flex; align-items: center; gap: 5px; transition: .15s; }
+.cs23-tab:hover { color: #2f4c6b; }
+.cs23-tab.active { background: #2f4c6b; color: #fff; }
+.cs23-tab:focus-visible { outline: 2px solid rgba(63,98,135,.55); outline-offset: 2px; }
+.cs23-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.cs23-pill { font-size: 10.5px; color: #6f8294; background: rgba(255,255,255,.66); border: 1px solid rgba(170,190,210,.3);
+  padding: 5px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
+button.cs23-pill { transition: .15s; }
+button.cs23-pill:hover { background: #fff; color: #3f5871; }
+button.cs23-pill.on { background: #eaf4fc; color: #2f5b86; border-color: #bcd4e8; }
+button.cs23-pill:focus-visible { outline: 2px solid rgba(63,98,135,.55); outline-offset: 2px; }
+.cs23-final { border: 0; background: linear-gradient(135deg,#2c4866,#3f6287); color: #fff; font-size: 11.5px; font-weight: 500;
+  padding: 7px 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+  box-shadow: 0 8px 18px -10px rgba(45,75,110,.6); transition: .18s; }
+.cs23-final:hover { transform: translateY(-1px); box-shadow: 0 12px 24px -10px rgba(45,75,110,.7); }
+.cs23-final:active { transform: scale(.97); }
+.cs23-final:focus-visible { outline: 2px solid rgba(63,98,135,.6); outline-offset: 2px; }
+
+/* ---------------- 画布 ---------------- */
+.cs23-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 第三视图宿主：doc 模式下独占顶栏以下的全部空间（画布与图专有底栏让出） */
+.cs23-dochost { flex: 1 1 auto; min-height: 0; overflow: auto; background: #f7f6f2; }
+.cs23-prunedbar[hidden], .cs23-dochost[hidden], .cs23-canvas[hidden], .cs23-detail[hidden] { display: none; }
+.cs23-canvas { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative;
+  background-image: radial-gradient(rgba(160,180,200,.28) 1px, transparent 1px); background-size: 22px 22px; }
+.cs23-netbar { position: sticky; top: 0; left: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; padding: 7px 10px; margin: 10px 14px 4px; background: rgba(255,255,255,.78);
+  backdrop-filter: blur(10px); border: 1px solid rgba(190,210,230,.6); border-radius: 11px; }
+.cs23-legend { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 10.5px; color: #617589; }
+.cs23-lg { display: inline-flex; align-items: center; gap: 5px; }
+.cs23-lgline { width: 16px; height: 0; border-top: 2px solid #8fb0d0; }
+.cs23-lgline.dash { border-top: 2px dashed #6fa3c7; }
+.cs23-lgline.conflict { border-top: 2px dashed #d47a5a; }
+.cs23-lgline.monitor { border-top: 2px dashed #6fa987; }
+.cs23-netacts { display: flex; gap: 5px; flex-wrap: wrap; }
+.cs23-stage { position: relative; margin: 4px 0 18px 14px; }
+.cs23-svg { display: block; overflow: visible; }
+
+.cs23-phase { stroke: rgba(130,160,190,.38); stroke-width: 1; stroke-dasharray: 4 6; }
+.cs23-phaselb { font-size: 9.5px; fill: #7f95a9; }
+
+.cs23-edge { fill: none; stroke: #b9d0e6; stroke-width: 2; stroke-linecap: round; transition: opacity .18s; }
+.cs23-edge.cs23-e-branch { stroke: #8fb0d0; }
+.cs23-edge.cs23-e-share { stroke: #6fa3c7; stroke-dasharray: 5 4; }
+.cs23-edge.cs23-e-conflict { stroke: #d47a5a; stroke-dasharray: 5 4; }
+.cs23-edge.cs23-e-monitor, .cs23-edge.cs23-e-correlation { stroke: #6fa987; stroke-dasharray: 5 4; }
+.cs23-edge.cs23-e-rule { stroke: #b08fc0; stroke-dasharray: 5 4; }
+.cs23-edge.onpath { stroke: #5b86ad; stroke-width: 3; }
+.cs23-edge.resolved { opacity: .38; }
+.cs23-edge.hl { stroke-width: 3; }
+.cs23-edge.dim { opacity: .18; }
+
+/* ---------------- 节点 ---------------- */
+.cs23-fo { overflow: visible; }
+.cs23-card { position: relative; width: 190px; height: 72px; overflow: hidden; padding: 9px 10px 8px;
+  background: rgba(255,255,255,.9); border: 1px solid rgba(206,222,238,.9); border-radius: 13px;
+  box-shadow: 0 10px 22px -14px rgba(45,65,85,.25); cursor: pointer; user-select: none;
+  transition: transform .18s, box-shadow .18s, border-color .18s; }
+.cs23-card:hover { background: #fff; border-color: rgba(140,178,214,.95); }
+.cs23-card:focus-visible { outline: 2px solid rgba(63,98,135,.6); outline-offset: 2px; }
+/* 选中：放大、加粗边框、高亮环、深投影、置顶，不被邻卡盖住 */
+.cs23-card.selected { transform: scale(1.09); background: #fff; border-color: #5b86ad; border-width: 2px;
+  z-index: 20; box-shadow: 0 0 0 3px rgba(91,134,173,.22), 0 20px 38px -16px rgba(35,65,95,.45); }
+.cs23-card.on-path { border-color: rgba(111,156,200,.95); background: rgba(247,251,255,.96); }
+/* 来源定位：目标节点短暂高亮，便于确认「真的落在这一步」 */
+.cs23-card.located { border-color: #2f4c6b; box-shadow: 0 0 0 4px rgba(47,76,107,.28), 0 18px 34px -16px rgba(35,65,95,.45); }
+.cs23-card.cs23-seed { background: linear-gradient(145deg, rgba(255,252,244,.96), rgba(255,248,236,.92)); border-color: rgba(225,205,175,.95); }
+.cs23-card.cs23-trunk { background: linear-gradient(145deg, rgba(247,251,255,.96), rgba(240,247,254,.92)); border-color: rgba(186,210,235,.95); }
+.cs23-card.cs23-factor { background: rgba(247,252,248,.94); border-color: rgba(188,220,200,.9); }
+.cs23-card.cs23-risk { background: rgba(255,250,244,.94); border-color: rgba(232,210,185,.9); }
+.cs23-card.cs23-action { background: rgba(248,247,255,.94); border-color: rgba(203,200,235,.9); }
+.cs23-ntitle { font-size: 12px; font-weight: 600; color: #1f3142; line-height: 1.4; margin-bottom: 3px; padding-right: 28px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs23-nsub { font-size: 10px; color: #708497; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.cs23-badge { position: absolute; top: 6px; right: 7px; font-size: 8.5px; color: #7b93aa; background: rgba(255,255,255,.7);
+  padding: 1px 5px; border-radius: 4px; max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs23-acts { position: absolute; top: 5px; right: 5px; display: flex; gap: 3px; opacity: 0; transition: opacity .15s; z-index: 3; }
+.cs23-card:hover .cs23-acts, .cs23-card.selected .cs23-acts, .cs23-card:focus-within .cs23-acts { opacity: 1; }
+.cs23-mini { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(180,200,220,.6);
+  background: rgba(255,255,255,.95); color: #5f7a93; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.cs23-mini .cs23-ico { width: 10px; height: 10px; }
+.cs23-mini:hover { background: #fff; color: #2f4c6b; border-color: rgba(140,178,214,.9); }
+.cs23-mini.warn:hover { color: #a1502f; border-color: rgba(212,122,90,.8); }
+.cs23-mini:focus-visible { outline: 2px solid rgba(63,98,135,.6); outline-offset: 1px; }
+.cs23-fold { position: absolute; right: -8px; top: 50%; transform: translateY(-50%); min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 999px; background: #fff; border: 1px solid #b8cde0; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 8.5px; color: #5d7891; z-index: 4; }
+.cs23-fold:hover { border-color: #7fa6c8; color: #2f5b86; }
+.cs23-step { position: absolute; left: 8px; bottom: 5px; font-size: 8px; color: #3d6b93; background: #eaf4fc;
+  border-radius: 999px; padding: 0 6px; line-height: 14px; border: 1px solid rgba(160,190,220,.55); }
+/* 共享依据：轻量链接，不复制真实节点 */
+.cs23-card.cs23-link { height: 30px; width: 190px; padding: 5px 9px; display: flex; align-items: center; gap: 6px;
+  background: rgba(250,252,255,.86); border-style: dashed; border-color: rgba(150,185,215,.85); border-radius: 9px; }
+.cs23-card.cs23-link .cs23-lk { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: #5b7d9c;
+  background: rgba(226,238,249,.85); border-radius: 999px; padding: 1px 6px; flex: none; }
+.cs23-card.cs23-link .cs23-lt { font-size: 10.5px; color: #42607a; font-weight: 500; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.cs23-card.cs23-link.selected { transform: scale(1.06); border-style: solid; }
+
+/* ---------------- 空状态 ---------------- */
+.cs23-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; text-align: center; padding: 24px; color: #8494a4; }
+.cs23-et { font-size: 13.5px; font-weight: 600; color: #5d7285; }
+.cs23-ed { font-size: 11.5px; line-height: 1.6; max-width: 420px; }
+
+/* ---------------- 剪枝提示 ---------------- */
+.cs23-prunedbar { position: absolute; left: 18px; bottom: 76px; z-index: 8; display: inline-flex; align-items: center; gap: 8px;
+  background: rgba(255,252,248,.94); border: 1px solid rgba(230,210,185,.8); border-radius: 999px; padding: 5px 12px;
+  font-size: 10.5px; color: #8a6c4b; backdrop-filter: blur(8px); box-shadow: 0 8px 20px -14px rgba(35,55,75,.3); }
+.cs23-restore { border: 0; background: transparent; color: #2f5b86; font-weight: 500; font-size: 10.5px; padding: 0; }
+.cs23-restore:hover { text-decoration: underline; }
+.cs23-restore:focus-visible { outline: 2px solid rgba(63,98,135,.55); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------------- 底部详情栏 ---------------- */
+.cs23-detail { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 18px; background: rgba(255,255,255,.86); backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(180,195,210,.28); z-index: 6; }
+.cs23-dl { flex: 1 1 340px; min-width: 0; }
+.cs23-dtitle { font-size: 12px; font-weight: 600; color: #1e3041; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cs23-dtype { font-size: 9.5px; padding: 1px 7px; border-radius: 999px; background: #eef4fb; color: #3f6183; font-weight: 400; }
+.cs23-chip { font-size: 9.5px; padding: 1px 7px; border-radius: 999px; background: #eaf4fc; color: #2f5b86; font-weight: 400; }
+.cs23-dtrail { font-size: 10.5px; color: #7d93a8; margin-bottom: 3px; }
+.cs23-ddesc { font-size: 11px; color: #65798c; line-height: 1.55; }
+.cs23-drefs, .cs23-drel { font-size: 10.5px; color: #7c8fa1; margin-top: 3px; }
+.cs23-dacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.cs23-btn { border: 1px solid rgba(160,180,200,.45); background: rgba(255,255,255,.78); color: #42586d; font-size: 11px;
+  padding: 6px 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; transition: .15s; }
+.cs23-btn:hover { background: #fff; color: #2f4c6b; }
+.cs23-btn:active { transform: translateY(1px); }
+.cs23-btn:focus-visible { outline: 2px solid rgba(63,98,135,.55); outline-offset: 2px; }
+.cs23-btn[disabled] { opacity: .45; cursor: not-allowed; }
+.cs23-btn[disabled]:hover { background: rgba(255,255,255,.78); color: #42586d; }
+.cs23-btn.primary { background: #2f4c6b; color: #fff; border-color: #2f4c6b; }
+.cs23-btn.primary:hover { background: #3a5b7f; color: #fff; }
+.cs23-btn.warn { color: #9a5b2a; border-color: rgba(220,190,155,.75); }
+.cs23-btn.warn:hover { background: #fff8f0; color: #8a4a1c; }
+.cs23-btn.on { background: #eaf4fc; color: #2f5b86; border-color: #bcd4e8; }
+
+/* ---------------- 悬浮层 ---------------- */
+.cs23-tip { position: fixed; z-index: 120; max-width: 300px; background: rgba(255,255,255,.98);
+  border: 1px solid rgba(190,210,230,.95); border-radius: 11px; padding: 9px 11px;
+  box-shadow: 0 18px 40px -16px rgba(35,55,75,.35); font-size: 11px; color: #3f5468; line-height: 1.55; pointer-events: none; }
+.cs23-tip[hidden] { display: none; }
+.cs23-tt-t { font-weight: 600; color: #1e3041; font-size: 11.5px; margin-bottom: 2px; }
+.cs23-tt-y { font-size: 9.5px; color: #7d93a8; margin-bottom: 4px; }
+.cs23-tt-d { color: #4d6377; }
+.cs23-tt-e { margin-top: 5px; padding-top: 5px; border-top: 1px dashed rgba(180,200,220,.45); color: #7c8fa1; font-size: 10px; }
+
+@media (max-width: 1100px) {
+  .cs23-top { padding: 9px 14px; }
+  .cs23-detail { padding: 9px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs23-card, .cs23-final, .cs23-btn, .cs23-tab, .cs23-pill { transition: none; }
+  .cs23-card.selected { transition: none; }
+}

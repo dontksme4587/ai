@@ -1,0 +1,45 @@
+(()=>{
+ const items=[['数据接入','./数据接入.html'],['数据对象管理','./数据对象管理.html'],['业务对象管理','./业务对象管理.html'],['指标模型管理','./模型目录.html#metric'],['业务模型管理','./模型目录.html#business']]
+ const bar=document.querySelector('body>header>header,body>header')
+ const icon=d=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>'
+ const icons=['M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0','M4 4h16v16H4zM4 10h16M10 10v10','M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10','M4 20h16M6 16v-5M12 16V4M18 16V8','M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4']
+ const small=matchMedia('(max-width:1020px)'),key='brain.v09.nav'
+ let compact=small.matches||localStorage.getItem(key)==='small',fold=false
+ const side=document.createElement('div')
+ side.id='rail8'
+ document.body.prepend(side)
+ bar.className='nav8'
+ function update(){
+ const path=decodeURI(location.pathname),active=path.endsWith('/首页.html')?-1:path.includes('知识图谱')?location.hash==='#manage'?6:5:path.includes('模型目录')?location.hash==='#business'?4:3:path.includes('业务对象管理')?2:path.includes('数据对象管理')?1:0
+ document.body.classList.toggle('mini8',compact)
+ const action=compact?'展开导航':'收起导航'
+ side.innerHTML='<button id="toggle8" aria-label="'+action+'" title="'+action+'" aria-expanded="'+!compact+'">'+icon('M4 6h16M4 12h16M4 18h16')+'<span>'+action+'</span></button><button id="group8" aria-controls="links8" aria-expanded="'+!fold+'">'+icon('M3 4h7v7H3zM14 13h7v7h-7zM7 11v5h7')+'业务建模<i>'+ (fold?'＋':'−')+'</i></button><nav aria-label="业务建模" id="links8" '+(fold?'hidden':'')+'>'+items.map(([name,url],i)=>'<a href="'+url+'" title="'+name+'" aria-label="'+name+'" '+(i===active?'aria-current="page"':'')+'>'+icon(icons[i])+'<span>'+name+'</span></a>').join('')+'</nav>'
+ side.insertAdjacentHTML('beforeend','<button id="kgGroup">'+icon('M5 4h5v5H5zM14 15h5v5h-5zM8 9v8h6M10 7h7v8')+'知识图谱<i>−</i></button><nav id="kgLinks">'+['图谱浏览','图谱管理'].map((n,i)=>'<a href="./知识图谱.html#'+(i?'manage':'browse')+'" title="'+n+'" aria-label="'+n+'" '+(active===i+5?'aria-current="page"':'')+'>'+icon(i?'M4 5h16v14H4zM4 10h16M10 10v9':'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12l6-6M9 12l6 6')+'<span>'+n+'</span></a>').join('')+'</nav>')
+ side.querySelector('#kgGroup').onclick=e=>{let x=side.querySelector('#kgLinks');x.hidden=!x.hidden;e.currentTarget.querySelector('i').textContent=x.hidden?'＋':'−'}
+ bar.innerHTML=(active>4?'<span>业务建模</span><em>/</em><strong>知识图谱</strong>':'<span>业务建模</span>')+'<small data-dev-note>七菜单 v1.2 · 联合原型</small>'
+ side.querySelector('#toggle8').onclick=()=>{compact=!compact;fold=false;if(!small.matches)localStorage.setItem(key,compact?'small':'wide');update();document.querySelector('#toggle8').focus()}
+ side.querySelector('#group8').onclick=()=>{fold=!fold;update();document.querySelector('#group8').focus()}
+ }
+ small.onchange=()=>{compact=small.matches||localStorage.getItem(key)==='small';fold=false;update()}
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&small.matches&&!compact){compact=true;fold=false;update()}})
+ update();addEventListener('hashchange',()=>{if(small.matches)compact=true;fold=false;update()})
+})()
+window.visitObject9=function(biz,id,after){
+ const d=document.createElement('dialog')
+ d.id='maint9'
+ d.innerHTML='<div><button>← 返回'+((window===top||parent===top)?'模型画布':'业务对象')+'</button><strong>'+(biz?'业务对象':'数据对象')+'维护</strong><small>保存并发布后，返回检查新版本</small></div><iframe title="维护对象"></iframe>'
+ document.body.append(d)
+ const frame=d.querySelector('iframe')
+ frame.src=(biz?'./业务对象管理.html':'./数据对象管理.html')+'?maintain='+encodeURIComponent(id)
+ async function back(){
+ let win=frame.contentWindow
+ if(win.document.querySelector('#maint9'))return alert('请先返回上一级对象。')
+ if(win.changed9?.()&&!confirm('对象页可能有未保存的修改，仍要离开？'))return
+ d.close();d.remove()
+ try{await after()}catch(e){alert('草稿仍保留。'+e.message)}
+ }
+ d.oncancel=e=>{e.preventDefault();back()}
+ d.querySelector('button').onclick=back
+ d.showModal()
+}
+

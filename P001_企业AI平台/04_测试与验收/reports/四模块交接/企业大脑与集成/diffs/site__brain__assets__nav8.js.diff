@@ -1,0 +1,9 @@
+--- 00-基线/site/brain/assets/nav8.js
++++ 运行副本/site/brain/assets/nav8.js
+@@ -18,5 +18,5 @@
+  if(window.parent!==window && window.parent===window.top){
+  side.insertAdjacentHTML('beforeend','<button id="wkPolicy" title="策略共建">'+icon('M4 4h16v12H9l-5 4zM8 8h8M8 12h5')+'<span>策略共建</span></button>')
+- side.querySelector('#wkPolicy').onclick=()=>parent.postMessage({wk:'policy'},'http://127.0.0.1:18600')
++ side.querySelector('#wkPolicy').onclick=()=>parent.postMessage({wk:'policy'},(function(){try{if(document.referrer)return new URL(document.referrer).origin}catch(e){}return location.protocol+'//'+location.hostname+':18860'})())
+  }
+  side.querySelector('#kgGroup').onclick=e=>{let x=side.querySelector('#kgLinks');x.hidden=!x.hidden;e.currentTarget.querySelector('i').textContent=x.hidden?'＋':'−'}

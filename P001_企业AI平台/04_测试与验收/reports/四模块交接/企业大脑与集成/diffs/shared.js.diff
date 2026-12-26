@@ -1,0 +1,70 @@
+--- 00-基线/shared.js
++++ 运行副本/shared.js
+@@ -1,24 +1,44 @@
+-(()=>{
+-const hub='http://127.0.0.1:18600', root=document.documentElement
+-function set(enabled){
+- root.classList.toggle('wk-debug',enabled)
+- for(const frame of document.querySelectorAll('iframe'))frame.contentWindow?.postMessage({wk:'notes',enabled},location.origin)
++(function(){var root=document.documentElement;
++function hubOrigin(){try{if(document.referrer){var o=new URL(document.referrer);if(o.port==='18860')return o.origin}}catch(_){}
++ return location.protocol+'//'+location.hostname+':18860'}
++var HUB=hubOrigin();
++function apply(enabled){root.classList.toggle('wk-debug',!!enabled)}
++function tell(kind){if(window.parent&&window.parent!==window)try{window.parent.postMessage({wk:kind},HUB)}catch(_){}}
++apply(false);tell('ready');
++function applyFrames(){document.querySelectorAll('iframe').forEach(function(f){if(!f.dataset.wkObserved){f.dataset.wkObserved='1';var ro=new ResizeObserver(function(){tell('resize')});ro.observe(f);f.addEventListener('load',function(){tell('resize')})}try{if(f.contentWindow)f.contentWindow.postMessage({wk:'notes',enabled:root.classList.contains('wk-debug')},new URL(f.src,location.href).origin)}catch(_){}})}
++function technicalText(t){return /同源派生|上游模拟资产|接口路径|实现原理|模拟模型|未接大模型|未接模型|未接企业AI大脑|未接真实模型|内置规则模拟审计|内部 ID|内部ID|调试信息|CATALOG8|contract_version|dict_version|registry_hash|operator_step_ref|metric_result_ref|caliber_version|mat\.master@|p28-iso34|\/api\/v1\/|\/api\/v2\/|\/api\/v3\//.test(t)}
++function isErrorNode(el){return !!(el.closest&&el.closest('[role="alert"],.toast,.error,.err,.fail,#toast'))||/写入失败|发布失败|保存失败|校验未通过|操作失败|连接失败/.test((el.textContent||'').slice(0,30))}
++function isUnsafeContainer(el){
++  if(el.id==='plv01Banner'||el.hasAttribute('data-p39-note')||(el.classList&&el.classList.contains('api-banner')))return false;
++  var cl=el.classList?el.className:'';
++  if(typeof cl!=='string')cl='';
++  if(/(^|\s)(main|topbar|wrap|view|pane|content|layout|sidebar|app-shell)(\s|$)/.test(cl))return true;
++  if(el.id&&/^(main|view|app|pane|content|workView|homeView|topbar|wrap)$/i.test(el.id))return true;
++  if(el.querySelector('button,input,select,textarea,h1,h2,h3,h4,table,thead,tbody,ul,ol,nav,aside,form,a,iframe,main,section,article'))return true;
++  if(el.tagName==='DIV'||el.tagName==='LI')return true;
++  for(var i=0;i<el.children.length;i++){var tn=el.children[i].tagName;if(['I','B','EM','CODE','SMALL','BR'].indexOf(tn)<0)return true;}
++  return false;
+ }
+-addEventListener('message',e=>{
+- if(e.source===parent&&(e.origin===hub||e.origin===location.origin)&&e.data?.wk==='notes')set(e.data.enabled===true)
+- if(e.origin===location.origin&&e.data?.wk==='ready'&&[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source))e.source.postMessage({wk:'notes',enabled:root.classList.contains('wk-debug')},location.origin)
+-})
+-function tell(wk){if(parent!==window)parent.postMessage({wk},parent===top?hub:location.origin)}
+-tell('ready')
+-addEventListener('pointerdown',()=>tell('close'),true)
+-addEventListener('DOMContentLoaded',()=>{
+- tell('ready')
+- if(location.port==='18602'){
+-  const banner=document.getElementById('plv01Banner')
+-  if(banner){
+-   const update=()=>banner.toggleAttribute('data-dev-note',!banner.classList.contains('bad')&&banner.classList.contains('plv01-banner'))
+-   new MutationObserver(update).observe(banner,{attributes:true,attributeFilter:['class'],childList:true});update()
+-  }
+- }
+-})
+-})()
++function markDevNotes(){
++ try{
++  if(location.port==='18862'){var b=document.querySelector('#plv01Banner');if(b)b.setAttribute('data-dev-note','')}
++  Array.from(document.querySelectorAll('.api-banner')).forEach(function(el){if(!isErrorNode(el))el.setAttribute('data-dev-note','')});
++  /* p39 固定合成测试夹具块（含 M-100115 等非本次业务物料）标为开发说明，默认隐藏，保留原代码 */
++  Array.from(document.querySelectorAll('section[data-p39]')).forEach(function(el){el.setAttribute('data-p39-note','1');if(!el.hasAttribute('data-dev-note'))el.setAttribute('data-dev-note','')});
++  /* 自愈清理：撤销误标在容器/块级结构上的 data-dev-note（例如 #view 填充前被误扫的空容器） */
++  Array.from(document.querySelectorAll('[data-dev-note]')).forEach(function(el){if(isUnsafeContainer(el))el.removeAttribute('data-dev-note')});
++  var cands=Array.from(document.querySelectorAll('p,small,span,code,pre')).filter(function(el){
++   if(el.hasAttribute('data-dev-note')||el.closest('[data-dev-note]')||isErrorNode(el))return false;
++   if(isUnsafeContainer(el))return false;
++   var t=(el.textContent||'').trim();if(!t||t.length>140)return false;
++   return technicalText(t);
++  }).sort(function(a,b){return (a.textContent||'').length-(b.textContent||'').length});
++  cands.forEach(function(el){if(!isUnsafeContainer(el)&&!el.closest('[data-dev-note]'))el.setAttribute('data-dev-note','')});
++  applyFrames();
++ }catch(_){}
++}
++window.addEventListener('message',function(e){if((e.source===window.parent||e.source===window)&&e.data&&e.data.wk==='notes'){if(e.source===window.parent&&e.origin!==HUB&&e.origin!==location.origin)return;apply(e.data.enabled);document.querySelectorAll('iframe').forEach(function(f){try{f.contentWindow.postMessage({wk:'notes',enabled:!!e.data.enabled},new URL(f.src,location.href).origin)}catch(_){}})}});
++if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){markDevNotes()});else markDevNotes();
++var timer=null;
++try{var mo=new MutationObserver(function(){if(timer)clearTimeout(timer);timer=setTimeout(markDevNotes,350)});mo.observe(document.documentElement,{childList:true,subtree:true})}catch(_){}
++})();

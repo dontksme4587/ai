@@ -1,0 +1,410 @@
+[
+  {
+    "strategy_id": "DEMO-1111-S",
+    "scene": "promo_rolling",
+    "role": "sales",
+    "title": "双十一销售计划已含活动增量，勿重复上调。",
+    "strategy": "活动已批准（2026-11-09 至 2026-11-22），峰值周 2026-W46、2026-W47 销售计划各 200 台，已包含活动增量；按峰值口径需额外保障 200 台，销售侧不要再次上调同一增量。",
+    "subject_code": "10000003",
+    "plant": "1200",
+    "vendor": "20000003",
+    "supplier": "OEM合作工厂C",
+    "priority": 50,
+    "source": "demo_seed_playback",
+    "ref": "demo://playback/promo/sales/v2",
+    "updated_by": "demo-seed",
+    "updated_at": "2026-09-28T10:00:00+08:00",
+    "valid_from": "2026-09-01",
+    "valid_to": "2027-02-28",
+    "payload": {
+      "schema_version": 2,
+      "activity_rule": {
+        "event_id": "DEMO-2026-1111",
+        "event_name": "2026 双十一大促及延续周",
+        "position": "核心主推",
+        "window": [
+          "2026-11-09",
+          "2026-11-22"
+        ],
+        "peak_weeks": [
+          "2026-W46",
+          "2026-W47"
+        ],
+        "target_qty": null,
+        "target_note": "活动目标为空：峰值只来自周计划，不重复叠加"
+      },
+      "conditions": {
+        "activity_approved": true,
+        "activity_approved_at_source": true,
+        "activity_event_id": "DEMO-2026-1111",
+        "activity_start": "2026-11-09",
+        "activity_end": "2026-11-22",
+        "peak_mode": "base_only",
+        "extra_capacity": 50
+      },
+      "parameters": {
+        "lead_weeks": 2,
+        "capacity_per_week": 150,
+        "extra_capacity": 50,
+        "base_weekly": 100,
+        "sales_peak": 200
+      },
+      "example_result": {
+        "unit": "台",
+        "extra": 200,
+        "pre_extra": 200,
+        "first_start": "2026-W40",
+        "planned_start_weeks": [
+          "2026-W40",
+          "2026-W41",
+          "2026-W42",
+          "2026-W43"
+        ],
+        "extra_weeks": [
+          "2026-W40",
+          "2026-W41",
+          "2026-W42",
+          "2026-W43"
+        ],
+        "planned_arrival_weeks": [
+          "2026-W42",
+          "2026-W43",
+          "2026-W44",
+          "2026-W45"
+        ],
+        "arrival_weeks": [
+          "2026-W42",
+          "2026-W43",
+          "2026-W44",
+          "2026-W45"
+        ],
+        "peak_extra_weeks": [],
+        "ending_w45_w46_w47": [
+          200,
+          100,
+          0
+        ],
+        "feasible": true,
+        "first_start_missed": false
+      },
+      "applicable_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47"
+      ],
+      "scope_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48",
+        "2026-W49",
+        "2026-W50"
+      ],
+      "plan_version": "DEMO-V1",
+      "basis": {
+        "model_version": "demo-v1",
+        "snapshot": "promo-v2",
+        "simulated": true,
+        "trace_id": "trace-playback-promo",
+        "fact_summary": "峰值周产能 150 台/周，提前期 2 周；活动 2026-11-09 至 2026-11-22"
+      }
+    }
+  },
+  {
+    "strategy_id": "DEMO-1111-P",
+    "scene": "promo_rolling",
+    "role": "planning",
+    "title": "峰值周仅保留常规供给，峰前分批启动提前备货。",
+    "strategy": "峰值周仅保留常规供给，峰前备齐 200 台。建议启动周 2026-W40,2026-W41,2026-W42,2026-W43 分批启动，每周多做 50 台（共 4 周），提前期 2 周，对应入库周 2026-W42,2026-W43,2026-W44,2026-W45；W45 末 200、W46 末 100、W47 末 0 台。 首批不晚于 2026-W40。",
+    "subject_code": "10000003",
+    "plant": "1200",
+    "vendor": "20000003",
+    "supplier": "OEM合作工厂C",
+    "priority": 50,
+    "source": "demo_seed_playback",
+    "ref": "demo://playback/promo/planning/v2",
+    "updated_by": "demo-seed",
+    "updated_at": "2026-09-28T10:00:00+08:00",
+    "valid_from": "2026-09-01",
+    "valid_to": "2027-02-28",
+    "payload": {
+      "schema_version": 2,
+      "activity_rule": {
+        "event_id": "DEMO-2026-1111",
+        "event_name": "2026 双十一大促及延续周",
+        "position": "核心主推",
+        "window": [
+          "2026-11-09",
+          "2026-11-22"
+        ],
+        "peak_weeks": [
+          "2026-W46",
+          "2026-W47"
+        ],
+        "target_qty": null,
+        "target_note": "活动目标为空：峰值只来自周计划，不重复叠加"
+      },
+      "conditions": {
+        "activity_approved": true,
+        "activity_approved_at_source": true,
+        "activity_event_id": "DEMO-2026-1111",
+        "activity_start": "2026-11-09",
+        "activity_end": "2026-11-22",
+        "peak_mode": "base_only",
+        "extra_capacity": 50
+      },
+      "parameters": {
+        "lead_weeks": 2,
+        "capacity_per_week": 150,
+        "extra_capacity": 50,
+        "base_weekly": 100,
+        "sales_peak": 200
+      },
+      "example_result": {
+        "unit": "台",
+        "extra": 200,
+        "pre_extra": 200,
+        "first_start": "2026-W40",
+        "planned_start_weeks": [
+          "2026-W40",
+          "2026-W41",
+          "2026-W42",
+          "2026-W43"
+        ],
+        "extra_weeks": [
+          "2026-W40",
+          "2026-W41",
+          "2026-W42",
+          "2026-W43"
+        ],
+        "planned_arrival_weeks": [
+          "2026-W42",
+          "2026-W43",
+          "2026-W44",
+          "2026-W45"
+        ],
+        "arrival_weeks": [
+          "2026-W42",
+          "2026-W43",
+          "2026-W44",
+          "2026-W45"
+        ],
+        "peak_extra_weeks": [],
+        "ending_w45_w46_w47": [
+          200,
+          100,
+          0
+        ],
+        "feasible": true,
+        "first_start_missed": false
+      },
+      "applicable_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47"
+      ],
+      "scope_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48",
+        "2026-W49",
+        "2026-W50"
+      ],
+      "plan_version": "DEMO-V1",
+      "basis": {
+        "model_version": "demo-v1",
+        "snapshot": "promo-v2",
+        "simulated": true,
+        "trace_id": "trace-playback-promo",
+        "fact_summary": "峰值周产能 150 台/周，提前期 2 周；活动 2026-11-09 至 2026-11-22"
+      }
+    }
+  },
+  {
+    "strategy_id": "DEMO-TRIAL-S",
+    "scene": "trial_rolling",
+    "role": "sales",
+    "title": "试产区分意向与确认订单，不按销售计划排产。",
+    "strategy": "销售预测 1200 台、销售计划 1400 台、确认订单 300 台，三者不可相加；原计划超出订单 1100 台列为待销售复核，保留原计划。",
+    "subject_code": "10000005",
+    "plant": "1100",
+    "vendor": "20000003",
+    "supplier": "OEM合作工厂C",
+    "priority": 50,
+    "source": "demo_seed_playback",
+    "ref": "demo://playback/trial/sales/v2",
+    "updated_by": "demo-seed",
+    "updated_at": "2026-09-28T10:00:00+08:00",
+    "valid_from": "2026-09-01",
+    "valid_to": "2027-02-28",
+    "payload": {
+      "schema_version": 2,
+      "conditions": {
+        "trial_by_order": true,
+        "opening_usable": true
+      },
+      "parameters": {
+        "order_w44": 200,
+        "order_w48": 100,
+        "opening_stock": 100,
+        "capacity_per_week": 100,
+        "lead_weeks": 2
+      },
+      "example_result": {
+        "unit": "台",
+        "orders": 300,
+        "plan_excess": 1100,
+        "starts": [
+          "2026-W42",
+          "2026-W46"
+        ],
+        "actual_starts": [
+          "2026-W42",
+          "2026-W46"
+        ],
+        "ending": 0,
+        "missed": []
+      },
+      "applicable_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48"
+      ],
+      "scope_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48",
+        "2026-W49",
+        "2026-W50"
+      ],
+      "plan_version": "DEMO-V1",
+      "basis": {
+        "model_version": "demo-v1",
+        "snapshot": "trial-v2",
+        "simulated": true,
+        "trace_id": "trace-playback-trial",
+        "fact_summary": "确认订单 300 台，期初合格 100 台"
+      }
+    }
+  },
+  {
+    "strategy_id": "DEMO-TRIAL-P",
+    "scene": "trial_rolling",
+    "role": "planning",
+    "title": "试产按确认订单消耗合格期初并分批启动。",
+    "strategy": "期初合格可用 100 台；按订单建议启动周 2026-W42,2026-W46，建议期末 0 台；原方案预计期末 100 台，不把试产当量产。",
+    "subject_code": "10000005",
+    "plant": "1100",
+    "vendor": "20000003",
+    "supplier": "OEM合作工厂C",
+    "priority": 50,
+    "source": "demo_seed_playback",
+    "ref": "demo://playback/trial/planning/v2",
+    "updated_by": "demo-seed",
+    "updated_at": "2026-09-28T10:00:00+08:00",
+    "valid_from": "2026-09-01",
+    "valid_to": "2027-02-28",
+    "payload": {
+      "schema_version": 2,
+      "conditions": {
+        "trial_by_order": true,
+        "opening_usable": true
+      },
+      "parameters": {
+        "order_w44": 200,
+        "order_w48": 100,
+        "opening_stock": 100,
+        "capacity_per_week": 100,
+        "lead_weeks": 2
+      },
+      "example_result": {
+        "unit": "台",
+        "orders": 300,
+        "plan_excess": 1100,
+        "starts": [
+          "2026-W42",
+          "2026-W46"
+        ],
+        "actual_starts": [
+          "2026-W42",
+          "2026-W46"
+        ],
+        "ending": 0,
+        "missed": []
+      },
+      "applicable_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48"
+      ],
+      "scope_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45",
+        "2026-W46",
+        "2026-W47",
+        "2026-W48",
+        "2026-W49",
+        "2026-W50"
+      ],
+      "plan_version": "DEMO-V1",
+      "basis": {
+        "model_version": "demo-v1",
+        "snapshot": "trial-v2",
+        "simulated": true,
+        "trace_id": "trace-playback-trial",
+        "fact_summary": "确认订单 300 台，期初合格 100 台"
+      }
+    }
+  }
+]

@@ -1,0 +1,64 @@
+/* 数据接入与建模共享的内容层 */
+.mf,.mf-hero,.mf-facts,.mf-note{color:#193350;font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums}
+.mf{max-width:1370px;margin:auto;padding:12px 16px 40px;--line:#dfe7f1;--blue:#194982}
+.mf header,.mf footer,.mf nav,.mf-form,.mf-ref,.mf-links,.mf-hero,.mf-facts{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mf header{justify-content:space-between;margin:0 0 20px}
+.mf h2,.mf h3,.mf p{margin:0}
+.mf h2{font-size:22px;color:#102f52;letter-spacing:.02em}
+.mf h3{font-size:16px;margin:12px 0}
+.mf section h3:first-child{margin-top:0}
+.mf p,.mf small,.mf-note{color:#586c84;overflow-wrap:anywhere}
+.mf p{margin:5px 0 10px}.mf small{display:block;font-size:12px;margin-top:4px}
+.mf section,.mf-scroll,.mf nav{border:1px solid var(--line);background:white;border-radius:14px;box-shadow:0 4px 14px #17335806;min-width:0}
+.mf section{padding:20px 24px;margin-bottom:16px;scroll-margin-top:74px}
+.mf section:focus{outline:2px solid #cadcf3}
+.mf section header{margin-bottom:8px}
+.mf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px}
+.mf-grid section{display:flex;flex-direction:column;margin:0}
+.mf-grid section footer{margin-top:auto;padding-top:20px}
+.mf-grid .mf-pill{align-self:flex-start}
+.mf-scroll{overflow:auto;margin:14px 0;max-width:100%}
+.mf table{width:100%;border-collapse:collapse;text-align:left}
+.mf th,.mf td{padding:13px 16px;font-size:13px;border-bottom:1px solid #edf1f7;vertical-align:middle;overflow-wrap:anywhere}
+.mf th{color:#51677f;background:#f3f7fc;font-size:12px;font-weight:600;white-space:nowrap}
+.mf td:first-child{font-weight:600;min-width:105px}
+.mf td small{font-weight:400}
+.mf tr:hover td{background:#f8fbff}
+.mf button,.mf input,.mf select{font:inherit;border:1px solid #d6e1ee;border-radius:8px;padding:8px 12px;min-width:0;max-width:100%;color:#193f70;background:white}
+.mf button{font-weight:550;cursor:pointer;white-space:nowrap}
+.mf button:hover{background:#edf5ff;border-color:#a9c6ed}
+.mf button.mf-primary{background:var(--blue);color:white;border-color:transparent;padding:9px 16px}
+.mf button.mf-primary:hover{background:#103665}
+.mf nav{position:sticky;top:0;z-index:3;padding:5px 10px;margin-bottom:16px;gap:4px}
+.mf nav button,.mf td button{border-color:transparent;color:#1955a3}
+.mf footer{justify-content:flex-end;margin-top:16px}
+.mf details{border-top:1px solid #e9eff6;margin-top:15px;padding:13px 0 2px}
+.mf summary{cursor:pointer;font-weight:600;color:#245185}
+.mf-form label{display:grid;gap:5px;flex:1 1 170px}
+.mf-form{margin-bottom:18px}
+.mf-ref{margin:12px 0;gap:8px}
+.mf-ref input:not([type=checkbox]){flex:1 1 320px}
+.mf-ref select{flex:1 1 132px}
+.mf input[type=checkbox]{accent-color:#1855a6}
+.mf-pill{display:inline-block;padding:3px 10px;border-radius:18px;background:#edf3fd;color:#265899;white-space:nowrap;font-size:12px}
+.mf-pill.warn,.mf .mf-error{color:#93521b;background:#fff5e4}
+.mf .mf-error{padding:10px 14px;border-radius:9px}
+.mf .mf-error button{margin-left:12px}
+.mf-pill.ok{background:#e3f7f2;color:#0b705f}
+.mf-hero{padding:14px 18px;border-radius:12px;background:linear-gradient(105deg,#eff4fc,#f7fafc);border:1px solid #e0eaf5}
+.mf-hero strong{font-size:17px;color:#0c775f}
+.mf-hero.yellow strong{color:#995409}.mf-hero.red strong,.mf-hero b{color:#99442d}
+.mf-hero b{margin-left:auto;font-weight:500}
+.mf-facts{padding:16px 6px;justify-content:space-between;color:#62738b;font-size:12px}
+.mf-facts b{display:block;color:#173758;font-size:14px;margin-top:3px}
+.mf-note{font-size:12px;margin:10px 0}
+#dcObjLightBody .dc-steps{padding:16px 20px 2px;background:#fbfdff}
+#dcObjLightBody .dc-steps-track{height:4px}
+#dcObjLightBody .dc-step{grid-template-columns:24px 1fr;gap:12px;padding-bottom:14px}
+#dcObjLightBody .dc-step-node{width:24px;height:24px}
+#dcObjLightBody .dc-step>div{display:grid;grid-template-columns:minmax(150px,auto) 1fr auto;align-items:center;gap:10px}
+#dcObjLightBody .dc-step-s,#dcObjLightBody .dc-step-tool{margin:0}
+.dc-step-tool summary{cursor:pointer;color:#567293}
+.dc-work-index:empty{display:none}
+@media(max-width:900px){.mf{padding:4px}.mf section{padding:14px}.mf th,.mf td{padding:9px}.mf nav{position:static}#dcObjLightBody .dc-step>div{display:block}}
+

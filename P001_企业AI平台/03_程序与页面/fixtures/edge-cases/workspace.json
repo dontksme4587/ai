@@ -1,0 +1,42 @@
+{
+  "home": [
+    [],
+    [
+      {
+        "id": "unknown",
+        "title": "无效入口",
+        "hint": ""
+      }
+    ],
+    [
+      {
+        "id": "data",
+        "title": "缺失字段"
+      }
+    ],
+    null
+  ],
+  "graph": [
+    {
+      "identity": [],
+      "keys": [],
+      "path": null
+    },
+    {
+      "issue": "同步失败",
+      "recheck": "error"
+    }
+  ],
+  "errors": [
+    403,
+    404,
+    409,
+    422,
+    503
+  ],
+  "receipt": [
+    "missing",
+    "duplicate",
+    "unknown"
+  ]
+}

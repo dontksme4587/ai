@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI采购与供应链策略平台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/theme.css?v=20261213p2">
+<link rel="stylesheet" href="assets/decision.css?v=20261213p2">
+<link rel="stylesheet" href="assets/data-canvas.css?v=20261213task01r1">
+<link rel="stylesheet" href="assets/model-flow.css?v=20261213p2">
+<link rel="stylesheet" href="assets/biz-suite.css?v=20261215A21R4">
+<link rel="stylesheet" href="assets/bm-workbench.css?v=20261215A21R4">
+<link rel="stylesheet" href="assets/bm-catalog.css?v=20261215A21R4">
+<link rel="stylesheet" href="assets/metric-cobuild.css?v=20261215A21R4">
+<link rel="stylesheet" href="assets/metric-canvas.css?v=20261215A21R4">
+<link rel="stylesheet" href="assets/council-portal.css?v=20261215A23R1">
+<link rel="stylesheet" href="assets/council-scene.css?v=20261215A23R1">
+<link rel="stylesheet" href="assets/council-host.css?v=20261215A23R1">
+<link rel="stylesheet" href="assets/council-doc.css?v=20261215A24R1">
+<link rel="stylesheet" href="assets/p28-profile.css?v=20261215B28R1">
+<link rel="stylesheet" href="assets/sku-matrix.css?v=20261216v032">
+<link rel="stylesheet" href="assets/taskhub.css?v=20261216B33R1">
+<link rel="stylesheet" href="assets/metric-recalc.css?v=20261217B34R1">
+</head>
+<body>
+<div class="wrap">
+  <!-- 左侧导航：首层分组可收放（默认收起，仅显示分组标题），下层菜单为无序列表 -->
+  <nav class="nav open" id="nav">
+    <div class="nav-brand">
+      <div class="nav-logo">策</div>
+      <div>
+        <div class="nav-title">AI采购与供应链策略平台</div>
+        <div class="nav-sub">原型 · 演示数据</div>
+      </div>
+      <span class="info-dot" id="flowInfo" title="平台流程总览">!</span>
+    </div>
+    <div class="nav-toggle" id="navToggle">☰ <span>展开 / 收起导航</span></div>
+    <div class="nav-items" id="navItems"><!-- 菜单由统一导航桥 PlatformNav.renderShell 注入，单一来源见 assets/platform-nav.js --></div>
+  </nav>
+
+  <div class="main">
+    <div class="topbar">
+      <h1 id="viewTitle">AI 辅助分析决策</h1>
+      <span class="crumb" id="crumb"></span>
+      <span class="spacer"></span>
+      <span class="chip demo">演示数据 · 未连接真实 SAP</span>
+      <span class="chip ai">AI 规则式（未接大模型）</span>
+      <span class="btn sm ghost" id="resetAi">清空对话</span>
+    </div>
+    <div class="view" id="view"></div>
+  </div>
+</div>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3 id="drawerTitle"></h3><span id="drawerTag"></span><span class="spacer"></span>
+    <span class="btn sm ghost" id="drawerClose">关闭</span>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<div class="modal-mask" id="modalMask"></div>
+<div class="modal" id="modal">
+  <div class="modal-head"><h3 id="modalTitle">从业务数据到智能决策与执行闭环</h3><span class="spacer"></span><span class="btn sm ghost" id="modalClose">关闭</span></div>
+  <div class="modal-body" id="modalBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+<!-- 共策台门户宿主（仅在 #ai / #strategylab 时显示；原外壳保持不动） -->
+<div id="councilHost" hidden></div>
+
+<script src="assets/data-local.js?v=20261213p2"></script>
+<script src="assets/mock-data.js?v=20261213p2"></script>
+<script src="assets/models.js?v=20261213p2"></script>
+<script src="assets/biz-data.js?v=20261213p2"></script>
+<script src="assets/object-templates.js?v=20261213p2"></script>
+<script src="assets/engines.js?v=20261213p2"></script>
+<script src="assets/ui-core.js?v=20261214r1"></script>
+<script src="assets/platform-nav.js?v=20261219nav2"></script>
+<script src="assets/data-store.js?v=20261214A0912R4"></script>
+<script src="assets/xlsx-lite.js?v=20261213p2"></script>
+<script src="assets/data-objects.js?v=20261214r1v11"></script>
+<script src="assets/object-semantics.js?v=20261214langbound"></script>
+<script src="assets/task-center.js?v=20261214r1"></script>
+<script src="assets/views-ai.js?v=20261213p2"></script>
+<script src="assets/views-model.js?v=20261213p2"></script>
+<script src="assets/views-graph.js?v=20261213p2"></script>
+<script src="assets/views-modeling.js?v=20261213p2"></script>
+<script src="assets/biz-model.js?v=20261213p2"></script>
+<script src="assets/data-quality.js?v=20261213p2"></script>
+<script src="assets/views-engines.js?v=20261213p2"></script>
+<script src="assets/strategy-lab.js?v=20261213p2"></script>
+<script src="assets/model-lab.js?v=20261213p2"></script>
+<script src="assets/views-profile.js?v=20261216B30R1"></script>
+<script src="assets/views-strategy.js?v=20261213p2"></script>
+<script src="assets/views-strategy-assets.js?v=20261213p2"></script>
+<script src="assets/strategy-evolve.js?v=20261213p2"></script>
+<script src="assets/views-execution.js?v=20261213p2"></script>
+<script src="assets/views-dashboard.js?v=20261213p2"></script>
+<script src="assets/views-ingest.js?v=20261213p2"></script>
+<script src="assets/views-objcfg.js?v=20261213p2"></script>
+<script src="assets/views-task.js?v=20261213p2"></script>
+<script src="assets/views-taskhub.js?v=20261216B33R1"></script>
+<script src="assets/task-card.js?v=20261213p2"></script>
+<script src="assets/views-govern.js?v=20261213p2"></script>
+<script src="assets/views-ontology.js?v=20261213p2"></script>
+<script src="assets/views-kgbuild.js?v=20261213p2"></script>
+<script src="assets/data-publish.js?v=20261214A0912R4"></script>
+<script src="assets/biz-objects.js?v=20261214importrepair"></script>
+<script src="assets/data-canvas.js?v=20261214v12"></script>
+<script src="assets/bm-workbench.js?v=20261215A21R4"></script>
+<script src="assets/metric-contract.js?v=20261215A21R4"></script>
+<script src="assets/metric-core.js?v=20261215A21R4"></script>
+<script src="assets/metric-cobuild.js?v=20261215A21R4"></script>
+<script src="assets/metric-canvas.js?v=20261215A21R4"></script>
+<script src="assets/biz-model-v2.js?v=20261215A21R4"></script>
+<script src="assets/council-portal.js?v=20261215A23R1"></script>
+<script src="assets/council-scene.js?v=20261215A23R1"></script>
+<script src="assets/council-host.js?v=20261215A23R1"></script>
+<script src="assets/council-doc.js?v=20261215A24R1"></script>
+<script src="assets/p28-profile.js?v=20261215B28R1"></script>
+<script src="assets/metric-recalc.js?v=20261217B34R1"></script>
+<script src="assets/p39-scenario.js?v=20261219p39"></script>
+<script src="assets/p29-profile-source.js?v=20261215B29R1"></script>
+<!-- 任务 30：画像取数（A）与纯计算（C）；由 A2 集成时提供，B 副本内由证据测试适配器注入 -->
+<script src="assets/profile30-calc.js?v=20261216AC30R1"></script>
+<script src="assets/profile30-source.js?v=20261216AC30R1"></script>
+<script>
+(function () {
+  'use strict';
+  var U = window.U, M = window.MOCK;
+  var NAVKEY = 'psp_nav_open';
+  // 恢复上次视图与子页签；无保存状态时默认进入共策台（沿用 #ai）
+  try {
+    var st = JSON.parse(localStorage.getItem('psp_state') || '{}');
+    if (st && st.view && U.viewDef(st.view)) { U.state.view = st.view; U.state.tab = st.tab || {}; }
+    else { U.state.view = 'ai'; }
+  } catch (e) { }
+  // 有效 URL 锚点优先于上次视图与默认页（#datahub/... 深链仍由 data-canvas.js 处理）
+  var bootQuery = '';
+  try {
+    var hm = /^#([A-Za-z0-9_-]+)(?:\?([^#]*))?$/.exec(location.hash || '');   /* 允许 #视图?查询（如 #p28run?id=… / #taskhub?task=… / #bizmetric?id=…）*/
+    if (hm && U.viewDef(hm[1])) { U.state.view = hm[1]; bootQuery = hm[2] || ''; }
+    else if (/^#datahub(\/|$)/.test(location.hash || '') && U.viewDef('datahub')) U.state.view = 'datahub';
+  } catch (e) { }
+  // 侧栏展开状态（v0.12：默认展开；用户手动收起后记忆）
+  var nav = U.$('#nav');
+  if (localStorage.getItem(NAVKEY) === '0') nav.classList.remove('open');
+  U.$('#navToggle').onclick = function () {
+    nav.classList.toggle('open');
+    try { localStorage.setItem(NAVKEY, nav.classList.contains('open') ? '1' : '0'); } catch (e) { }
+  };
+  // 首层分组：可收放、默认收起，展开状态单独记忆
+  var GKEY = 'psp_nav_groups', gOpen = {};
+  try { gOpen = JSON.parse(localStorage.getItem(GKEY) || '{}') || {}; } catch (e) { gOpen = {}; }
+  function saveGroups() { try { localStorage.setItem(GKEY, JSON.stringify(gOpen)); } catch (e) { } }
+  /* 统一导航桥：菜单单一来源注入壳侧栏；点击由桥接管（壳内 U.go / 跨页 location.href，带来源上下文） */
+  try { window.PlatformNav.renderShell('navItems'); window.PlatformNav.bindShellClicks('navItems'); } catch (e) { }
+  U.$$('#navItems .nav-group').forEach(function (g) {
+    var gid = g.dataset.gid;
+    if (gOpen[gid]) g.classList.add('open');
+    var head = U.$('.nav-ghead', g);
+    if (!head) return;
+    head.onclick = function (ev) {
+      ev.stopPropagation();
+      if (!nav.classList.contains('open')) { nav.classList.add('open'); try { localStorage.setItem(NAVKEY, '1'); } catch (e) { } }
+      g.classList.toggle('open');
+      gOpen[gid] = g.classList.contains('open'); saveGroups();
+    };
+  });
+  // 导航点击已由统一导航桥 PlatformNav.bindShellClicks 接管（见上），此处不再重复绑定
+  // 当前所在分组自动展开（不改变其它分组的折叠状态）
+  var _paintNav = U.paintNav;
+  U.paintNav = function () {
+    _paintNav();
+    var act = U.$('#navItems .nav-item.active');
+    if (!act || !act.closest) return;
+    var g = act.closest('.nav-group');
+    // 仅临时展开（不写入记忆）：刷新后仍按「默认收起 + 用户手动展开」还原
+    if (g && !g.classList.contains('open')) g.classList.add('open');
+  };
+  // 抽屉
+  U.$('#drawerClose').onclick = U.closeDrawer;
+  U.$('#drawerMask').onclick = U.closeDrawer;
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') U.closeDrawer(); });
+  U.$('#resetAi').onclick = function () { if (window.U.aiReset) { window.U.aiReset(); U.toast('已清空对话与任务上下文（演示数据不变）'); } };
+  // 左上角「!」：平台整体架构图（16:9，可关闭；所有页面可用，不改变导航与页面状态）
+  // 若把架构图图片放到 assets/flow-overview.png，将自动优先显示该图片；否则显示等价矢量重绘版。
+  U.flowMap = function () {
+    var cols = [
+      { no: '01', stage: '基础准备', c1: 'c-blue', name: '数据接入与治理', goal: '构建可信、完整的数据基础',
+        items: ['数据源管理', 'SAP 连接配置', '数据对象', '字段映射', '数据质量治理'] },
+      { no: '02', stage: '业务建模', c1: 'c-green', name: '业务对象建模', goal: '定义业务对象与关系',
+        items: ['对象类型（标准模板 + 企业启用）', '对象属性（标准 + 企业扩展）', '数据来源关联', '关系定义', '建模验证', '实际建模（迁入图谱构建链路）'] },
+      { no: '03', stage: '三级引擎', c1: 'c-eng', name: '三引擎体系 · 逐级推进', goal: '数据 → 指标 → 图谱，严格递进', three: [
+        { n: '数据引擎', g: '基础数据接入与处理', its: ['数据同步任务', '任务监控与日志', '数据版本管理'] },
+        { n: '指标引擎', g: '计算指标 · 转换为业务指标', its: ['指标定义与管理', '指标计算任务', '指标结果管理'] },
+        { n: '知识图谱引擎', g: '构建业务知识图谱', its: ['图谱构建与更新', '图谱可视化与查询', '图谱版本管理'] }] },
+      { no: '04', stage: '分析应用', c1: 'c-app', name: '分析与应用', goal: '基于图谱开展分析，形成可执行洞察', three: [
+        { n: '分析模型与标签', g: '基于图谱开展业务分析', its: ['ABC / XYZ / 卡拉杰克', '模型检查与运行', '标签固化与追溯'] },
+        { n: '业务画像', g: '多维评估 · 精准画像', its: ['SKU / 材料 / 供应商', '雷达图与 10 分制评分', '画像指标配置'] },
+        { n: '策略中心', g: '基于洞察制定策略', its: ['策略建议与优化', '策略审批与发布', '效果验证与迭代'] }] },
+      { no: '05', stage: '智能决策', c1: 'c-value', name: '业务价值', goal: '让数据转化为经营决策',
+        items: ['全链路可追溯', '智能化决策支持', '业务持续优化'] }
+    ];
+    var body = cols.map(function (c) {
+      var inner = c.three ? c.three.map(function (t) {
+        return '<div class="fm-sub"><div class="fm-sname">' + U.esc(t.n) + '</div><div class="fm-sgoal">' + U.esc(t.g) + '</div><ul>' +
+          t.its.map(function (i) { return '<li>' + U.esc(i) + '</li>'; }).join('') + '</ul></div>';
+      }).join('') : '<ul>' + (c.items || []).map(function (i) { return '<li>' + U.esc(i) + '</li>'; }).join('') + '</ul>';
+      return '<div class="fm-col ' + c.c1 + '"><div class="fm-stage"><b>' + c.no + '</b>' + U.esc(c.stage) + '</div>' +
+        '<div class="fm-card"><div class="fm-name">' + U.esc(c.name) + '</div><div class="fm-goal">' + U.esc(c.goal) + '</div>' + inner + '</div></div>';
+    }).join('<div class="fm-arrow">→</div>');
+    return '<div class="flowmap">' +
+      '<img class="fm-img" src="assets/flow-overview.png" alt="从业务数据到智能决策" onload="this.parentNode.classList.add(\'fm-img-ok\')" onerror="this.parentNode.classList.add(\'fm-img-miss\')">' +
+      '<div class="fm-draw"><div class="fm-title">从业务数据到智能决策</div><div class="fm-cols">' + body + '</div>' +
+      '<div class="fm-foot">业务对象是积木 · 业务模型是按业务领域组织的关系网络 · 知识图谱依据模型蓝图与真实数据构建</div></div></div>';
+  };
+  /* v0.15：感叹号弹窗内容改为独立架构图页面
+   * 来源：ui-lab/strategy-mgmt/功能架构图-从业务数据到智能策略.html（已复制为本目录 assets/flow-map.html）
+   * 说明：用 iframe 承载，完整保留该页面的样式、响应式布局与 11 个模块 / 5 层 + 回流闭环的呈现。 */
+  U.flowMap = function () {
+    return '<div class="flowmap-frame"><iframe class="fm-frame" src="assets/flow-map.html" title="功能架构图 · 从业务数据到智能策略"></iframe></div>';
+  };
+  U.$('#flowInfo').onclick = function () { U.modal({ title: '功能架构图 · 从业务数据到智能策略', body: U.flowMap(), width: 'min(1320px, 96vw)' }); };
+  U.$('#modalClose').onclick = U.closeModal;
+  U.$('#modalMask').onclick = U.closeModal;
+  // v0.11：加载本地保存的「对象启用 / 自定义分组 / 扩展属性 / 模板升级」状态
+  try { if (window.OBJTPL && window.OBJTPL.load) window.OBJTPL.load(); } catch (e) { }
+  try { if (window.DQ && window.DQ.load) window.DQ.load(); } catch (e) { }
+  /* v0.18：初始化统一数据底座（注入新增标准对象模板 → 启用 → 回写对象实例数 → 载入本地覆盖层） */
+  try { if (window.DS && window.DS.init) window.DS.init(); } catch (e) { console.error('[v0.18] DS.init 失败', e); }
+  // 首页启动（直链查询串原样透传给目标视图）
+  U.go(U.state.view, bootQuery ? U.queryParams(bootQuery) : {}, bootQuery);
+  try {
+    var _ds = window.DS ? window.DS.stats() : null;
+    if (_ds) console.log('[原型自检] v0.18 统一数据底座：', {
+      源数据行: _ds.srcRows, 数据源: _ds.sources, 源数据对象: _ds.sourceObjects, 字段映射: _ds.mappings,
+      源数据对象: _ds.sourceObjects, 字段总数: _ds.fields, 人工修正: _ds.manualFields, 企业对象: _ds.objects, 质量问题: _ds.q.total,
+      业务模型: _ds.models, 对象关系: _ds.rels, 本体约束: _ds.cons, 图谱节点: _ds.nodes, 图谱关系: _ds.edges, 当前图谱: _ds.pubVer
+    });
+  } catch (e) { }
+  console.log('[原型自检] 数据源 MOCK（v0.17 历史演示页面）：', {
+    SKU: M.SKUS.length, 材料: M.MATERIALS.length, 供应商: M.SUPPLIERS.length, 工厂: M.FACTORIES.length,
+    采购订单: M.POS.length, 委外订单: M.WOS.length, PR: M.PRS.length, 台账行: M.LEDGER.length,
+    正式策略: M.STRATEGIES.length, 候选策略: M.CANDIDATES.length, 风险案例: M.RISKS.length,
+    图谱节点: M.GRAPH.nodes.length, 图谱关系: M.GRAPH.edges.length
+  });
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

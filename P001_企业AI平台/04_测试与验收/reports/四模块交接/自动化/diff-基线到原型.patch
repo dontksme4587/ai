@@ -1,0 +1,2553 @@
+diff --git a/00-基线/site/auto/assets/app.js b/03-自动化/site/auto/assets/app.js
+index 9b5a3bd..b3b64ec 100644
+--- a/00-基线/site/auto/assets/app.js
++++ b/03-自动化/site/auto/assets/app.js
+@@ -1,6 +1,6 @@
+-/* 自动化任务管理 · 四菜单交互原型 v1.0 · 唯一入口引导
+- * 加载隔离本地副本（或建立空白库），渲染四菜单，暴露 window.ATP_READY。
+- * 不发起任何网络请求；不连接基线服务、数据库或外部系统。
++/* 自动化任务管理 · 原型 · 唯一入口引导（由基线 site/auto/assets/app.js 增量适配）
++ * 启动演示会话只读投影（GET /demo/v1/state）；不加载、不写入任何业务 localStorage（不复用旧浏览器存储），
++ * 不发起旧真实服务请求，不启动定时器/真实作业。暴露 window.ATP_READY（启动完成）与 window.ATP_DS_READY（首次读取落定）。
+  */
+ (function () {
+   'use strict';
+@@ -27,28 +27,22 @@
+   });
+ 
+   /* ---------- 启动 ---------- */
+-  function boot() {
+-    const empty = A.emptyState();
+-    const saved = A.storage.load();
+-    A.state = saved || empty;
+-    Object.keys(empty).forEach(function (k) {
+-      if (A.state[k] === undefined) A.state[k] = empty[k];
+-    });
+-    ['meta', 'sim', 'registries', 'calendars'].forEach(function (k) {
+-      if (!A.state[k] || typeof A.state[k] !== 'object') A.state[k] = empty[k];
+-    });
+-    ['templates', 'tasks', 'occurrences', 'runs', 'batches', 'items', 'drill', 'inspections', 'inspectionRuns', 'pendings', 'audit'].forEach(function (k) {
+-      if (!Array.isArray(A.state[k])) A.state[k] = [];
+-    });
+-    if (!A.state.meta.packs) A.state.meta.packs = [];
+-    if (typeof A.state.sim.nowMs !== 'number') A.state.sim.nowMs = A.SIM0;
+-
+-    if (!(A.ui.MENUS.some(function (m) { return m.id === A.ui.V.menu; }))) A.ui.V.menu = 'tasks';
+-    A.on('reset', function () { A.ui.rerender(); });
++  function settle() {
++    if (window.ATP_DS_READY) return;
++    window.ATP_DS_READY = true;
++    A.emit('ds-settled', A.ds.status);
++  }
++  A.on('ds-loaded', settle);
++  A.on('ds-error', settle);
+ 
+-    A.ui.render({ top: true });
++  function boot() {
++    // 仅内存态空壳：供 core 的时间/格式化函数使用；不读写业务 localStorage（不复用旧浏览器存储）
++    A.state = A.emptyState();
++    A.state.sim.clockMode = 'sim';
++    if (!A.ui.MENUS.some(function (m) { return m.id === A.ui.V.menu; })) A.ui.V.menu = 'tasks';
+     window.ATP_READY = true;
++    A.ds.start(); // 先渲染“读取中”，再 GET /demo/v1/state；成功后自动重绘并落地深链
+   }
+   A.boot = boot;
+   boot();
+-})();
++})();
+\ No newline at end of file
+diff --git a/03-自动化/site/auto/assets/demo-presets.js b/03-自动化/site/auto/assets/demo-presets.js
+new file mode 100644
+index 0000000..97eabf1
+--- /dev/null
++++ b/03-自动化/site/auto/assets/demo-presets.js
+@@ -0,0 +1,312 @@
++/* 自动化任务管理 · 原型 · 预置动作模板与验证口径（demo-presets.js）
++ * 只预置“模板定义 + 场景元数据 + 基准验证口径”；不写死任何业务结果：
++ * 作业、阶段、输入、输出、时点、回执与汇总数值一律从演示会话事件（GET /demo/v1/state）投影。
++ * 预置只做一次：选择场景后只生成运行记录，不因点击而增加流程定义或周期任务。
++ */
++(function () {
++  'use strict';
++  const A = window.ATP;
++  const P = (A.presets = {});
++
++  P.CONTRACT = {
++    version: 'demo-v1.0',
++    owner: '01-大脑与集成',
++    endpoint: '/demo/v1/state',
++    actionEndpoint: '/demo/v1/action',
++    timeFormat: 'ISO 8601 +08:00'
++  };
++
++  P.PHASES = {
++    graph: '图谱准备', match: '策略匹配', co_create: '共建讨论', evidence: '取证', consensus: '共识',
++    trial: '试算', audit: '审计', repair: '修复', recheck: '复审', publish: '发布', enable: '启用',
++    consume: '消费/提报', plan_confirm: '计划确认', monitor: '监控触发', evaluate: '评价'
++  };
++  P.PHASE_ORDER = ['graph', 'match', 'co_create', 'evidence', 'consensus', 'trial', 'audit', 'repair', 'recheck', 'publish', 'enable', 'consume', 'plan_confirm', 'monitor', 'evaluate'];
++
++  P.STATUS = {
++    pending: { label: '待执行', kind: 'b-gray' },
++    waiting: { label: '等待中', kind: 'b-amber' },
++    running: { label: '执行中', kind: 'b-teal' },
++    succeeded: { label: '已完成', kind: 'b-green' },
++    failed: { label: '失败', kind: 'b-red' },
++    unknown: { label: '回执未知', kind: 'b-amber' },
++    cancelled: { label: '已取消', kind: 'b-gray' }
++  };
++
++  P.SCENARIOS = {
++    promo: {
++      code: 'promo', label: 'A 双十一备料', product: 'ZERO 18',
++      material: '10000003', plant: '1200', vendor: '20000003',
++      desc: '活动周 W46–W47，周产能 150 台，提前期 2 周。基准口径：每周多做 50 台、累计 200 台、4 周积累（W42–W45 入库）、首批最迟 W40 启动；BOM 每台 2 件 → 每批新增毛需 100 件。'
++    },
++    trial: {
++      code: 'trial', label: 'B 新品试产', product: 'ZERO Air 15',
++      material: '10000005', plant: '1100', vendor: '20000003',
++      desc: '已确认订单到期 W44 200 台、W48 100 台（合计 300）；周产能 100 台、提前期 2 周、期初合格 100 台。基准口径：先消耗合格期初，分两批 W42、W46 各启动 100 台，期末余 0。'
++    }
++  };
++
++  /* 调度规则标记：
++   * orchestration —— 编排/主线按需调用：保留底层作业，无独立周期、不建调度任务；
++   * monitor_on_enable —— 仅启用后建一条周调度（推进一周 → 本期触发 + 关联流程）。 */
++  P.TEMPLATES = [
++    {
++      id: 'tpl-graph-prep', key: 'graph-prep', name: '图谱准备', kind: 'analysis', phase: 'graph',
++      desc: '模型发布后按锁定版本生成图谱快照：读取已发布模型与来源对象，产出节点、边与异常清单；同一数据重复准备不重复生成，缺键留待确认。',
++      capability: '图谱构建 / 图数据读取（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '已发布模型版本、物料/工厂范围、来源对象（数据接入 → 数据对象 → 业务对象）',
++      outputs: '图谱快照号、节点数、边数、异常清单（缺键留待确认）',
++      params: [
++        { key: 'plan_version', label: '锁定模型版本', example: 'demo-v1' },
++        { key: 'material', label: '物料编码', example: '10000003' },
++        { key: 'plant', label: '工厂', example: '1200' },
++        { key: 'snapshot', label: '快照标识', example: 'promo-v1' }
++      ],
++      keywords: ['图谱', 'graph', '节点', '边数', '快照', ' kg', 'kg_']
++    },
++    {
++      id: 'tpl-metric-trial', key: 'metric-trial', name: '指标试算', kind: 'analysis', phase: 'graph',
++      desc: '按图谱快照逐周试算指标（峰值增量、可增产量、订单净需求等中间值），校验单位、缺失与时间口径；模型发布后可随图谱准备发起。',
++      capability: '数据读取 / 指标计算（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '图谱快照、业务对象属性（周计划、产能日历、库存、订单、BOM）、指标计算图',
++      outputs: '逐周试算结果、中间值、单位/缺失校验',
++      params: [
++        { key: 'metric', label: '指标', example: '峰值增量' },
++        { key: 'plan_version', label: '模型版本', example: 'demo-v1' },
++        { key: 'week_range', label: '周范围', example: 'W40–W48' }
++      ],
++      keywords: ['指标试算', '指标', 'metric']
++    },
++    {
++      id: 'tpl-cap-backward', key: 'cap-backward', name: '产能倒排', kind: 'analysis', phase: 'trial',
++      desc: '从峰值周倒排：按可用周产能、提前期与需提前备齐的增量，测算每周多做台数、积累周数、建议入库周与首批最迟启动周；峰值周口径变化时结果随之变化。',
++      capability: '供需试算（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '已含活动的销售计划、周产能上限、提前期、期初库存、峰值周产能口径',
++      outputs: '每周增量 extra_per_week、增量合计 extra_total、积累周数 weeks、入库周 arrival_weeks、首批最迟启动周 first_start',
++      params: [
++        { key: 'material', label: '物料编码', example: '10000003' },
++        { key: 'capacity_per_week', label: '周产能上限', example: '150' },
++        { key: 'lead_weeks', label: '提前期（周）', example: '2' },
++        { key: 'peak_mode', label: '峰值周产能口径', example: 'base_only（仅保留常规供给）' }
++      ],
++      keywords: ['产能', '倒排', 'capacity', 'backward', 'extra_per_week', 'weekly_extra', 'first_start', '增量']
++    },
++    {
++      id: 'tpl-bom-trial', key: 'bom-trial', name: 'BOM 试算', kind: 'analysis', phase: 'trial',
++      desc: '按新增产量 × 组件用量 ÷ BOM 基数拆解组件毛需求；只给毛需求，不直接生成采购申请（PR）。',
++      capability: 'BOM 展开（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '新增产量（每批）、组件用量、BOM 基数、锁定 BOM 版本',
++      outputs: '组件 component、每台用量 per_unit、每批新增毛需 gross_qty',
++      params: [
++        { key: 'material', label: '成品编码', example: '10000003' },
++        { key: 'component', label: '组件', example: '组件编码' },
++        { key: 'usage_per_unit', label: '每台用量', example: '2' },
++        { key: 'bom_base', label: 'BOM 基数', example: '1' }
++      ],
++      keywords: ['bom', '组件', '毛需求', 'gross', '展开']
++    },
++    {
++      id: 'tpl-order-net', key: 'order-net', name: '订单净需求', kind: 'analysis', phase: 'trial',
++      desc: '按到期周累计有效未交量，扣除可用期初、已落实可用入库与此前已给新增建议，最低为零；期初待检显示“待确认”，不得直接抵扣。',
++      capability: '供需试算（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '已确认订单到期、期初库存（含验收状态）、已落实入库、已给建议',
++      outputs: '订单净需求 net_requirement、已确认订单 orders、期初抵扣 opening_used、期末 ending',
++      params: [
++        { key: 'material', label: '成品编码', example: '10000005' },
++        { key: 'order_scope', label: '订单口径', example: '已确认订单' },
++        { key: 'opening_policy', label: '期初口径', example: '验收合格可用' }
++      ],
++      keywords: ['净需求', '订单', 'net_requirement', 'net_need', 'confirmed_orders', '到期']
++    },
++    {
++      id: 'tpl-batch-trial', key: 'batch-trial', name: '分批试算', kind: 'analysis', phase: 'trial',
++      desc: '先消耗合格期初库存，再按周产能与提前期反推分批启动周与入库周；时点不足时提示风险或例外，不允许超产。',
++      capability: '供需试算（能力中心登记能力）',
++      scheduleRule: 'orchestration',
++      inputs: '订单净需求或销售计划、合格期初库存、周产能、提前期',
++      outputs: '分批 batches（week_label、qty）、期初抵扣 opening_used、期末 ending',
++      params: [
++        { key: 'material', label: '成品编码', example: '10000005' },
++        { key: 'capacity_per_week', label: '周产能', example: '100' },
++        { key: 'lead_weeks', label: '提前期（周）', example: '2' }
++      ],
++      keywords: ['分批', '批次', 'batches', 'lots', 'batch_plan', 'start_plan']
++    },
++    {
++      id: 'tpl-monitor-weekly', key: 'monitor-weekly', name: '策略运行监控（按周）', kind: 'monitor', phase: 'monitor',
++      desc: '策略启用且确认计划配置跟踪后，只建一条周调度；主线“推进一周”时生成本期触发：模拟读取实绩、核对回执；回执未知先核实，不重试、不重发。',
++      capability: '策略读取 / 实绩读取（能力中心登记能力）',
++      scheduleRule: 'monitor_on_enable',
++      inputs: '已启用策略版本（strategy_id、revision_no）、期次 week_label、上一期计划与实绩',
++      outputs: '本期触发 week_label、关联流程 flow_run_id、作业 job_id/operation_id、回执 receipt_id / 回执状态',
++      params: [
++        { key: 'strategy_id', label: '策略编号', example: 'DEMO-1111-P / DEMO-TRIAL-P' },
++        { key: 'revision_no', label: '策略修订号', example: '1' },
++        { key: 'week_label', label: '期次', example: '2026-W47' }
++      ],
++      keywords: ['监控', '实绩', 'monitor', 'weekly', '跟踪']
++    }
++  ];
++
++  P.templateById = function (id) {
++    return P.TEMPLATES.find(function (t) { return t.id === id; }) || null;
++  };
++  P.TEMPLATE_KEY_ORDER = ['tpl-bom-trial', 'tpl-order-net', 'tpl-batch-trial', 'tpl-cap-backward', 'tpl-graph-prep', 'tpl-metric-trial'];
++
++  function safeText(v) {
++    if (v === null || v === undefined) return '';
++    if (typeof v === 'string') return v;
++    try { return JSON.stringify(v); } catch (e) { return String(v); }
++  }
++
++  /* 从事件推导动作模板：优先 payload.template_id；其次关键词（按区分度排序）；最后按 phase 兜底。
++   * 推导结果仅用于展示归类；不伪造作业、不改变事件本身。 */
++  P.matchTemplate = function (ev) {
++    const p = (ev && ev.payload) || {};
++    const explicit = safeText(p.template_id || p.templateId || p.template || p.action_template || '').trim();
++    if (explicit) {
++      const hit = P.templateById(explicit) || P.TEMPLATES.find(function (t) { return t.key === explicit || t.name === explicit; });
++      if (hit) return hit;
++    }
++    if (!ev) return null;
++    if (ev.phase === 'monitor') {
++      const mon = P.templateById('tpl-monitor-weekly');
++      const kw = /监控|实绩|monitor|evaluate/i.test(safeText(ev.summary) + ' ' + safeText(p.outputs) + ' ' + safeText(p.inputs));
++      if (kw || !p.outputs || !/交易|order|consume|消费|提报/i.test(safeText(p.step_id) + safeText(p.capability_id))) return mon;
++    }
++    const blob = [p.template_name, p.step_name, p.step_id, p.capability_id, p.capability, p.kind, p.action, ev.summary,
++      p.outputs ? safeText(p.outputs) : '', p.inputs ? safeText(p.inputs) : ''].join(' ').toLowerCase();
++    if (/monitor-weekly|策略运行监控|实绩读取/.test(blob)) return P.templateById('tpl-monitor-weekly');
++    for (let i = 0; i < P.TEMPLATE_KEY_ORDER.length; i++) {
++      const t = P.templateById(P.TEMPLATE_KEY_ORDER[i]);
++      if (t.keywords.some(function (k) { return blob.indexOf(String(k).toLowerCase()) >= 0; })) return t;
++    }
++    if (ev.phase === 'graph') return P.templateById('tpl-graph-prep');
++    if (ev.phase === 'trial' || ev.phase === 'audit' || ev.phase === 'repair' || ev.phase === 'recheck') return P.templateById('tpl-cap-backward');
++    return null;
++  };
++
++  /* ---------- 基准验证口径（只在事件带有可解析输出时比对；缺字段不判通过） ---------- */
++  function num(v) {
++    if (typeof v === 'number' && isFinite(v)) return v;
++    if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v);
++    return undefined;
++  }
++  function wk(v) {
++    if (v === null || v === undefined) return '';
++    const m = String(v).toUpperCase().match(/W\s*(\d{1,2})/);
++    if (m) return 'W' + Number(m[1]);
++    const m2 = String(v).match(/^(?:2026)?[-_/]?(\d{2})$/);
++    if (m2) return 'W' + Number(m2[1]);
++    return String(v).trim().toUpperCase();
++  }
++  function sameWeeks(got, want) {
++    const g = (got || []).map(wk).filter(Boolean).sort();
++    const w = want.map(wk).sort();
++    return g.length === w.length && g.every(function (x, i) { return x === w[i]; });
++  }
++
++  P.EXPECT = [
++    {
++      key: 'A-cap', scenario: 'promo', templateId: 'tpl-cap-backward', kind: 'cap',
++      title: 'A · 产能倒排：每周 50 台',
++      expected: '每周多做 50 台 · 累计 200 台 · 4 周积累（W42–W45 入库）· 首批最迟 W40 启动',
++      check: function (d) {
++        if (!d) return null;
++        const c = [];
++        if (d.perWeek !== undefined) c.push(num(d.perWeek) === 50);
++        if (d.total !== undefined) c.push(num(d.total) === 200);
++        if (d.weeks !== undefined) c.push(num(d.weeks) === 4);
++        if (d.firstStart) c.push(wk(d.firstStart) === 'W40');
++        if (d.arrivalWeeks && d.arrivalWeeks.length) c.push(sameWeeks(d.arrivalWeeks, ['W42', 'W43', 'W44', 'W45']));
++        return c.length ? c.every(Boolean) : null;
++      },
++      text: function (d) {
++        if (!d) return '';
++        const parts = [];
++        if (d.perWeek !== undefined) parts.push('每周多做 ' + d.perWeek + ' 台');
++        if (d.total !== undefined) parts.push('累计 ' + d.total + ' 台');
++        if (d.weeks !== undefined) parts.push(d.weeks + ' 周积累');
++        if (d.arrivalWeeks && d.arrivalWeeks.length) parts.push(d.arrivalWeeks.map(wk).join('、') + ' 入库');
++        if (d.firstStart) parts.push('首批最迟 ' + wk(d.firstStart) + ' 启动');
++        if (d.startWeeks && d.startWeeks.length) parts.push('启动周 ' + d.startWeeks.map(wk).join('、'));
++        if (d.mode) parts.push('口径 ' + d.mode);
++        return parts.join(' · ');
++      }
++    },
++    {
++      key: 'A-bom', scenario: 'promo', templateId: 'tpl-bom-trial', kind: 'bom',
++      title: 'A · BOM 试算：每批新增毛需 100 件',
++      expected: '每台 2 件 → 每批新增毛需 100 件（只给毛需求，不直接生成 PR）',
++      check: function (d) {
++        if (!d) return null;
++        const c = [];
++        if (d.gross !== undefined) c.push(num(d.gross) === 100);
++        if (d.perUnit !== undefined) c.push(num(d.perUnit) === 2);
++        return c.length ? c.every(Boolean) : null;
++      },
++      text: function (d) {
++        if (!d) return '';
++        const parts = [];
++        if (d.component) parts.push('组件 ' + d.component);
++        if (d.perUnit !== undefined) parts.push('每台 ' + d.perUnit + ' 件');
++        if (d.gross !== undefined) parts.push('每批新增毛需 ' + d.gross + ' 件');
++        if (d.batchSize !== undefined) parts.push('每批 ' + d.batchSize + ' 台');
++        return parts.join(' · ');
++      }
++    },
++    {
++      key: 'B-batch', scenario: 'trial', templateId: 'tpl-batch-trial', kind: 'batch',
++      title: 'B · 分批试算：分两批',
++      expected: '分两批：W42 启动 100 台、W46 启动 100 台；期初合格库存抵扣 100 台；期末余 0',
++      check: function (d) {
++        if (!d) return null;
++        const c = [];
++        if (d.batches && d.batches.length) {
++          c.push(d.batches.length === 2);
++          c.push(d.batches.every(function (b) { return num(b.qty) === 100; }));
++          c.push(sameWeeks(d.batches.map(function (b) { return b.week; }), ['W42', 'W46']));
++        }
++        if (d.opening !== undefined) c.push(num(d.opening) === 100);
++        if (d.ending !== undefined) c.push(num(d.ending) === 0);
++        return c.length ? c.every(Boolean) : null;
++      },
++      text: function (d) {
++        if (!d) return '';
++        const parts = [];
++        if (d.batches && d.batches.length) parts.push('分批：' + d.batches.map(function (b) { return wk(b.week) + ' 启动 ' + b.qty + ' 台'; }).join('、'));
++        if (d.opening !== undefined) parts.push('期初抵扣 ' + d.opening + ' 台');
++        if (d.ending !== undefined) parts.push('期末余 ' + d.ending + ' 台');
++        if (d.note) parts.push(d.note);
++        return parts.join(' · ');
++      }
++    },
++    {
++      key: 'B-order', scenario: 'trial', templateId: 'tpl-order-net', kind: 'order',
++      title: 'B · 订单净需求',
++      expected: '已确认订单到期 W44 200 台、W48 100 台（合计 300）；期初可用 100 台；净需求按到期周扣减，最低为零',
++      check: function (d) {
++        if (!d) return null;
++        const c = [];
++        if (d.net !== undefined) c.push(num(d.net) >= 0);
++        if (d.opening !== undefined) c.push(num(d.opening) === 100);
++        if (d.ending !== undefined) c.push(num(d.ending) === 0);
++        return c.length ? c.every(Boolean) : null;
++      },
++      text: function (d) {
++        if (!d) return '';
++        const parts = [];
++        if (d.orders !== undefined) parts.push('已确认订单 ' + (Array.isArray(d.orders) ? d.orders.map(function (o) { return (o.week ? wk(o.week) + ' ' : '') + o.qty; }).join('、') : d.orders));
++        if (d.net !== undefined) parts.push('净需求 ' + d.net);
++        if (d.opening !== undefined) parts.push('期初抵扣 ' + d.opening + ' 台');
++        if (d.ending !== undefined) parts.push('期末余 ' + d.ending + ' 台');
++        return parts.join(' · ');
++      }
++    }
++  ];
++})();
+\ No newline at end of file
+diff --git a/03-自动化/site/auto/assets/demo-session.js b/03-自动化/site/auto/assets/demo-session.js
+new file mode 100644
+index 0000000..5001204
+--- /dev/null
++++ b/03-自动化/site/auto/assets/demo-session.js
+@@ -0,0 +1,635 @@
++/* 自动化任务管理 · 原型 · 演示会话数据读取层（demo-session.js）
++ * 数据来源：同源相对接口 GET /demo/v1/state（由 01 演示服务提供；仅 01 写状态）。
++ * 本页只读投影：不调用 POST /demo/v1/action、不请求任何旧真实服务端口、不轮询、不启动定时器/真实作业。
++ * 重读时机：初载、重新激活（visibilitychange / pageshow / focus）、父窗口消息 {type:'demo.changed',revision}、手动“重读”。
++ * 事件归并：按 seq 升序；同一 event_id 取最大 seq 为当前状态并保留历史（同 ID 按序归并、不覆盖旧 seq）；
++ *           重复送达只计一次，不重复计数（事件数按 event_id 去重，作业数按 job_id / operation_id 去重，汇总取最新事件）。
++ */
++(function () {
++  'use strict';
++  const A = window.ATP;
++  if (!A) return;
++  const P = A.presets || {};
++  const API_STATE = '/demo/v1/state';
++  const DECISIVE = ['succeeded', 'failed', 'cancelled'];
++
++  const S = (A.ds = {
++    status: 'idle',        // idle | loading | ok | error
++    error: '', httpStatus: 0,
++    state: null,           // 最近一次成功读取的原始 state
++    loadedAt: null, loadedClock: '', loadedRevision: null,
++    merge: { rawCount: 0, validCount: 0, uniqueCount: 0, dupCount: 0, invalidCount: 0 },
++    events: [],            // 归并后事件（当前状态，按 seq 升序）
++    rawEvents: [],
++    jobs: [], jobByKey: {}, jobByOp: {}, opEvents: {},
++    flows: {}, triggers: [], schedules: [], monitorEnabled: false, enableEvents: [], monitorEvents: [],
++    summary: { checks: [] },
++    verifications: {},     // operation_id -> { at, clock, result, short, latestSeq, receipt_id }
++    fetchCount: 0, lastReason: '', lastRefreshStartAt: 0, booted: false,
++    link: { tab: '', op: '', trace: '' }
++  });
++  const inflight = { p: null, again: false };
++
++  /* ---------- 基础工具 ---------- */
++  function str(v) { return (v === undefined || v === null) ? '' : String(v).trim(); }
++  function num(v) {
++    if (typeof v === 'number' && isFinite(v)) return v;
++    if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v);
++    return undefined;
++  }
++  function esc(v) { return A.esc === undefined ? String(v) : A.esc(v); }
++  function normStatus(s) { s = str(s).toLowerCase(); return s || 'pending'; }
++  function payloadOf(ev) {
++    const p = ev && ev.payload;
++    if (p === undefined || p === null) return {};
++    if (typeof p === 'string') { try { const o = JSON.parse(p); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : { _text: p }; } catch (e) { return { _text: p }; } }
++    return (typeof p === 'object' && !Array.isArray(p)) ? p : { _value: p };
++  }
++  function jsonText(v) { try { return JSON.stringify(v === undefined ? null : v, null, 2); } catch (e) { return String(v); } }
++  function deepFind(obj, keys) {
++    if (!obj || typeof obj !== 'object') return { v: undefined };
++    const q = [[obj, 0]];
++    while (q.length) {
++      const it = q.shift(), o = it[0], d = it[1];
++      if (!o || typeof o !== 'object' || d > 4) continue;
++      for (let i = 0; i < keys.length; i++) {
++        if (Object.prototype.hasOwnProperty.call(o, keys[i]) && o[keys[i]] !== undefined && o[keys[i]] !== null) {
++          return { v: o[keys[i]], key: keys[i] };
++        }
++      }
++      if (!Array.isArray(o)) Object.keys(o).forEach(function (k) { const x = o[k]; if (x && typeof x === 'object') q.push([x, d + 1]); });
++    }
++    return { v: undefined };
++  }
++  function wk(v) {
++    if (v === null || v === undefined) return '';
++    const m = String(v).toUpperCase().match(/W\s*(\d{1,2})/);
++    if (m) return 'W' + Number(m[1]);
++    const m2 = String(v).match(/^(?:2026)?[-_/]?(\d{1,2})$/);
++    if (m2) return 'W' + Number(m2[1]);
++    return String(v).trim().toUpperCase();
++  }
++
++  /* ---------- 契约读取 ---------- */
++  async function fetchState() {
++    const init = { method: 'GET', cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' } };
++    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(8000);
++    const res = await fetch(API_STATE, init);
++    if (!res.ok) { const err = new Error('HTTP ' + res.status); err.http = res.status; throw err; }
++    const txt = await res.text();
++    try { return JSON.parse(txt); } catch (e) { const err = new Error('GET ' + API_STATE + ' 返回不是合法 JSON'); err.format = true; throw err; }
++  }
++  function validate(st) {
++    if (!st || typeof st !== 'object' || Array.isArray(st)) return '返回不是 JSON 对象';
++    const miss = [];
++    if (typeof st.session_id !== 'string' || !st.session_id) miss.push('session_id');
++    if (typeof st.revision !== 'number' || !isFinite(st.revision)) miss.push('revision(number)');
++    if (typeof st.clock !== 'string' || !st.clock) miss.push('clock');
++    if (!Array.isArray(st.events)) miss.push('events(array)');
++    if (miss.length) return '演示会话状态缺少或非法字段：' + miss.join('、');
++    return '';
++  }
++
++  /* ---------- 事件归并（同 ID 按序归并、保留历史；重复送达不重复计数） ---------- */
++  function mergeEvents(raw) {
++    const list = Array.isArray(raw) ? raw : [];
++    const valid = [];
++    let invalid = 0;
++    list.forEach(function (e, i) {
++      if (!e || typeof e !== 'object' || !str(e.event_id)) { invalid++; return; }
++      valid.push({ e: e, i: i, seq: (e.seq !== undefined && isFinite(Number(e.seq))) ? Number(e.seq) : (i + 1) });
++    });
++    valid.sort(function (a, b) { return a.seq - b.seq || a.i - b.i; });
++    const groups = new Map();
++    valid.forEach(function (v) {
++      const id = str(v.e.event_id);
++      if (!groups.has(id)) groups.set(id, []);
++      groups.get(id).push(v);
++    });
++    const merged = [];
++    let dupCount = 0;
++    groups.forEach(function (arr, id) {
++      const hist = arr.map(function (x) {
++        const e = x.e;
++        return { event_id: id, seq: x.seq, scenario: str(e.scenario), trace_id: str(e.trace_id), phase: str(e.phase), status: normStatus(e.status), at: str(e.at), summary: str(e.summary), payload: e.payload };
++      });
++      const cur = hist[hist.length - 1];
++      const absorbed = hist.length - 1;
++      dupCount += absorbed;
++      const m = Object.assign({}, cur, { _event_id: id, _seq: cur.seq, _history: hist, _dup: absorbed });
++      m._p = payloadOf(m);
++      merged.push(m);
++    });
++    merged.sort(function (a, b) { return a._seq - b._seq || String(a.at || '').localeCompare(String(b.at || '')) || String(a._event_id).localeCompare(String(b._event_id)); });
++    return { merged: merged, rawCount: list.length, validCount: valid.length, uniqueCount: merged.length, dupCount: dupCount, invalidCount: invalid };
++  }
++
++  /* ---------- 输出派生（只读；多别名容错；找不到可识别字段返回 null，不猜测数值） ---------- */
++  function deriveCap(out) {
++    if (!out || typeof out !== 'object') return null;
++    let perWeek, total, weeks, arrivalWeeks, startWeeks, firstStart, mode;
++    const fPer = deepFind(out, ['extra_per_week', 'weekly_extra', 'extra_qty_per_week', 'increment_per_week', 'per_week_extra', 'increment_weekly', 'extra_per_week_qty']);
++    if (fPer.v !== undefined && typeof fPer.v !== 'object') perWeek = num(fPer.v);
++    const fTotal = deepFind(out, ['extra_total', 'total_extra', 'increment_total', 'total_increment']);
++    if (fTotal.v !== undefined && typeof fTotal.v !== 'object') total = num(fTotal.v);
++    const fWeeks = deepFind(out, ['accumulate_weeks', 'accumulation_weeks', 'extra_weeks', 'weeks_needed']);
++    if (fWeeks.v !== undefined && typeof fWeeks.v !== 'object') weeks = num(fWeeks.v);
++    const fArr = deepFind(out, ['arrival_weeks', 'inbound_weeks', 'extra_arrival_weeks', 'stock_weeks', 'arrive_weeks', 'inbound_plan']);
++    if (Array.isArray(fArr.v)) arrivalWeeks = fArr.v.map(function (x) { return typeof x === 'string' ? x : (x && (x.week_label || x.week || x.label)) || ''; }).filter(Boolean);
++    const fFirst = deepFind(out, ['first_start', 'first_start_week', 'latest_first_start', 'latest_start_week', 'first_batch_week', 'first_start_label']);
++    if (fFirst.v !== undefined && typeof fFirst.v !== 'object') firstStart = fFirst.v;
++    const fStarts = deepFind(out, ['start_weeks', 'batch_start_weeks']);
++    if (Array.isArray(fStarts.v)) startWeeks = fStarts.v.map(function (x) { return typeof x === 'string' ? x : (x && (x.week_label || x.week)) || ''; }).filter(Boolean);
++    const fMode = deepFind(out, ['peak_mode', 'assumption']);
++    if (fMode.v !== undefined && typeof fMode.v !== 'object') mode = String(fMode.v);
++    const fRows = deepFind(out, ['weekly', 'weeks_detail', 'rows', 'by_week']);
++    if (Array.isArray(fRows.v)) {
++      const parsed = fRows.v.map(function (r) {
++        if (!r || typeof r !== 'object') return null;
++        const week = r.week_label || r.week || r.label;
++        const extra = num(r.extra !== undefined ? r.extra : (r.extra_qty !== undefined ? r.extra_qty : (r.increment !== undefined ? r.increment : (r.extra_inbound !== undefined ? r.extra_inbound : r.inbound))));
++        const start = num(r.start !== undefined ? r.start : r.start_qty);
++        return week ? { week: week, extra: extra, start: start } : null;
++      }).filter(Boolean);
++      const nz = parsed.filter(function (r) { return r.extra !== undefined && r.extra > 0; });
++      if (arrivalWeeks === undefined && nz.length) arrivalWeeks = nz.map(function (r) { return r.week; });
++      if (perWeek === undefined && nz.length) { const vals = Array.from(new Set(nz.map(function (r) { return r.extra; }))); if (vals.length === 1) perWeek = vals[0]; }
++      if (total === undefined && nz.length) total = nz.reduce(function (s, r) { return s + r.extra; }, 0);
++      if (weeks === undefined && nz.length) weeks = nz.length;
++      if (startWeeks === undefined) { const st = parsed.filter(function (r) { return r.start !== undefined && r.start > 0; }); if (st.length) startWeeks = st.map(function (r) { return r.week; }); }
++    }
++    if (weeks === undefined && arrivalWeeks && arrivalWeeks.length) weeks = arrivalWeeks.length;
++    const d = { perWeek: perWeek, total: total, weeks: weeks, arrivalWeeks: arrivalWeeks, startWeeks: startWeeks, firstStart: firstStart, mode: mode };
++    if (d.perWeek === undefined && d.total === undefined && d.weeks === undefined && !d.arrivalWeeks && !d.firstStart && !d.startWeeks) return null;
++    return d;
++  }
++  function deriveBatch(out) {
++    if (!out || typeof out !== 'object') return null;
++    let batches = [], opening, ending, note;
++    const fB = deepFind(out, ['batches', 'lots', 'batch_plan', 'batches_plan', 'start_batches', 'start_plan', 'weekly_start', 'batch_start']);
++    let bv = fB.v;
++    if (bv && typeof bv === 'object' && !Array.isArray(bv)) bv = Object.keys(bv).map(function (k) { return { week_label: k, qty: bv[k] }; });
++    if (Array.isArray(bv)) {
++      batches = bv.map(function (x) {
++        if (!x || typeof x !== 'object') return null;
++        const week = x.week_label || x.week || x.start_week || x.label || '';
++        const qty = num(x.qty !== undefined ? x.qty : (x.quantity !== undefined ? x.quantity : (x.start_qty !== undefined ? x.start_qty : (x.start !== undefined ? x.start : x.qty_start))));
++        return (week || qty !== undefined) ? { week: String(week || ''), qty: qty === undefined ? '—' : qty } : null;
++      }).filter(Boolean).filter(function (b) { const n = num(b.qty); return n === undefined ? true : n > 0; });
++    }
++    const fO = deepFind(out, ['opening_used', 'opening_deduct', 'opening_deducted', 'opening_available', 'opening_qty', 'opening', 'initial_stock', 'opening_stock']);
++    if (fO.v !== undefined && typeof fO.v !== 'object') opening = num(fO.v);
++    const fE = deepFind(out, ['ending_inventory', 'ending_stock', 'ending', 'remaining', 'closing', 'end_qty']);
++    if (fE.v !== undefined && typeof fE.v !== 'object') ending = num(fE.v);
++    if (ending === undefined) {
++      const fE2 = deepFind(out, ['ending_by_week', 'ending_series']);
++      if (Array.isArray(fE2.v) && fE2.v.length) { const last = fE2.v[fE2.v.length - 1]; ending = num(last && typeof last === 'object' ? (last.ending !== undefined ? last.ending : last.qty) : last); }
++    }
++    const fN = deepFind(out, ['note', 'risk', 'exception']);
++    if (typeof fN.v === 'string') note = fN.v;
++    if (!batches.length && opening === undefined && ending === undefined) return null;
++    return { batches: batches, opening: opening, ending: ending, note: note };
++  }
++  function deriveBom(out) {
++    if (!out || typeof out !== 'object') return null;
++    const g = deepFind(out, ['gross_qty', 'gross_requirement', 'component_gross', 'gross_need', 'gross']);
++    const p = deepFind(out, ['per_unit', 'usage_per_unit', 'qty_per_unit', 'usage', 'dosage']);
++    const c = deepFind(out, ['component', 'component_code', 'component_name', 'component_desc']);
++    const b = deepFind(out, ['batch_qty', 'batch_size', 'batch_quantity']);
++    const d = {
++      gross: num(g.v), perUnit: num(p.v),
++      component: (c.v !== undefined && typeof c.v !== 'object') ? String(c.v) : '',
++      batchSize: num(b.v)
++    };
++    if (d.gross === undefined && d.perUnit === undefined) return null;
++    return d;
++  }
++  function deriveOrder(out) {
++    if (!out || typeof out !== 'object') return null;
++    const n = deepFind(out, ['net_requirement', 'net_need', 'net_qty', 'net_requirement_qty', 'net']);
++    const o = deepFind(out, ['confirmed_orders', 'orders', 'order_due', 'due_orders']);
++    const op = deepFind(out, ['opening_used', 'opening_deduct', 'opening_available', 'opening_qty', 'initial_stock']);
++    const e = deepFind(out, ['ending_inventory', 'ending', 'remaining', 'closing']);
++    let orders;
++    if (Array.isArray(o.v)) {
++      orders = o.v.map(function (x) {
++        if (x && typeof x === 'object') return { week: x.week_label || x.week || '', qty: num(x.qty !== undefined ? x.qty : x.quantity) };
++        const q = num(x); return q === undefined ? null : { qty: q };
++      }).filter(function (x) { return x && x.qty !== undefined; });
++    } else if (o.v !== undefined && typeof o.v !== 'object') orders = num(o.v);
++    const d = { net: (n.v !== undefined && typeof n.v !== 'object') ? num(n.v) : undefined, orders: orders, opening: (op.v !== undefined && typeof op.v !== 'object') ? num(op.v) : undefined, ending: (e.v !== undefined && typeof e.v !== 'object') ? num(e.v) : undefined };
++    if (d.net === undefined && d.orders === undefined && d.opening === undefined && d.ending === undefined) return null;
++    return d;
++  }
++  const DERIVERS = { cap: deriveCap, batch: deriveBatch, bom: deriveBom, order: deriveOrder };
++
++  /* ---------- 投影 ---------- */
++  function latestWith(events, fn) {
++    for (let i = events.length - 1; i >= 0; i--) {
++      const ev = events[i];
++      let v;
++      try { v = fn(ev._p || payloadOf(ev), ev); } catch (e) { v = undefined; }
++      if (v !== undefined && v !== null) return { ev: ev, value: v };
++    }
++    return null;
++  }
++  function receiptOf(ev) {
++    const p = ev._p || payloadOf(ev);
++    const rid = str(p.receipt_id);
++    const rc = (p.receipt && typeof p.receipt === 'object') ? p.receipt : null;
++    const rstat = str(p.receipt_status || (rc && rc.status) || '');
++    if (!rid && !rc && !rstat) return null;
++    return {
++      event_id: ev._event_id, seq: ev._seq, at: ev.at || '', status: normStatus(ev.status),
++      receipt_id: rid || str(rc && (rc.receipt_id || rc.id)), receipt_status: rstat,
++      receipt: rc || (p.receipt !== undefined ? p.receipt : null),
++      evidence: p.evidence !== undefined ? p.evidence : null, verified: p.verified === true
++    };
++  }
++  function isMonitorish(ev) {
++    const p = ev._p || payloadOf(ev);
++    const tid = str(p.template_id || p.template);
++    if (p.track === false || p.monitor === false) return false; // 显式未配置跟踪：不因摘要措辞误判为监控启用
++    if (tid === 'tpl-monitor-weekly') return true;
++    if (p.monitor === true || p.track === true) return true;
++    if (p.schedule === 'weekly' || p.schedule === 'monitor') return true;
++    const blob = [tid, p.template_name, p.task_id, p.task_name, p.kind, p.capability_id, p.step_id, p.name, ev.summary].filter(Boolean).join(' ').toLowerCase();
++    return /monitor|监控|跟踪|实绩/.test(blob);
++  }
++
++  function buildJobs(merged, defaultScenario) {
++    const groups = new Map();
++    merged.forEach(function (ev) {
++      const p = ev._p || payloadOf(ev);
++      const jobId = str(p.job_id);
++      const opId = str(p.operation_id);
++      if (!jobId && !opId) return; // 无 job/operation 编号的步骤不是自动化作业（不伪造）
++      if (!ev.scenario && defaultScenario) ev.scenario = defaultScenario;
++      const key = jobId ? ('job:' + jobId) : ('op:' + opId);
++      if (!groups.has(key)) groups.set(key, []);
++      groups.get(key).push(ev);
++    });
++    const jobs = [];
++    const jobByKey = {}, jobByOp = {}, opEvents = {};
++    merged.forEach(function (ev) {
++      const p = ev._p || payloadOf(ev);
++      const op = str(p.operation_id);
++      if (op) {
++        if (!opEvents[op]) opEvents[op] = { op: op, events: [] };
++        opEvents[op].events.push(ev);
++      }
++    });
++    groups.forEach(function (evs, key) {
++      evs.sort(function (a, b) { return a._seq - b._seq; });
++      const latest = evs[evs.length - 1];
++      const lp = latest._p || payloadOf(latest);
++      // 操作号分组（保留顺序）
++      const opsMap = new Map();
++      evs.forEach(function (ev) {
++        const op = str((ev._p || {}).operation_id);
++        if (!op) return;
++        if (!opsMap.has(op)) opsMap.set(op, { operation_id: op, events: [], firstSeq: ev._seq, lastSeq: ev._seq, status: normStatus(ev.status) });
++        const o = opsMap.get(op); o.events.push(ev); o.lastSeq = ev._seq; o.status = normStatus(ev.status);
++      });
++      const operations = Array.from(opsMap.values());
++      const jobId = str(lp.job_id) || str((evs.find(function (e) { return str((e._p || {}).job_id); }) || { _p: {} })._p.job_id) || '';
++      const primaryOp = operations.length ? operations[operations.length - 1].operation_id : str(lp.operation_id);
++      // 模板：优先最新事件，其次此前任一事件
++      let tpl = null;
++      for (let i = evs.length - 1; i >= 0 && !tpl; i--) tpl = P.matchTemplate ? P.matchTemplate(evs[i]) : null;
++      const firstP = evs[0]._p || {};
++      const meta = {
++        scenario: latest.scenario || firstP.scenario || defaultScenario || '',
++        trace_id: str(lp.trace_id) || latest.trace_id || str(firstP.trace_id),
++        material: str(lp.material) || str(firstP.material),
++        plant: str(lp.plant) || str(firstP.plant),
++        vendor: str(lp.vendor) || str(firstP.vendor),
++        week_label: str(lp.week_label) || str(firstP.week_label),
++        plan_version: str(lp.plan_version) || str(firstP.plan_version),
++        strategy_id: str(lp.strategy_id) || str(firstP.strategy_id),
++        revision_no: (lp.revision_no !== undefined ? lp.revision_no : firstP.revision_no),
++        flow_run_id: str(lp.flow_run_id) || str(firstP.flow_run_id),
++        step_id: str(lp.step_id) || str(firstP.step_id),
++        capability_id: str(lp.capability_id) || str(firstP.capability_id),
++        instance_id: str(lp.instance_id) || str(firstP.instance_id)
++      };
++      // 任一事件带 flow_run_id / step_id 视为编排步骤产生的底层作业
++      const orchestrated = evs.some(function (e) { const p = e._p || {}; return !!(str(p.flow_run_id) || str(p.step_id)); });
++      const inputs = latestWith(evs, function (p) { return (p.inputs !== undefined && p.inputs !== null) ? p.inputs : undefined; });
++      const outputs = latestWith(evs, function (p) { return (p.outputs !== undefined && p.outputs !== null) ? p.outputs : undefined; });
++      const evidence = latestWith(evs, function (p) { return (p.evidence !== undefined && p.evidence !== null) ? p.evidence : undefined; });
++      const receipts = [];
++      evs.forEach(function (ev) { const r = receiptOf(ev); if (r) receipts.push(r); });
++      const status = normStatus(latest.status);
++      const unknownNow = status === 'unknown' || str(lp.receipt_status) === 'unknown';
++      // 曾出现回执未知（任一事件）；其后同操作号更高 seq 的决定性状态/回执即“已核实”的结果（只读回查，不重试、不重发）
++      let lastUnknownEv = null;
++      for (let i = evs.length - 1; i >= 0; i--) {
++        const ue = evs[i], up = ue._p || {};
++        if (normStatus(ue.status) === 'unknown' || str(up.receipt_status) === 'unknown') { lastUnknownEv = ue; break; }
++      }
++      let verifiedBy = null;
++      if (lastUnknownEv) {
++        const uOp = str((lastUnknownEv._p || {}).operation_id);
++        verifiedBy = evs.find(function (e) {
++          if (e._seq <= lastUnknownEv._seq) return false;
++          const p = e._p || {};
++          if (uOp && str(p.operation_id) && str(p.operation_id) !== uOp) return false;
++          return DECISIVE.indexOf(normStatus(e.status)) >= 0 || !!str(p.receipt_id) || (p.receipt && typeof p.receipt === 'object') || p.verified === true;
++        }) || null;
++      }
++      const priorUnknown = !!lastUnknownEv;
++      const verified = !!verifiedBy;
++      const unknownPending = (unknownNow || priorUnknown) && !verified;
++      const rawCount = evs.reduce(function (n, e) { return n + 1 + (e._dup || 0); }, 0);
++      const job = {
++        key: key, job_id: jobId, operation_ids: operations.map(function (o) { return o.operation_id; }),
++        primary_op: primaryOp, operations: operations,
++        events: evs, latest: latest, history: evs,
++        scenario: meta.scenario, trace_id: meta.trace_id, material: meta.material, plant: meta.plant, vendor: meta.vendor,
++        week_label: meta.week_label, plan_version: meta.plan_version, strategy_id: meta.strategy_id, revision_no: meta.revision_no,
++        flow_run_id: meta.flow_run_id, step_ids: Array.from(new Set(evs.map(function (e) { return str((e._p || {}).step_id); }).filter(Boolean))),
++        capability_id: meta.capability_id, instance_id: meta.instance_id,
++        template: tpl, templateId: tpl ? tpl.id : '', templateName: tpl ? tpl.name : (latest.phase ? (P.PHASES[latest.phase] || latest.phase) : '未归类动作'),
++        phase: str(latest.phase), status: status, orchestrated: orchestrated,
++        inputEv: inputs ? inputs.ev : null, inputs: inputs ? inputs.value : undefined,
++        outputEv: outputs ? outputs.ev : null, outputs: outputs ? outputs.value : undefined,
++        evidence: evidence ? evidence.value : undefined, evidenceEv: evidence ? evidence.ev : null,
++        receipts: receipts, unknown: unknownPending, verified: verified, priorUnknown: priorUnknown, verifiedBy: verifiedBy || null,
++        firstAt: evs[0].at || '', lastAt: latest.at || '',
++        firstSeq: evs[0]._seq, lastSeq: latest._seq,
++        mergeCount: { unique: evs.length, raw: rawCount, absorbed: rawCount - evs.length }
++      };
++      jobs.push(job);
++      jobByKey[key] = job;
++      operations.forEach(function (o) {
++        if (jobByOp[o.operation_id] === undefined) jobByOp[o.operation_id] = key;
++        if (opEvents[o.operation_id]) opEvents[o.operation_id].jobKey = key;
++      });
++    });
++    jobs.sort(function (a, b) { return b.lastSeq - a.lastSeq; });
++    return { jobs: jobs, jobByKey: jobByKey, jobByOp: jobByOp, opEvents: opEvents };
++  }
++
++  function buildFlows(merged) {
++    const flows = {};
++    merged.forEach(function (ev) {
++      const p = ev._p || {};
++      const fr = str(p.flow_run_id);
++      if (!fr) return;
++      if (!flows[fr]) flows[fr] = { flow_run_id: fr, events: [], jobIds: [], stepIds: [], phases: [], scenarios: [], traces: [], firstAt: ev.at || '', lastAt: ev.at || '' };
++      const f = flows[fr];
++      f.events.push(ev);
++      if (p.job_id && f.jobIds.indexOf(str(p.job_id)) < 0) f.jobIds.push(str(p.job_id));
++      if (p.step_id && f.stepIds.indexOf(str(p.step_id)) < 0) f.stepIds.push(str(p.step_id));
++      if (ev.phase && f.phases.indexOf(ev.phase) < 0) f.phases.push(ev.phase);
++      if (ev.scenario && f.scenarios.indexOf(ev.scenario) < 0) f.scenarios.push(ev.scenario);
++      if (ev.trace_id && f.traces.indexOf(ev.trace_id) < 0) f.traces.push(ev.trace_id);
++      if (ev.at && (!f.firstAt || ev.at < f.firstAt)) f.firstAt = ev.at;
++      if (ev.at && (!f.lastAt || ev.at > f.lastAt)) f.lastAt = ev.at;
++    });
++    return flows;
++  }
++
++  function buildTriggers(merged) {
++    const monEvents = merged.filter(function (ev) { return ev.phase === 'monitor'; });
++    const groups = new Map();
++    monEvents.forEach(function (ev) {
++      const p = ev._p || {};
++      const w = str(p.week_label) || str(p.week);
++      const fr = str(p.flow_run_id);
++      const key = (w || ('seq:' + ev._seq)) + '|' + fr;
++      if (!groups.has(key)) groups.set(key, []);
++      groups.get(key).push(ev);
++    });
++    const triggers = [];
++    groups.forEach(function (evs, key) {
++      evs.sort(function (a, b) { return a._seq - b._seq; });
++      const cur = evs[evs.length - 1], first = evs[0], p = cur._p || {};
++      const rawCount = evs.reduce(function (n, e) { return n + 1 + (e._dup || 0); }, 0);
++      triggers.push({
++        key: key, week_label: str(p.week_label) || str(p.week) || '—',
++        at: cur.at || '', firstAt: first.at || '', status: normStatus(cur.status), summary: cur.summary || '',
++        flow_run_id: str(p.flow_run_id), job_id: str(p.job_id), operation_id: str(p.operation_id),
++        receipt_id: str(p.receipt_id), receipt_status: str(p.receipt_status), receipt: p.receipt !== undefined ? p.receipt : null,
++        evidence: p.evidence !== undefined ? p.evidence : null, outputs: p.outputs !== undefined ? p.outputs : undefined,
++        inputs: p.inputs !== undefined ? p.inputs : undefined,
++        event_id: cur._event_id, seq: cur._seq, scenario: cur.scenario || '', trace_id: cur.trace_id || '',
++        history: evs, mergeCount: { unique: evs.length, raw: rawCount }, absorbed: rawCount - evs.length
++      });
++    });
++    triggers.sort(function (a, b) { return b.seq - a.seq; });
++    return { triggers: triggers, monitorEvents: monEvents };
++  }
++
++  function latestForTemplate(merged, scenario, templateId) {
++    for (let i = merged.length - 1; i >= 0; i--) {
++      const ev = merged[i];
++      if (scenario && ev.scenario && ev.scenario !== scenario) continue;
++      const t = P.matchTemplate ? P.matchTemplate(ev) : null;
++      if (!t || t.id !== templateId) continue;
++      const p = ev._p || {};
++      if (p.outputs === undefined || p.outputs === null) continue;
++      return ev;
++    }
++    return null;
++  }
++  function buildSummary(merged) {
++    const list = (P.EXPECT || []).map(function (exp) {
++      const ev = latestForTemplate(merged, exp.scenario, exp.templateId);
++      let derived = null, actualText = '', ok = null;
++      if (ev) {
++        derived = (DERIVERS[exp.kind] || function () { return null; })((ev._p || {}).outputs);
++        actualText = derived ? (exp.text ? exp.text(derived) : jsonText(derived)) : '';
++        ok = derived ? exp.check(derived) : null;
++      }
++      return {
++        key: exp.key, scenario: exp.scenario, templateId: exp.templateId, kind: exp.kind,
++        title: exp.title, expected: exp.expected, actualText: actualText, derived: derived, ok: ok,
++        event: ev ? { event_id: ev._event_id, seq: ev._seq, operation_id: str((ev._p || {}).operation_id), job_id: str((ev._p || {}).job_id), at: ev.at || '', plan_version: str((ev._p || {}).plan_version), revision_no: (ev._p || {}).revision_no, strategy_id: str((ev._p || {}).strategy_id), week_label: str((ev._p || {}).week_label), dup: ev._dup || 0 } : null
++      };
++    });
++    return { checks: list };
++  }
++
++  function ingest(json) {
++    const defaultScenario = typeof json.scenario === 'string' ? json.scenario : '';
++    const m = mergeEvents(json.events);
++    m.merged.forEach(function (ev) { if (!ev.scenario && defaultScenario) ev.scenario = defaultScenario; });
++    const merged = m.merged;
++    const jp = buildJobs(merged, defaultScenario);
++    const flows = buildFlows(merged);
++    const tr = buildTriggers(merged);
++    const enableEvs = merged.filter(function (ev) {
++      const p = ev._p || {};
++      if (p.enabled === false) return false;
++      if (ev.status === 'cancelled' || ev.status === 'failed') return false;
++      if (['enable', 'plan_confirm'].indexOf(ev.phase) < 0) return false; // 仅启用/计划确认是“启用调度”的依据；monitor 事件本身是触发，不算再次启用
++      return isMonitorish(ev);
++    });
++    const monitorEnabled = enableEvs.length > 0 || tr.monitorEvents.length > 0;
++    const enableEvent = enableEvs[0] || null;
++    const schedules = [];
++    if (monitorEnabled) {
++      const tpl = P.templateById ? P.templateById('tpl-monitor-weekly') : null;
++      const flowSet = Array.from(new Set(tr.triggers.map(function (t) { return t.flow_run_id; }).filter(Boolean)));
++      schedules.push({
++        id: 'sch-monitor-weekly', name: (tpl && tpl.name) || '策略运行监控（按周）', templateId: 'tpl-monitor-weekly',
++        rule: '每周推进一次（演示）：主线“推进一周”→ 生成 1 条本期触发及关联流程；启用只建这一条（重复启用/重复事件不新增）',
++        createdAt: enableEvent ? enableEvent.at : (tr.monitorEvents[0] ? tr.monitorEvents[0].at : ''),
++        enabledBy: enableEvent ? enableEvent._event_id : '', enabledBySeq: enableEvent ? enableEvent._seq : null,
++        inferred: !enableEvent, enableCount: enableEvs.length,
++        triggers: tr.triggers.length, flows: flowSet.length, flowIds: flowSet, status: '生效', count: 1
++      });
++    }
++    S.state = json;
++    S.merge = { rawCount: m.rawCount, validCount: m.validCount, uniqueCount: m.uniqueCount, dupCount: m.dupCount, invalidCount: m.invalidCount };
++    S.rawEvents = Array.isArray(json.events) ? json.events : [];
++    S.events = merged;
++    S.jobs = jp.jobs; S.jobByKey = jp.jobByKey; S.jobByOp = jp.jobByOp; S.opEvents = jp.opEvents;
++    S.flows = flows; S.triggers = tr.triggers; S.monitorEvents = tr.monitorEvents;
++    S.enableEvents = enableEvs; S.monitorEnabled = monitorEnabled; S.schedules = schedules;
++    S.summary = buildSummary(merged);
++    // 让基线 core 的时间函数与本页显示跟随演示时钟（仅内存态，不落任何浏览器存储）
++    const t = Date.parse(json.clock);
++    if (isFinite(t) && A.state && A.state.sim) { A.state.sim.nowMs = t; A.state.sim.clockMode = 'sim'; }
++  }
++
++  /* ---------- 刷新 ---------- */
++  function failMessage(e) {
++    if (!e) return '未知错误';
++    if (e.format) return e.message;
++    if (e.name === 'TimeoutError') return '读取超时：GET ' + API_STATE + '（8 秒无响应）';
++    if (e.name === 'AbortError') return '读取被中止：GET ' + API_STATE;
++    if (e.http === 404) return '未发现演示会话接口 GET ' + API_STATE + '（HTTP 404）';
++    if (e.http) return '演示会话服务返回 HTTP ' + e.http + '（GET ' + API_STATE + '）';
++    if (e instanceof TypeError) return '无法连接演示会话服务（GET ' + API_STATE + '）：' + (e.message || '网络错误');
++    return String(e.message || e);
++  }
++  function runOnce(reason) {
++    S.fetchCount++;
++    S.lastRefreshStartAt = Date.now();
++    S.lastReason = reason || 'manual';
++    if (!S.state && S.status !== 'error') S.status = 'loading'; // 已有错误提示时不因重读被“loading”遮盖
++    if (S.booted && A.ui && A.ui.render) A.ui.rerender();
++    return (async function () {
++      try {
++        const json = await fetchState();
++        const verr = validate(json);
++        if (verr) { const e = new Error(verr); e.format = true; throw e; }
++        ingest(json);
++        S.status = 'ok'; S.error = ''; S.httpStatus = 200;
++        S.loadedAt = new Date().toISOString(); S.loadedClock = json.clock; S.loadedRevision = json.revision;
++        A.emit('ds-loaded', json);
++      } catch (e) {
++        S.status = 'error';
++        S.httpStatus = e && e.http ? e.http : 0;
++        S.error = failMessage(e);
++        A.emit('ds-error', S.error);
++      } finally {
++        const again = inflight.again; inflight.again = false; inflight.p = null;
++        if (S.booted && A.ui && A.ui.render) A.ui.rerender();
++        if (again) inflight.p = runOnce('queued');
++      }
++    })();
++  }
++  A.ds.refresh = function (reason) {
++    if (inflight.p) { inflight.again = true; S.lastReason = reason || S.lastReason; return inflight.p; }
++    inflight.p = runOnce(reason || 'manual');
++    return inflight.p;
++  };
++  A.ds.reload = async function (reason) {
++    await A.ds.refresh(reason || 'manual');
++    let n = 0;
++    while (inflight.p && n++ < 3) { try { await inflight.p; } catch (e) { /* ignore */ } }
++    return S.status;
++  };
++
++  /* ---------- 查询辅助 ---------- */
++  A.ds.payload = payloadOf;
++  A.ds.jsonText = jsonText;
++  A.ds.counts = function () {
++    const tplN = P.TEMPLATES ? P.TEMPLATES.length : 0;
++    return {
++      tasks: tplN, templates: tplN,
++      schedule: S.schedules.length,
++      runs: S.jobs.length,
++      pending: S.jobs.filter(function (j) { return j.unknown && !j.verified; }).length,
++      triggers: S.triggers.length
++    };
++  };
++  A.ds.findJobByOp = function (op) { op = str(op); const k = S.jobByOp[op]; return k ? S.jobByKey[k] : null; };
++  A.ds.eventsByOp = function (op) { op = str(op); return (S.opEvents[op] && S.opEvents[op].events) || []; };
++  A.ds.jobsByTemplate = function (tplId) { return S.jobs.filter(function (j) { return j.templateId === tplId; }); };
++  A.ds.statusInfo = function (st) { return (P.STATUS && P.STATUS[st]) || { label: st || '—', kind: 'b-gray' }; };
++  A.ds.phaseLabel = function (ph) { return (P.PHASES && P.PHASES[ph]) || ph || '—'; };
++  A.ds.scenarioLabel = function (code) { const sc = P.SCENARIOS && P.SCENARIOS[code]; return sc ? sc.label : (code || '—'); };
++  A.ds.triggerForFlow = function (flowRunId) { return S.triggers.find(function (t) { return t.flow_run_id === flowRunId; }) || null; };
++
++  /* 核实（只读）：重读演示会话后按原 operation_id 查原作业；不重试、不重发、不新建操作号/作业。不产生任何写请求。 */
++  A.ds.verifyOp = function (op, fetchFailed) {
++    op = str(op);
++    const job = A.ds.findJobByOp(op);
++    const evs = job ? job.events : A.ds.eventsByOp(op);
++    let out;
++    if (!evs.length) {
++      out = { result: 'notfound', ok: false, short: '查无该操作号事件（不重发、不新建作业）', latestSeq: null, receipt_id: '' };
++    } else {
++      const last = evs[evs.length - 1];
++      const p = last._p || payloadOf(last);
++      const rid = str(p.receipt_id) || str(p.receipt && typeof p.receipt === 'object' && (p.receipt.receipt_id || p.receipt.id));
++      const st = normStatus(last.status);
++      if (DECISIVE.indexOf(st) >= 0) {
++        out = { result: 'confirmed', ok: true, latestSeq: last._seq, receipt_id: rid, short: '查到原作业最新状态：' + (A.ds.statusInfo(st).label) + '（seq ' + last._seq + (rid ? ' · 回执 ' + rid : '') + '）；未重试、未重发、未新建作业' };
++      } else if (st !== 'unknown' && (rid || p.receipt || p.verified === true)) {
++        out = { result: 'confirmed', ok: true, latestSeq: last._seq, receipt_id: rid, short: '查到原作业回执（seq ' + last._seq + (rid ? ' · 回执 ' + rid : '') + '）；未重试、未重发、未新建作业' };
++      } else {
++        out = { result: 'still_unknown', ok: false, latestSeq: last._seq, receipt_id: rid, short: '仍为回执未知（seq ' + last._seq + '）：演示会话尚无该操作号后续回执；保持待核实，未重试、未重发、未新建操作号' };
++      }
++    }
++    if (fetchFailed) out.prefix = '重读失败（' + fetchFailed + '），以下结论基于上次成功快照；';
++    out.at = new Date().toLocaleTimeString('zh-CN', { hour12: false });
++    out.clock = S.loadedClock || '';
++    out.op = op;
++    S.verifications[op] = out;
++    return out;
++  };
++
++  /* ---------- 深链参数（仅识别 tab/op/trace_id；旧参数 real/base 一律忽略） ---------- */
++  (function parseLink() {
++    try {
++      const q = new URLSearchParams(location.search);
++      const tab = q.get('tab');
++      if (tab === 'lookup' || tab === 'list') S.link.tab = tab;
++      const op = q.get('op');
++      if (op && /^[A-Za-z0-9_.:\-]{1,160}$/.test(op)) S.link.op = op;
++      const tr = q.get('trace_id');
++      if (tr && /^[A-Za-z0-9_.:\-]{1,120}$/.test(tr)) S.link.trace = tr;
++    } catch (e) { /* ignore */ }
++  })();
++
++  /* ---------- 重读触发：父窗口消息 + 重新激活（不轮询、无定时器） ---------- */
++  window.addEventListener('message', function (e) {
++    const d = e.data;
++    if (!d || typeof d !== 'object' || d.type !== 'demo.changed') return;
++    const fromParent = e.source === window.parent || e.source === window;
++    const okOrigin = !!e.origin && /^https?:/.test(e.origin);
++    if (!fromParent || !okOrigin) return;
++    A.ds.refresh('message:demo.changed');
++  });
++  document.addEventListener('visibilitychange', function () {
++    if (document.visibilityState === 'visible') A.ds.refresh('visible');
++  });
++  window.addEventListener('pageshow', function () { A.ds.refresh('pageshow'); });
++  window.addEventListener('focus', function () {
++    if (!S.booted) return;
++    if (Date.now() - S.lastRefreshStartAt < 800) return; // 仅去抖重复聚焦，不是轮询
++    A.ds.refresh('focus');
++  });
++
++  A.ds.start = function () {
++    S.booted = true;
++    if (A.ui && A.ui.render) A.ui.render({ top: true });
++    return A.ds.refresh('init');
++  };
++})();
+\ No newline at end of file
+diff --git a/03-自动化/site/auto/assets/demo-views.js b/03-自动化/site/auto/assets/demo-views.js
+new file mode 100644
+index 0000000..df9f17b
+--- /dev/null
++++ b/03-自动化/site/auto/assets/demo-views.js
+@@ -0,0 +1,669 @@
++/* 自动化任务管理 · 原型 · 四菜单视图（demo-views.js）
++ * 由基线 site/auto 的 ui-tasks / ui-templates / ui-schedule / ui-runs / real-runs 视图增量适配而来：
++ * 四菜单信息架构不变；数据一律来自演示会话投影（A.ds），只读展示，不写状态、不发起动作、不启动定时器。
++ * 所有文本经 A.esc 纯文本安全渲染。
++ */
++(function () {
++  'use strict';
++  const A = window.ATP;
++  const ui = A.ui;
++  const esc = A.esc;
++  const P = A.presets;
++  const S = A.ds;
++  const DV = (A.dv = {
++    runs: { tab: 'list', q: '', scenario: '', status: '', kind: '' },
++    lookup: { op: '', ran: false },
++    tpls: { kind: '', q: '' },
++    lastJobKey: null,
++    linked: false
++  });
++
++  /* ---------- 小工具 ---------- */
++  function badge(text, kind) { return ui.badge(text, kind); }
++  function norm(s) { s = s === undefined || s === null ? '' : String(s).toLowerCase(); return s || 'pending'; }
++  function statusBadge(st) { const i = A.ds.statusInfo(norm(st)); return ui.badge(i.label, i.kind); }
++  function scenarioBadge(code) {
++    if (!code) return badge('场景未标注', 'b-gray');
++    const sc = P.SCENARIOS[code];
++    return ui.badge(sc ? sc.label + '（' + code + '）' : code, code === 'promo' ? 'b-blue' : code === 'trial' ? 'b-violet' : 'b-gray');
++  }
++  function jsonBox(o) { return '<pre class="jsonbox">' + esc(A.ds.jsonText(o)) + '</pre>'; }
++  function srcBadge(job) {
++    return job.orchestrated ? badge('编排底层作业 · 无独立周期', 'b-violet') : badge('按需动作作业', 'b-blue');
++  }
++  function receiptShort(job) {
++    if (job.unknown) return job.verified ? '回执未知 · 已核实' : '回执未知 · 待核实';
++    if (job.verified) return '曾回执未知 · 已核实';
++    if (job.receipts.length) {
++      const r = job.receipts[job.receipts.length - 1];
++      const head = r.receipt_id ? ('回执 ' + r.receipt_id) : (r.receipt_status ? ('回执状态 ' + r.receipt_status) : '已有回执记录');
++      return head;
++    }
++    if (job.status === 'succeeded') return '已完成（事件未带回执号）';
++    return A.ds.statusInfo(job.status).label;
++  }
++  function receiptBadge(job) {
++    if (job.unknown) return job.verified ? badge('回执未知 · 已核实', 'b-green') : badge('回执未知 · 待核实', 'b-amber');
++    if (job.verified) return badge('曾回执未知 · 已核实', 'b-green');
++    if (job.receipts.length) return badge(receiptShort(job), job.status === 'failed' ? 'b-red' : 'b-green');
++    return badge(receiptShort(job), job.status === 'succeeded' ? 'b-green' : job.status === 'failed' ? 'b-red' : 'b-gray');
++  }
++  function receiptText(job) {
++    if (job.verified && job.verifiedBy) {
++      const v = job.verifiedBy;
++      return '回执未知 → 已核实（按原操作号查回 seq ' + v._seq + '：' + A.ds.statusInfo(norm(v.status)).label + '）';
++    }
++    if (job.unknown) {
++      if (job.verified) return '回执未知 → 已核实（seq ' + job.verifiedBy._seq + '：' + A.ds.statusInfo(norm(job.verifiedBy.status)).label + '）';
++      return '回执未知 · 待核实（先核实，不重试、不重发）';
++    }
++    if (job.receipts.length) {
++      const r = job.receipts[job.receipts.length - 1];
++      return (r.receipt_id ? '回执 ' + r.receipt_id : '已有回执记录') + (r.receipt_status ? '（回执状态 ' + r.receipt_status + '）' : '');
++    }
++    if (job.status === 'succeeded') return '已完成（事件未带回执号）';
++    return A.ds.statusInfo(job.status).label;
++  }
++  function kpi(v, label, id) {
++    return '<div class="k"' + (id ? ' id="' + esc(id) + '"' : '') + '><b>' + esc(String(v)) + '</b><span>' + esc(label) + '</span></div>';
++  }
++  function staleNote() {
++    if (S.status === 'error' && S.state) {
++      return '<div class="note err" style="margin-bottom:8px" id="staleNote"><b>重读失败</b>：' + esc(S.error) + '。以下为上次成功快照（revision ' + esc(String(S.loadedRevision)) + ' · clock ' + esc(S.loadedClock || '—') + '），<b>不代表最新状态</b>。</div>';
++    }
++    return '';
++  }
++  function gate(c) {
++    if (S.status === 'error' && !S.state) {
++      c.innerHTML = '<div class="note err" id="dsGateErr"><b>读取演示会话失败</b>：' + esc(S.error) + '。' +
++        '本页不伪造、不回退旧原型模拟数据，也不转发任何旧服务端口；请确认 01 演示服务已提供同源 <span class="mono">GET /demo/v1/state</span>。' +
++        '<div style="margin-top:8px"><button class="btn small primary" data-act="d-refresh">重读演示状态</button></div></div>';
++      return true;
++    }
++    if (!S.state) {
++      c.innerHTML = '<div class="note" id="dsGateLoading">正在读取演示会话（<span class="mono">GET /demo/v1/state</span>）…</div>';
++      return true;
++    }
++    return false;
++  }
++
++  /* ================= 验证口径汇总（A 每周 50 台 / B 分两批 / 改数取最新事件 / 重复事件不重复计数） ================= */
++  function summaryHtml() {
++    const mg = S.merge;
++    let h = '<div class="section-title" style="margin-top:4px">验证口径（由演示会话最新事件投影）</div>';
++    h += '<div class="note info" id="verifyCounts"><b>计数去重（不重复计数）</b>：原始事件 ' + mg.rawCount + ' 条 → 按 event_id 去重后 <b>' + mg.uniqueCount + '</b> 条（同 event_id 重复送达已吸收 <b>' + mg.dupCount + '</b> 条）；作业 <b>' + S.jobs.length + '</b> 个（按 job_id / operation_id 去重）；操作号 <b>' + Object.keys(S.opEvents).length + '</b> 个。</div>';
++    h += '<div class="grid" style="margin-top:8px">';
++    S.summary.checks.forEach(function (ch) {
++      let b;
++      if (!ch.event) b = badge('尚无事件', 'b-gray');
++      else if (ch.ok === true) b = badge('与基准口径一致', 'b-green');
++      else if (ch.ok === false) b = badge('与基准不一致 · 按最新事件展示', 'b-amber');
++      else b = badge('事件输出未含可比对字段', 'b-gray');
++      h += '<div class="card tight" data-check="' + esc(ch.key) + '">' +
++        '<div class="row"><b>' + esc(ch.title) + '</b>' + b + '</div>' +
++        '<div class="small" style="margin-top:4px">' +
++        (ch.event ? ('最新实际：<b>' + esc(ch.actualText || '（输出未解析出口径字段，见作业详情 outputs）') + '</b>') : '<span class="muted">尚未出现该模板带 outputs 的事件</span>') +
++        '</div>' +
++        '<div class="small muted">基准口径：' + esc(ch.expected) + '</div>' +
++        (ch.event ? '<div class="small muted">采用最新事件：<span class="mono">' + esc(ch.event.event_id) + '</span>（seq ' + esc(String(ch.event.seq)) + '）· op <span class="mono">' + esc(ch.event.operation_id || '—') + '</span>' +
++          (ch.event.plan_version ? ' · plan_version ' + esc(ch.event.plan_version) : '') +
++          (ch.event.revision_no !== undefined && ch.event.revision_no !== null ? ' · revision_no ' + esc(String(ch.event.revision_no)) : '') +
++          (ch.event.dup ? ' · 同 event_id 重复 ' + ch.event.dup + ' 条已吸收' : '') + '</div>' : '') +
++        '</div>';
++    });
++    h += '</div>';
++    h += '<div class="small muted" style="margin-top:6px">汇总规则：同一模板/场景取 seq 最大的已归并事件（同 event_id 取最大 seq，旧 seq 仅保留历史）；改数后新事件 seq 更大，自动用最新事件；重复事件按 event_id 去重、按 job_id/operation_id 归并，不累加、不重复计数。</div>';
++    return h;
++  }
++
++  /* ================= 运行管理 ================= */
++  function jobsFiltered() {
++    const f = DV.runs;
++    const q = String(f.q || '').trim().toLowerCase();
++    return S.jobs.filter(function (j) {
++      if (f.scenario && j.scenario !== f.scenario) return false;
++      if (f.status) {
++        if (f.status === 'unknown_pending') { if (!(j.unknown && !j.verified)) return false; }
++        else if (j.status !== f.status) return false;
++      }
++      if (f.kind === 'orchestrated' && !j.orchestrated) return false;
++      if (f.kind === 'direct' && j.orchestrated) return false;
++      if (q) {
++        const blob = [j.job_id, j.primary_op, j.operation_ids.join(' '), j.templateName, j.flow_run_id, j.step_ids.join(' '), j.trace_id, j.scenario, j.week_label, j.capability_id].join(' ').toLowerCase();
++        if (blob.indexOf(q) < 0) return false;
++      }
++      return true;
++    });
++  }
++  function selOpts(list, cur) {
++    return list.map(function (o) {
++      return '<option value="' + esc(o.v) + '"' + (String(cur) === String(o.v) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
++    }).join('');
++  }
++  function renderRunsList() {
++    const f = DV.runs;
++    const list = jobsFiltered();
++    let h = '<div class="filters">' +
++      '<label class="field"><span>场景</span><select class="select" data-onchange="d-runs-scenario" id="fltScenario">' +
++      selOpts([{ v: '', label: '全部场景' }, { v: 'promo', label: 'A 双十一备料（promo）' }, { v: 'trial', label: 'B 新品试产（trial）' }], f.scenario) + '</select></label>' +
++      '<label class="field"><span>状态</span><select class="select" data-onchange="d-runs-status" id="fltStatus">' +
++      selOpts([{ v: '', label: '全部状态' }, { v: 'unknown_pending', label: '回执未知 · 待核实' }, { v: 'running', label: '执行中' }, { v: 'succeeded', label: '已完成' }, { v: 'failed', label: '失败' }, { v: 'unknown', label: '回执未知' }, { v: 'waiting', label: '等待中' }, { v: 'pending', label: '待执行' }, { v: 'cancelled', label: '已取消' }], f.status) + '</select></label>' +
++      '<label class="field"><span>来源</span><select class="select" data-onchange="d-runs-kind" id="fltKind">' +
++      selOpts([{ v: '', label: '全部来源' }, { v: 'orchestrated', label: '编排底层作业（无独立周期）' }, { v: 'direct', label: '按需动作作业' }], f.kind) + '</select></label>' +
++      '<label class="field"><span>关键字（job_id / operation_id / 流程 / 模板 / trace）</span><input class="input" id="fltQ" style="width:260px" data-onchange="d-runs-q" value="' + esc(f.q) + '" placeholder="输入后回车或失焦筛选"></label>' +
++      '<button class="btn small" data-act="d-runs-clear">清空筛选</button>' +
++      '<span class="small muted">显示 ' + list.length + ' / ' + S.jobs.length + ' 个作业</span></div>';
++    if (!S.jobs.length) {
++      return h + '<div class="empty" id="runsEmpty">演示会话尚无自动化作业事件（仅 payload 带 job_id 或 operation_id 的事件投影为作业；无编号的步骤不伪造作业）。</div>';
++    }
++    if (!list.length) return h + '<div class="empty" id="runsNoMatch">没有符合筛选条件的作业。</div>';
++    h += '<div class="table-wrap"><table class="table" id="runsTable"><thead><tr>' +
++      '<th>作业号 job_id</th><th>操作号 operation_id</th><th>动作模板（阶段）</th><th>来源</th><th>场景</th><th>状态</th><th>回执</th><th>时点（最近）</th><th>事件（去重/原始）</th></tr></thead><tbody>';
++    list.forEach(function (j) {
++      h += '<tr class="clickable" data-act="d-open-job" data-key="' + esc(j.key) + '" data-job="' + esc(j.job_id) + '" data-op="' + esc(j.primary_op) + '">' +
++        '<td class="mono small">' + (j.job_id ? esc(j.job_id) : '<span class="muted">（无 job_id）</span>') + '</td>' +
++        '<td class="mono small">' + esc(j.primary_op || '—') + (j.operation_ids.length > 1 ? '<br><span class="muted tiny">另有 ' + (j.operation_ids.length - 1) + ' 个操作号</span>' : '') + '</td>' +
++        '<td>' + esc(j.templateName) + (j.phase ? ' ' + badge(A.ds.phaseLabel(j.phase), 'b-gray') : '') + '</td>' +
++        '<td>' + srcBadge(j) + '</td>' +
++        '<td>' + scenarioBadge(j.scenario) + '</td>' +
++        '<td>' + statusBadge(j.status) + '</td>' +
++        '<td>' + receiptBadge(j) + '</td>' +
++        '<td class="mono small">' + esc(j.lastAt || '—') + '</td>' +
++        '<td class="small">' + j.mergeCount.unique + (j.mergeCount.absorbed ? ' <span class="muted">/ ' + j.mergeCount.raw + '（吸收重复 ' + j.mergeCount.absorbed + '）</span>' : '') + '</td></tr>';
++    });
++    h += '</tbody></table></div>';
++    return h;
++  }
++  function eventsMiniTable(evs) {
++    let h = '<div class="table-wrap short" style="margin-top:8px"><table class="table"><thead><tr><th>seq</th><th>阶段</th><th>状态</th><th>时点</th><th>摘要</th><th>event_id</th></tr></thead><tbody>';
++    evs.forEach(function (ev) {
++      const st = norm(ev.status);
++      h += '<tr><td class="mono small">' + ev._seq + '</td><td>' + esc(A.ds.phaseLabel(ev.phase)) + '</td><td>' + statusBadge(st) + '</td><td class="mono small">' + esc(ev.at || '—') + '</td><td class="small">' + esc(ev.summary || '') + '</td><td class="mono tiny">' + esc(ev._event_id) + '</td></tr>';
++    });
++    return h + '</tbody></table></div>';
++  }
++  function lookupResultHtml() {
++    const op = String(DV.lookup.op || '').trim();
++    if (!DV.lookup.ran && !op) return '<div class="note">输入操作号 operation_id 后回查：展示该操作号所属作业的阶段、输入、输出、时点与回执（只读投影，不重发、不新建作业）。</div>';
++    if (!op) return '<div class="note warn">请输入操作号 operation_id。</div>';
++    const job = A.ds.findJobByOp(op);
++    if (job) {
++      return '<div class="card" id="lookupResult" data-lookup-op="' + esc(op) + '" data-lookup-job="' + esc(job.key) + '"><div class="row">' +
++        badge('命中作业', 'b-green') + statusBadge(job.status) + receiptBadge(job) + srcBadge(job) + scenarioBadge(job.scenario) +
++        '<span class="grow"></span><button class="btn small primary" data-act="d-open-job" data-key="' + esc(job.key) + '">打开完整详情</button></div>' +
++        '<div class="kv" style="margin-top:8px">' +
++        '<dt>作业号 job_id</dt><dd class="mono">' + esc(job.job_id || '—') + '</dd>' +
++        '<dt>操作号 operation_id</dt><dd class="mono">' + esc(op) + (job.operation_ids.length > 1 ? ' <span class="muted small">（该作业共 ' + job.operation_ids.length + ' 个操作号）</span>' : '') + '</dd>' +
++        '<dt>动作模板 / 阶段</dt><dd>' + esc(job.templateName) + ' <span class="muted">·</span> ' + esc(A.ds.phaseLabel(job.phase)) + '（phase ' + esc(job.phase || '—') + '）</dd>' +
++        '<dt>来源</dt><dd>' + (job.orchestrated ? '编排底层作业（保留，无独立周期）' : '按需动作作业') + (job.flow_run_id ? ' · flow_run_id <span class="mono">' + esc(job.flow_run_id) + '</span>' : '') + '</dd>' +
++        '<dt>时点</dt><dd class="mono small">' + esc(job.firstAt || '—') + ' → ' + esc(job.lastAt || '—') + '</dd>' +
++        '<dt>回执</dt><dd>' + esc(receiptText(job)) + '</dd>' +
++        '</div>' +
++        '<div class="row" style="margin-top:8px"><button class="btn small" data-act="d-open-job" data-key="' + esc(job.key) + '">查看各阶段输入、输出与回执</button>' +
++        (job.unknown && !job.verified ? '<button class="btn small warn" data-act="d-verify" data-op="' + esc(op) + '">核实（按原操作号只读回查）</button>' : '') + '</div></div>' +
++        eventsMiniTable(job.events);
++    }
++    const evs = A.ds.eventsByOp(op);
++    if (evs.length) {
++      return '<div class="note warn" id="lookupResult" data-lookup-op="' + esc(op) + '"><b>该操作号在演示会话中有事件，但未产生自动化作业</b>：操作号 <span class="mono">' + esc(op) + '</span> 共 ' + evs.length + ' 条事件。' +
++        '自动化只记录事实、不为纯判断/触发受理伪造作业，也不自动重发。</div>' + eventsMiniTable(evs);
++    }
++    return '<div class="note err" id="lookupResult" data-lookup-op="' + esc(op) + '"><b>查无记录</b>：演示会话中没有操作号 <span class="mono">' + esc(op) + '</span> 的事件。本页不伪造作业、不自动重发、不转发旧服务端口。</div>';
++  }
++  function renderLookup() {
++    let h = '<div class="row"><input class="input mono" id="lkOp" style="width:340px" placeholder="操作号 operation_id，例如 op:promo:cap-backward:001" value="' + esc(DV.lookup.op) + '" data-onenter="d-lookup-run">' +
++      '<button class="btn primary" data-act="d-lookup-run" id="btnLookup">按操作号回查</button>' +
++      '<span class="small muted">仅查当前演示会话事件（GET /demo/v1/state 投影）；不重发、不新建作业</span>' +
++      (S.link.op && DV.lookup.op === S.link.op ? badge('来自深链参数 op=' + S.link.op, 'b-blue') : '') + '</div>';
++    h += '<div id="lookup-out" style="margin-top:10px">' + lookupResultHtml() + '</div>';
++    return h;
++  }
++  function renderRuns(c) {
++    if (gate(c)) return;
++    let h = staleNote();
++    h += '<div class="realbar" id="demoSourceBar"><span class="lbl"><b>数据源</b></span>' +
++      badge('演示会话 · GET /demo/v1/state（只读投影）', 'b-blue') + badge('模拟', 'b-amber') +
++      '<span class="small muted">仅 01 服务写状态；旧作业真实服务入口已移除（不请求任何旧端口）；本页不提交作业、不重试、不重发、不取消</span>' +
++      '<span class="grow"></span><span class="small muted" id="runsLoaded">最近成功读取：clock ' + esc(S.loadedClock || '—') + ' · revision ' + esc(String(S.loadedRevision === null ? '—' : S.loadedRevision)) + '</span>' +
++      '<button class="btn small" data-act="d-refresh">重读</button></div>';
++    h += summaryHtml();
++    h += '<div class="tabs" style="margin-top:14px">' +
++      '<button class="tab' + (DV.runs.tab === 'list' ? ' active' : '') + '" data-act="d-runs-tab" data-tab="list" id="tabJobs">作业列表（按 job_id）' + (S.jobs.length ? '（' + S.jobs.length + '）' : '') + '</button>' +
++      '<button class="tab' + (DV.runs.tab === 'lookup' ? ' active' : '') + '" data-act="d-runs-tab" data-tab="lookup" id="tabLookup">操作号回查（operation_id）</button></div>';
++    h += DV.runs.tab === 'lookup' ? renderLookup() : renderRunsList();
++    c.innerHTML = h;
++  }
++
++  function rawJobView(job) {
++    return {
++      job_id: job.job_id, operation_ids: job.operation_ids, primary_operation_id: job.primary_op,
++      template: job.templateId || null, template_name: job.templateName, scenario: job.scenario, trace_id: job.trace_id,
++      orchestrated: job.orchestrated, flow_run_id: job.flow_run_id || null, step_ids: job.step_ids,
++      material: job.material || null, plant: job.plant || null, vendor: job.vendor || null, week_label: job.week_label || null,
++      plan_version: job.plan_version || null, strategy_id: job.strategy_id || null, revision_no: job.revision_no === undefined ? null : job.revision_no,
++      capability_id: job.capability_id || null, instance_id: job.instance_id || null,
++      status: job.status, unknown: job.unknown, verified: job.verified, receipts: job.receipts,
++      events: job.events.map(function (ev) { return { event_id: ev._event_id, seq: ev._seq, phase: ev.phase, status: ev.status, at: ev.at, summary: ev.summary, dup: ev._dup || 0, payload: ev.payload }; }),
++      merge: job.mergeCount
++    };
++  }
++  function jobDrawerHtml(job) {
++    let h = '<div class="row">' + badge(job.templateName, 'b-blue') + statusBadge(job.status) + receiptBadge(job) + srcBadge(job) + scenarioBadge(job.scenario) +
++      '<span class="badge b-amber">演示会话 · 模拟</span><span class="grow"></span><span class="mono small">' + esc(job.job_id || job.primary_op) + '</span></div>';
++    h += '<div class="note" style="margin-top:8px">只读投影：作业来自演示会话事件（GET <span class="mono">/demo/v1/state</span>）；同 event_id 按 seq 归并并保留历史，重复送达只计一次。本页不提交、不重试、不重发、不取消、不建调度、不启动真实作业。</div>';
++    if (job.verified && job.verifiedBy) {
++      const vb = job.verifiedBy;
++      h += '<div class="note ok" id="unknownResolved" style="margin-top:8px"><b>曾回执未知 → 已核实</b>：后续事件 seq ' + vb._seq + '（<span class="mono">' + esc(vb._event_id) + '</span>，' + esc(vb.at || '') + '）给出“' + esc(A.ds.statusInfo(norm(vb.status)).label) + '”。核实仅按原操作号查回原作业，未重试、未重发、未新建作业。</div>';
++    } else if (job.unknown) {
++      const op = job.primary_op;
++      const v = S.verifications[op];
++      {
++        h += '<div class="note warn" id="unknownPending" style="margin-top:8px"><b>回执未知 · 先核实</b>：不重试、不重发、不新建操作号。核实方式：按原 operation_id <span class="mono">' + esc(op) + '</span> 重新读取演示会话并查找原作业回执。 ' +
++          '<button class="btn small warn" data-act="d-verify" data-op="' + esc(op) + '" id="btnVerify">核实（按原操作号只读回查）</button>' +
++          (v ? '<div class="small" style="margin-top:6px" id="verifyResult"><b>核实结果（' + esc(v.at) + '）：</b>' + (v.prefix ? esc(v.prefix) + ' ' : '') + esc(v.short) + '</div>' : '') + '</div>';
++      }
++    }
++    h += '<div class="section-title">作业身份与关联编号</div><div class="kv">' +
++      '<dt>作业号 job_id</dt><dd class="mono">' + (job.job_id ? esc(job.job_id) : '<span class="muted">（事件未带 job_id，按 operation_id 归并）</span>') + '</dd>' +
++      '<dt>操作号 operation_id</dt><dd class="mono small">' + job.operation_ids.map(function (op) { return esc(op) + (op === job.primary_op ? ' <span class="badge b-gray">最新</span>' : ''); }).join('<br>') + '</dd>' +
++      '<dt>动作模板 / 阶段</dt><dd>' + esc(job.templateName) + (job.templateId ? ' <span class="mono tiny muted">' + esc(job.templateId) + '</span>' : '') + ' · ' + esc(A.ds.phaseLabel(job.phase)) + '（phase ' + esc(job.phase || '—') + '）</dd>' +
++      '<dt>来源</dt><dd>' + (job.orchestrated ? '编排步骤底层作业（保留底层作业；<b>无独立周期</b>，不建调度任务）' : '主线/按需动作作业') + '</dd>' +
++      '<dt>flow_run_id</dt><dd class="mono small">' + (job.flow_run_id ? esc(job.flow_run_id) + ' <button class="btn small" data-act="d-open-flow" data-flow="' + esc(job.flow_run_id) + '">查看流程</button>' : '<span class="muted">（空：非编排步骤调用）</span>') + '</dd>' +
++      '<dt>step_id</dt><dd class="mono small">' + esc(job.step_ids.join('、') || '—') + '</dd>' +
++      '<dt>capability / instance</dt><dd class="mono small">' + esc(job.capability_id || '—') + ' / ' + esc(job.instance_id || '—') + '</dd>' +
++      '<dt>trace_id</dt><dd class="mono small">' + esc(job.trace_id || '—') + '</dd>' +
++      '<dt>场景</dt><dd>' + scenarioBadge(job.scenario) + (job.week_label ? ' · 期次 <span class="mono">' + esc(job.week_label) + '</span>' : '') + '</dd>' +
++      '<dt>物料 / 工厂 / OEM</dt><dd class="mono small">' + esc(job.material || '—') + ' / ' + esc(job.plant || '—') + ' / ' + esc(job.vendor || '—') + '</dd>' +
++      '<dt>版本口径</dt><dd class="small">plan_version <span class="mono">' + esc(job.plan_version || '—') + '</span> · strategy_id <span class="mono">' + esc(job.strategy_id || '—') + '</span> · revision_no <span class="mono">' + esc(job.revision_no === undefined || job.revision_no === null ? '—' : String(job.revision_no)) + '</span></dd>' +
++      '<dt>时点</dt><dd class="mono small">首次 ' + esc(job.firstAt || '—') + ' → 最近 ' + esc(job.lastAt || '—') + '</dd>' +
++      '<dt>事件口径</dt><dd class="small">去重后 ' + job.mergeCount.unique + ' 条 / 原始 ' + job.mergeCount.raw + ' 条（吸收同 event_id 重复送达 ' + job.mergeCount.absorbed + ' 条，不重复计数）</dd>' +
++      '</div>';
++
++    h += '<div class="section-title">各阶段事件（按 seq · ' + job.events.length + ' 条）</div>';
++    job.events.forEach(function (ev) {
++      const p = ev._p || {};
++      const st = norm(ev.status);
++      const si = A.ds.statusInfo(st);
++      const cls = st === 'succeeded' ? ' ok' : st === 'failed' ? ' bad' : (st === 'unknown' || st === 'waiting' || st === 'running') ? ' warn' : '';
++      h += '<div class="attempt' + cls + '" data-event="' + esc(ev._event_id) + '" data-seq="' + ev._seq + '">' +
++        '<div class="row"><span class="mono small">seq ' + ev._seq + ' · ' + esc(ev.at || '—') + '</span>' + badge(A.ds.phaseLabel(ev.phase), 'b-blue') + ui.badge(si.label, si.kind) +
++        (p.operation_id ? '<span class="mono tiny muted">op ' + esc(String(p.operation_id)) + '</span>' : '') +
++        (p.receipt_id ? badge('回执 ' + String(p.receipt_id), 'b-gray') : '') +
++        (ev._dup ? badge('同 event_id 重复送达 ' + ev._dup + ' 条已吸收', 'b-gray') : '') +
++        '<span class="grow"></span><span class="mono tiny muted">' + esc(ev._event_id) + '</span></div>' +
++        '<div class="small" style="margin-top:2px">' + esc(ev.summary || '（无摘要）') + '</div>';
++      if (ev._history && ev._history.length > 1) {
++        h += '<details class="adv" style="margin-top:4px"><summary>同 event_id 归并历史（' + ev._history.length + ' 条，按 seq 保留、不覆盖）</summary>' +
++          ev._history.map(function (x) {
++            return '<div class="small"><span class="mono">seq ' + x.seq + ' · ' + esc(x.at || '') + '</span> · ' + esc(A.ds.statusInfo(norm(x.status)).label) + ' · ' + esc(x.summary || '') + '</div>';
++          }).join('') + '</details>';
++      }
++      if (p.inputs !== undefined && p.inputs !== null) h += '<details class="adv" style="margin-top:4px"><summary>本阶段输入 inputs</summary>' + jsonBox(p.inputs) + '</details>';
++      if (p.outputs !== undefined && p.outputs !== null) h += '<details class="adv" style="margin-top:4px"' + (ev === job.latest ? ' open' : '') + '><summary>本阶段输出 outputs</summary>' + jsonBox(p.outputs) + '</details>';
++      if (p.evidence !== undefined && p.evidence !== null) h += '<details class="adv" style="margin-top:4px"><summary>证据 evidence</summary>' + jsonBox(p.evidence) + '</details>';
++      h += '</div>';
++    });
++
++    h += '<div class="section-title">最新输入 inputs</div>';
++    if (job.inputs !== undefined) {
++      h += '<div class="small muted">来自事件 <span class="mono">' + esc(job.inputEv._event_id) + '</span> · seq ' + job.inputEv._seq + ' · ' + esc(job.inputEv.at || '') + '</div>' + jsonBox(job.inputs);
++    } else h += '<div class="note">尚无输入记录（事件未带 payload.inputs）。</div>';
++
++    h += '<div class="section-title">最新输出 outputs</div>';
++    if (job.outputs !== undefined) {
++      h += '<div class="small muted">来自事件 <span class="mono">' + esc(job.outputEv._event_id) + '</span> · seq ' + job.outputEv._seq + ' · ' + esc(job.outputEv.at || '') + '</div>' + jsonBox(job.outputs);
++    } else h += '<div class="note">尚无输出记录（当前状态：' + esc(A.ds.statusInfo(job.status).label) + '）。</div>';
++
++    h += '<div class="section-title">回执（' + job.receipts.length + '）</div>';
++    if (!job.receipts.length) {
++      h += '<div class="note">尚无回执记录。' + (job.unknown ? ' 回执未知：先核实，不重试、不重发。' : '') + '</div>';
++    } else {
++      job.receipts.forEach(function (r) {
++        const si = A.ds.statusInfo(r.status);
++        h += '<div class="attempt' + (r.status === 'succeeded' ? ' ok' : r.status === 'failed' ? ' bad' : '') + '">' +
++          '<div class="row"><span class="mono small">seq ' + r.seq + ' · ' + esc(r.at || '—') + '</span>' +
++          badge('回执 ' + (r.receipt_id || '—'), 'b-gray') +
++          (r.receipt_status ? badge('回执状态 ' + r.receipt_status, 'b-gray') : '') +
++          ui.badge(si.label, si.kind) + (r.verified ? badge('已在事件中核实', 'b-green') : '') + '</div>' +
++          (r.receipt !== null && r.receipt !== undefined ? jsonBox(r.receipt) : '') +
++          (r.evidence !== undefined && r.evidence !== null ? '<details class="adv"><summary>回执关联证据 evidence</summary>' + jsonBox(r.evidence) + '</details>' : '') +
++          '</div>';
++      });
++    }
++    if (job.flow_run_id) {
++      h += '<div class="section-title">关联流程</div><div class="note">flow_run_id <span class="mono">' + esc(job.flow_run_id) + '</span> · ' +
++        '<button class="btn small" data-act="d-open-flow" data-flow="' + esc(job.flow_run_id) + '">查看关联流程事件（只读）</button> ' +
++        '<span class="small muted">流程属于 Agent 编排；自动化仅保留底层作业，不另建第二条主流程。</span></div>';
++    }
++    h += '<details class="adv" style="margin-top:10px"><summary>作业原始投影（JSON，供复核）</summary>' + jsonBox(rawJobView(job)) + '</details>';
++    return h;
++  }
++  function openJob(key) {
++    const job = S.jobByKey[key];
++    if (!job) { ui.toast('该作业不在当前演示会话快照中（可能已被重置）', 'err'); ui.closeDrawer(); return; }
++    DV.lastJobKey = key;
++    const footer = '<button class="btn" data-act="drawer-close">关闭</button>' +
++      (job.primary_op ? '<button class="btn small" data-act="d-lookup-op" data-op="' + esc(job.primary_op) + '">按操作号回查</button>' : '');
++    ui.openDrawer({ title: '作业详情 · ' + (job.job_id || job.primary_op), html: jobDrawerHtml(job), footer: footer, wide: true });
++  }
++
++  function openFlow(flowRunId) {
++    const f = S.flows[flowRunId];
++    if (!f) { ui.toast('演示会话中未找到该流程实例', 'err'); return; }
++    let h = '<div class="row">' + badge('流程实例 flow_run_id', 'b-gray') + '<span class="mono">' + esc(flowRunId) + '</span>' + f.scenarios.map(scenarioBadge).join('') +
++      '<span class="grow"></span>' + badge('只读引用 · 编排流程', 'b-violet') + '</div>';
++    h += '<div class="note" style="margin-top:8px">流程属于 Agent 编排（02），本页只读引用演示会话事件；<b>流程节点回执不另建第二条主流程</b>。带 job_id / operation_id 的步骤为自动化底层作业，保留底层作业、无独立周期；无编号的步骤不伪造作业。</div>';
++    h += '<div class="kv" style="margin-top:8px"><dt>流程实例</dt><dd class="mono">' + esc(flowRunId) + '</dd>' +
++      '<dt>阶段顺序</dt><dd>' + f.phases.map(function (x) { return esc(A.ds.phaseLabel(x)); }).join(' → ') + '</dd>' +
++      '<dt>trace_id</dt><dd class="mono small">' + esc(f.traces.join('、') || '—') + '</dd>' +
++      '<dt>关联作业 job_id</dt><dd class="mono small">' + (f.jobIds.length ? f.jobIds.map(function (jid) { const j = S.jobs.find(function (x) { return x.job_id === jid; }); return j ? '<button class="btn small" data-act="d-open-job" data-key="' + esc(j.key) + '">' + esc(jid) + '</button>' : esc(jid); }).join(' ') : '<span class="muted">—</span>') + '</dd>' +
++      '<dt>时点</dt><dd class="mono small">' + esc(f.firstAt || '—') + ' → ' + esc(f.lastAt || '—') + '</dd></div>';
++    h += '<div class="section-title">流程事件（' + f.events.length + ' 条，按 seq）</div>';
++    f.events.forEach(function (ev) {
++      const p = ev._p || {};
++      const st = norm(ev.status);
++      const si = A.ds.statusInfo(st);
++      const cls = st === 'succeeded' ? ' ok' : st === 'failed' ? ' bad' : (st === 'unknown' || st === 'waiting') ? ' warn' : '';
++      h += '<div class="attempt' + cls + '"><div class="row"><span class="mono small">seq ' + ev._seq + ' · ' + esc(ev.at || '—') + '</span>' + badge(A.ds.phaseLabel(ev.phase), 'b-blue') + ui.badge(si.label, si.kind) +
++        (p.step_id ? '<span class="mono tiny muted">step ' + esc(String(p.step_id)) + '</span>' : '') +
++        (p.job_id ? '<span class="mono tiny muted">job ' + esc(String(p.job_id)) + '</span>' : '') +
++        (p.operation_id ? '<span class="mono tiny muted">op ' + esc(String(p.operation_id)) + '</span>' : '') +
++        '<span class="grow"></span><span class="mono tiny muted">' + esc(ev._event_id) + '</span></div>' +
++        '<div class="small" style="margin-top:2px">' + esc(ev.summary || '（无摘要）') + '</div></div>';
++    });
++    ui.openDrawer({ title: '关联流程实例（只读）· ' + flowRunId, html: h, footer: '<button class="btn" data-act="drawer-close">关闭</button>', wide: true });
++  }
++
++  /* ================= 调度管理 ================= */
++  function renderSchedule(c) {
++    if (gate(c)) return;
++    let h = staleNote();
++    h += '<div class="note info" id="schedRuleNote"><b>调度规则（演示）</b>：① 编排动作只保留底层作业，<b>无独立周期</b>（不建调度任务）；② 「策略运行监控（按周）」<b>仅在启用后建 1 条调度</b>（重复启用/重复事件不新增）；③ 主线每次<b>推进一周</b>生成 1 条本期触发及关联流程（phase=monitor 事件；同周重复事件按周归并，不重复计数）。不启动真实定时器。</div>';
++    const pend = S.jobs.filter(function (j) { return j.unknown && !j.verified; }).length;
++    const orch = S.jobs.filter(function (j) { return j.orchestrated; });
++    h += '<div class="kpi" style="margin-top:10px">' +
++      kpi(S.schedules.length, '周期调度（启用后）', 'kpiSched') +
++      kpi(orch.length, '编排底层作业（无独立周期）', 'kpiOrch') +
++      kpi(S.triggers.length, '本期触发（推进一周）', 'kpiTrig') +
++      kpi(pend, '回执未知待核实', 'kpiPend') + '</div>';
++
++    h += '<div class="section-title">调度任务（周期任务）</div>';
++    if (!S.schedules.length) {
++      h += '<div class="note warn" id="schedNotEnabled"><b>监控未启用：调度 0 条</b>。启用事件（phase=enable，或 plan_confirm 且 payload.track / schedule=weekly 等配置跟踪）到达后，仅创建 1 条「策略运行监控（按周）」调度；未启用前不预建调度。</div>';
++    } else {
++      h += '<div class="table-wrap short"><table class="table" id="schedTable"><thead><tr><th>调度号</th><th>名称</th><th>关联模板</th><th>触发规则</th><th>创建依据（启用事件）</th><th>本期触发</th><th>关联流程</th><th>状态</th></tr></thead><tbody>';
++      S.schedules.forEach(function (s) {
++        h += '<tr><td class="mono small">' + esc(s.id) + '</td>' +
++          '<td><b>' + esc(s.name) + '</b><br><span class="small muted">仅此 1 条（count=' + s.count + '；启用事件 ' + S.enableEvents.length + ' 条，重复不新增）</span></td>' +
++          '<td class="mono small">' + esc(s.templateId) + '</td>' +
++          '<td class="small">' + esc(s.rule) + '</td>' +
++          '<td class="small">' + (s.enabledBy ? '<span class="mono">' + esc(s.enabledBy) + '</span> @ ' + esc(s.createdAt) : '<span class="muted">由 monitor 事件推断（未见启用事件）</span>') + '</td>' +
++          '<td class="small">' + s.triggers + ' 条</td><td class="small">' + s.flows + ' 个</td>' +
++          '<td>' + badge(s.status, 'b-green') + badge('模拟', 'b-amber') + '</td></tr>';
++      });
++      h += '</tbody></table></div>';
++    }
++
++    h += '<div class="section-title">编排动作 → 底层作业（保留底层作业 · 无独立周期）</div>';
++    if (!orch.length) {
++      h += '<div class="note" id="orchEmpty">尚未出现编排步骤产生的底层作业事件（事件带 flow_run_id / step_id 且带 job_id / operation_id）。</div>';
++    } else {
++      h += '<div class="table-wrap"><table class="table" id="orchTable"><thead><tr><th>作业号 job_id</th><th>操作号 operation_id</th><th>动作模板</th><th>flow_run_id / step_id</th><th>状态</th><th>回执</th><th>时点</th><th>调度</th></tr></thead><tbody>';
++      orch.forEach(function (j) {
++        h += '<tr class="clickable" data-act="d-open-job" data-key="' + esc(j.key) + '" data-job="' + esc(j.job_id) + '" data-op="' + esc(j.primary_op) + '">' +
++          '<td class="mono small">' + (j.job_id ? esc(j.job_id) : '<span class="muted">（无 job_id）</span>') + '</td>' +
++          '<td class="mono small">' + esc(j.primary_op || '—') + '</td><td>' + esc(j.templateName) + '</td>' +
++          '<td class="mono small">' + esc(j.flow_run_id || '—') + '<br><span class="muted">' + esc(j.step_ids.join('、') || '—') + '</span></td>' +
++          '<td>' + statusBadge(j.status) + '</td><td>' + receiptBadge(j) + '</td><td class="mono small">' + esc(j.lastAt || '—') + '</td>' +
++          '<td>' + badge('无独立周期', 'b-gray') + '</td></tr>';
++      });
++      h += '</tbody></table></div>';
++    }
++
++    h += '<div class="section-title">本期触发（推进一周 → 本期触发 + 关联流程）</div>';
++    if (!S.triggers.length) {
++      h += '<div class="note" id="trigEmpty">尚无本期触发：主线“推进一周”产生 phase=monitor 事件（带 week_label、flow_run_id、job_id、operation_id、回执）后在此展示；未进入该步不预造记录。</div>';
++    } else {
++      h += '<div class="table-wrap"><table class="table" id="trigTable"><thead><tr><th>期次 week_label</th><th>状态</th><th>触发时点</th><th>关联流程 flow_run_id</th><th>作业 job_id</th><th>操作号 operation_id</th><th>回执</th><th>摘要</th></tr></thead><tbody>';
++      S.triggers.forEach(function (t) {
++        h += '<tr class="clickable" data-act="d-open-trigger" data-key="' + esc(t.key) + '">' +
++          '<td class="mono small">' + esc(t.week_label) + '</td><td>' + statusBadge(t.status) + (t.absorbed ? ' ' + badge('重复已吸收 ' + t.absorbed, 'b-gray') : '') + '</td>' +
++          '<td class="mono small">' + esc(t.at || '—') + '</td>' +
++          '<td class="mono small">' + (t.flow_run_id ? esc(t.flow_run_id) : '<span class="muted">（空）</span>') + '</td>' +
++          '<td class="mono small">' + (t.job_id ? esc(t.job_id) : '<span class="muted">（空）</span>') + '</td>' +
++          '<td class="mono small">' + (t.operation_id ? esc(t.operation_id) : '<span class="muted">（空）</span>') + '</td>' +
++          '<td class="small">' + (t.receipt_id ? '<span class="mono">' + esc(t.receipt_id) + '</span>' : '<span class="muted">—</span>') + (t.receipt_status ? ' ' + badge(t.receipt_status, t.receipt_status === 'unknown' ? 'b-amber' : 'b-gray') : '') + (t.status === 'unknown' && !t.receipt_id ? ' ' + badge('回执未知 · 先核实', 'b-amber') : '') + '</td>' +
++          '<td class="small">' + esc(t.summary || '—') + '</td></tr>';
++      });
++      h += '</tbody></table></div>';
++    }
++    c.innerHTML = h;
++  }
++
++  function openTrigger(key) {
++    const t = S.triggers.find(function (x) { return x.key === key; });
++    if (!t) { ui.toast('该本期触发不在当前演示会话快照中', 'err'); return; }
++    const si = A.ds.statusInfo(t.status);
++    const job = t.operation_id ? A.ds.findJobByOp(t.operation_id) : (t.job_id ? S.jobs.find(function (j) { return j.job_id === t.job_id; }) : null);
++    let h = '<div class="row">' + badge('本期触发', 'b-teal') + badge('期次 ' + t.week_label, 'b-blue') + ui.badge(si.label, si.kind) + badge('演示会话 · 模拟', 'b-amber') +
++      '<span class="grow"></span><span class="mono small">' + esc(t.event_id) + '</span></div>';
++    h += '<div class="note" style="margin-top:8px">主线“推进一周”→ 生成 1 条本期触发（phase=monitor）及关联流程 flow_run_id；同一期次重复事件按周归并、不重复计数；流程节点回执不另建第二条主流程。' +
++      (t.absorbed ? ' 本期已吸收同 event_id 重复送达 ' + t.absorbed + ' 条。' : '') + '</div>';
++    h += '<div class="kv" style="margin-top:8px">' +
++      '<dt>期次 week_label</dt><dd class="mono">' + esc(t.week_label) + '</dd>' +
++      '<dt>触发时点 at</dt><dd class="mono small">' + esc(t.at || '—') + '</dd>' +
++      '<dt>状态</dt><dd>' + ui.badge(si.label, si.kind) + '</dd>' +
++      '<dt>关联流程 flow_run_id</dt><dd class="mono">' + (t.flow_run_id ? esc(t.flow_run_id) : '<span class="muted">（空）</span>') +
++      (t.flow_run_id && S.flows[t.flow_run_id] ? ' <button class="btn small" data-act="d-open-flow" data-flow="' + esc(t.flow_run_id) + '">查看关联流程事件</button>' : '') + '</dd>' +
++      '<dt>作业 job_id</dt><dd class="mono">' + (t.job_id ? esc(t.job_id) : '<span class="muted">（空）</span>') + (job ? ' <button class="btn small" data-act="d-open-job" data-key="' + esc(job.key) + '">打开作业详情</button>' : '') + '</dd>' +
++      '<dt>操作号 operation_id</dt><dd class="mono">' + (t.operation_id ? esc(t.operation_id) : '<span class="muted">（空）</span>') + '</dd>' +
++      '<dt>回执</dt><dd>' + (t.receipt_id ? '<span class="mono small">' + esc(t.receipt_id) + '</span>' : '') + (t.receipt_status ? ' ' + badge('回执状态 ' + t.receipt_status, t.receipt_status === 'unknown' ? 'b-amber' : 'b-gray') : '') +
++      (t.status === 'unknown' ? ' ' + badge('回执未知 · 先核实', 'b-amber') + ' <span class="small muted">不重试、不重发；按原 operation_id 查回原作业回执</span>' : '') +
++      (!t.receipt_id && !t.receipt_status && t.status !== 'unknown' ? '<span class="muted">尚无回执号（状态：' + esc(si.label) + '）</span>' : '') + '</dd>' +
++      '<dt>场景 / trace_id</dt><dd>' + scenarioBadge(t.scenario) + ' <span class="mono small">' + esc(t.trace_id || '—') + '</span></dd>' +
++      '<dt>摘要</dt><dd class="small">' + esc(t.summary || '—') + '</dd></div>';
++    h += '<div class="section-title">本期输入 inputs</div>' + (t.inputs !== undefined ? jsonBox(t.inputs) : '<div class="note">事件未带 inputs 字段。</div>');
++    h += '<div class="section-title">本期输出 outputs</div>' + (t.outputs !== undefined ? jsonBox(t.outputs) : '<div class="note">事件未带 outputs 字段。</div>');
++    if (t.receipt !== undefined && t.receipt !== null) h += '<div class="section-title">回执原文</div>' + jsonBox(t.receipt);
++    if (t.history && t.history.length > 1) {
++      h += '<details class="adv" style="margin-top:8px"><summary>同组事件历史（' + t.history.length + ' 条，按 seq）</summary>' +
++        t.history.map(function (x) { return '<div class="small"><span class="mono">seq ' + x._seq + ' · ' + esc(x.at || '') + '</span> · ' + esc(A.ds.statusInfo(norm(x.status)).label) + ' · ' + esc(x.summary || '') + '</div>'; }).join('') + '</details>';
++    }
++    let footer = '<button class="btn" data-act="drawer-close">关闭</button>';
++    if (job) footer += '<button class="btn small" data-act="d-open-job" data-key="' + esc(job.key) + '">作业详情</button>';
++    if (t.flow_run_id && S.flows[t.flow_run_id]) footer += '<button class="btn small" data-act="d-open-flow" data-flow="' + esc(t.flow_run_id) + '">关联流程</button>';
++    ui.openDrawer({ title: '本期触发 · ' + t.week_label, html: h, footer: footer, wide: true });
++  }
++
++  /* ================= 模板管理 ================= */
++  function tplJobsLatest(tplId) {
++    const jobs = A.ds.jobsByTemplate(tplId);
++    return { jobs: jobs, latest: jobs[0] || null };
++  }
++  function renderTemplates(c) {
++    if (gate(c)) return;
++    let h = staleNote();
++    h += '<div class="note info" id="tplNote"><b>预置动作模板（只读）</b>：模板定义只预置一次；主线/编排按需调用后只生成运行记录（作业按 job_id / operation_id 投影），不会因点击而增加流程定义或周期任务。共 ' + P.TEMPLATES.length + ' 个模板。</div>';
++    const f = DV.tpls;
++    const q = String(f.q || '').trim().toLowerCase();
++    const list = P.TEMPLATES.filter(function (t) {
++      if (f.kind && t.kind !== f.kind) return false;
++      if (q && (t.name + ' ' + t.id + ' ' + t.desc + ' ' + t.capability).toLowerCase().indexOf(q) < 0) return false;
++      return true;
++    });
++    h += '<div class="filters" style="margin-top:10px">' +
++      '<label class="field"><span>类别</span><select class="select" data-onchange="d-tpl-kind" id="fltTplKind">' +
++      selOpts([{ v: '', label: '全部类别' }, { v: 'analysis', label: '分析动作' }, { v: 'monitor', label: '监控动作' }], f.kind) + '</select></label>' +
++      '<label class="field"><span>关键字</span><input class="input" id="fltTplQ" style="width:240px" data-onchange="d-tpl-q" value="' + esc(f.q) + '" placeholder="模板名 / 能力 / 说明"></label>' +
++      '<span class="small muted">显示 ' + list.length + ' / ' + P.TEMPLATES.length + ' 个模板</span></div>';
++    h += '<div class="grid" id="tplGrid">';
++    list.forEach(function (t) {
++      const tj = tplJobsLatest(t.id);
++      const rule = t.scheduleRule === 'monitor_on_enable' ? '启用后建 1 条周调度' : '编排按需 · 无独立周期';
++      h += '<div class="card clickable" data-act="d-tpl-open" data-id="' + esc(t.id) + '" data-tpl="' + esc(t.id) + '">' +
++        '<div class="row"><h3>' + esc(t.name) + '</h3><span class="grow"></span>' +
++        badge(t.kind === 'monitor' ? '监控动作' : '分析动作', t.kind === 'monitor' ? 'b-violet' : 'b-blue') +
++        badge(A.ds.phaseLabel(t.phase), 'b-gray') + '</div>' +
++        '<div class="small" style="margin-top:4px">' + esc(t.desc) + '</div>' +
++        '<div class="meta" style="margin-top:6px"><span>模板 <span class="mono">' + esc(t.id) + '</span></span><span>能力：' + esc(t.capability.split('（')[0]) + '</span><span>规则：' + esc(rule) + '</span></div>' +
++        '<div class="row" style="margin-top:6px"><span class="small muted">关联作业 ' + tj.jobs.length + ' 个</span>' +
++        (tj.latest ? statusBadge(tj.latest.status) + badge(tj.latest.scenario === 'promo' ? 'A' : tj.latest.scenario === 'trial' ? 'B' : tj.latest.scenario, 'b-gray') : badge('尚未产生作业', 'b-gray')) +
++        '<span class="grow"></span><span class="small" style="color:var(--accent-ink)">查看模板详情 →</span></div></div>';
++    });
++    h += '</div>';
++    if (!list.length) h += '<div class="empty">没有符合筛选条件的模板。</div>';
++    c.innerHTML = h;
++  }
++  function openTpl(id) {
++    const t = P.templateById(id);
++    if (!t) return;
++    const tj = tplJobsLatest(id);
++    const rule = t.scheduleRule === 'monitor_on_enable' ? '启用后建 1 条周调度（推进一周 → 本期触发 + 关联流程；重复启用/重复事件不新增）' : '编排/主线按需调用：保留底层作业，无独立周期、不建调度任务';
++    let h = '<div class="row">' + badge(t.kind === 'monitor' ? '监控动作' : '分析动作', t.kind === 'monitor' ? 'b-violet' : 'b-blue') +
++      badge(A.ds.phaseLabel(t.phase), 'b-gray') + badge('预置 v1.0 · 只读', 'b-green') + badge('演示预置 · 模拟', 'b-amber') + '</div>';
++    h += '<div class="note" style="margin-top:8px">' + esc(t.desc) + '</div>';
++    h += '<div class="kv" style="margin-top:8px">' +
++      '<dt>模板号</dt><dd class="mono">' + esc(t.id) + '</dd>' +
++      '<dt>类别 / 阶段</dt><dd>' + (t.kind === 'monitor' ? '监控动作' : '分析动作') + ' · ' + esc(A.ds.phaseLabel(t.phase)) + '（phase ' + esc(t.phase) + '）</dd>' +
++      '<dt>对应能力</dt><dd>' + esc(t.capability) + '</dd>' +
++      '<dt>输入口径</dt><dd class="small">' + esc(t.inputs) + '</dd>' +
++      '<dt>输出口径</dt><dd class="small">' + esc(t.outputs) + '</dd>' +
++      '<dt>调度规则</dt><dd>' + esc(rule) + '</dd></div>';
++    h += '<div class="section-title">参数契约</div><table class="table" id="tplParamsTable"><thead><tr><th>参数</th><th>含义</th><th>示例</th></tr></thead><tbody>' +
++      t.params.map(function (p) { return '<tr><td class="mono small">' + esc(p.key) + '</td><td>' + esc(p.label) + '</td><td class="mono small">' + esc(p.example) + '</td></tr>'; }).join('') + '</tbody></table>';
++    h += '<div class="section-title">关联作业（来自演示会话事件：' + tj.jobs.length + '）</div>';
++    if (!tj.jobs.length) h += '<div class="note">尚未产生该模板的作业事件（未进入该步不预造记录）。</div>';
++    else {
++      h += '<div class="table-wrap short"><table class="table"><thead><tr><th>作业号 job_id</th><th>操作号 operation_id</th><th>场景</th><th>状态</th><th>回执</th><th>时点</th></tr></thead><tbody>';
++      tj.jobs.forEach(function (j) {
++        h += '<tr class="clickable" data-act="d-tpl-job" data-key="' + esc(j.key) + '"><td class="mono small">' + (j.job_id ? esc(j.job_id) : '—') + '</td><td class="mono small">' + esc(j.primary_op || '—') + '</td>' +
++          '<td>' + scenarioBadge(j.scenario) + '</td><td>' + statusBadge(j.status) + (j.orchestrated ? ' ' + badge('编排底层作业', 'b-violet') : '') + '</td><td>' + receiptBadge(j) + '</td><td class="mono small">' + esc(j.lastAt || '—') + '</td></tr>';
++      });
++      h += '</tbody></table></div>';
++    }
++    if (t.id === 'tpl-monitor-weekly') {
++      h += '<div class="section-title">调度与本期触发</div>' + (S.monitorEnabled
++        ? '<div class="note ok" id="tplMonitorState">监控已启用：调度 ' + S.schedules.length + ' 条（<span class="mono">' + esc(S.schedules[0].id) + '</span>），本期触发 ' + S.triggers.length + ' 条。</div>'
++        : '<div class="note warn" id="tplMonitorState">监控未启用：调度 0 条（未启用前不预建调度）。</div>');
++    }
++    ui.openDrawer({ title: '动作模板 · ' + t.name, html: h, footer: '<button class="btn" data-act="drawer-close">关闭</button>', wide: true });
++  }
++
++  /* ================= 任务管理 ================= */
++  function renderTasks(c) {
++    if (gate(c)) return;
++    let h = staleNote();
++    h += '<div class="note info" id="taskNote"><b>原型任务管理（只读）</b>：任务来自预置模板，不提供新建/编辑/启停入口（避免每点一次就多一份流程定义或周期任务）。编排动作任务由主线/编排步骤按需调用：<b>保留底层作业、无独立周期</b>；监控任务<b>仅在启用后生成 1 条周调度</b>。</div>';
++    const pend = S.jobs.filter(function (j) { return j.unknown && !j.verified; }).length;
++    h += '<div class="kpi" style="margin-top:10px">' +
++      kpi(P.TEMPLATES.length, '预置任务（只读）', 'kpiTasks') +
++      kpi(S.jobs.length, '已产生作业（按 job_id）', 'kpiTaskJobs') +
++      kpi(S.schedules.length, '周期调度（启用后）', 'kpiTaskSched') +
++      kpi(pend, '回执未知待核实', 'kpiTaskPend') + '</div>';
++
++    const analysis = P.TEMPLATES.filter(function (t) { return t.kind !== 'monitor'; });
++    const monitor = P.TEMPLATES.filter(function (t) { return t.kind === 'monitor'; });
++    h += '<div class="section-title">编排动作任务（按需调用 · 无独立周期）</div>';
++    h += '<div class="table-wrap"><table class="table" id="taskTable"><thead><tr><th>预置任务</th><th>对应动作模板</th><th>调用方式</th><th>周期 / 调度</th><th>最近作业</th><th>关联</th></tr></thead><tbody>';
++    analysis.forEach(function (t) {
++      const tj = tplJobsLatest(t.id);
++      h += '<tr class="clickable" data-act="d-tpl-open" data-id="' + esc(t.id) + '" data-tpl="' + esc(t.id) + '">' +
++        '<td><b>' + esc(t.name) + '</b><br><span class="small muted">' + esc(t.id) + '</span></td>' +
++        '<td class="small">' + esc(t.phase ? A.ds.phaseLabel(t.phase) : '—') + '</td>' +
++        '<td class="small">主线 / 编排步骤按需调用</td>' +
++        '<td>' + badge('无独立周期', 'b-gray') + ' <span class="small muted">不建调度</span></td>' +
++        '<td class="small">' + (tj.latest
++          ? statusBadge(tj.latest.status) + ' <span class="mono tiny">' + esc(tj.latest.job_id || tj.latest.primary_op) + '</span><br><span class="muted">' + esc(tj.latest.lastAt || '') + '</span>'
++          : '<span class="muted">尚未产生作业</span>') + '</td>' +
++        '<td class="small">作业 ' + tj.jobs.length + ' 个</td></tr>';
++    });
++    h += '</tbody></table></div>';
++
++    h += '<div class="section-title">监控任务（启用后建一条调度 · 推进一周生成本期触发）</div>';
++    monitor.forEach(function (t) {
++      const tj = tplJobsLatest(t.id);
++      const on = S.monitorEnabled && S.schedules.length > 0;
++      h += '<div class="card" id="monitorTaskCard" data-tpl="' + esc(t.id) + '">' +
++        '<div class="row"><b>' + esc(t.name) + '</b>' + (on ? badge('已启用 · 调度 1 条', 'b-green') : badge('未启用 · 调度 0 条', 'b-amber')) + badge('模拟', 'b-amber') +
++        '<span class="grow"></span><button class="btn small" data-act="d-tpl-open" data-id="' + esc(t.id) + '">查看模板</button></div>' +
++        '<div class="small" style="margin-top:4px">' + esc(t.desc) + '</div>' +
++        '<div class="kv" style="margin-top:8px">' +
++        '<dt>触发方式</dt><dd>启用后建 1 条周调度；主线“推进一周”→ 1 条本期触发 + 关联流程（不新建第二条流程/周期任务）</dd>' +
++        '<dt>当前状态</dt><dd id="monitorTaskState">' + (on
++          ? '调度 <span class="mono">' + esc(S.schedules[0].id) + '</span> @ ' + esc(S.schedules[0].createdAt || '—') + '（' + (S.schedules[0].enabledBy ? '启用事件 <span class="mono">' + esc(S.schedules[0].enabledBy) + '</span>' : '由 monitor 事件推断') + '）· 本期触发 ' + S.triggers.length + ' 条'
++          : '未启用：尚未创建调度（0 条）；启用事件到达后仅创建 1 条') + '</dd>' +
++        '<dt>最近本期触发</dt><dd>' + (S.triggers.length ? '<button class="btn small" data-act="d-open-trigger" data-key="' + esc(S.triggers[0].key) + '">期次 ' + esc(S.triggers[0].week_label) + ' · ' + esc(S.triggers[0].at || '') + '</button>' : '<span class="muted">尚无</span>') + '</dd>' +
++        '<dt>关联作业</dt><dd>' + (tj.jobs.length ? tj.jobs.length + ' 个（<button class="btn small" data-act="d-runs-tab-go">到运行管理查看</button>）' : '<span class="muted">尚无</span>') + '</dd>' +
++        '</div></div>';
++    });
++    h += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="d-go-schedule" id="btnGoSchedule">前往调度管理（' + S.schedules.length + ' 条调度 / ' + S.triggers.length + ' 条本期触发）</button>' +
++      '<button class="btn small" data-act="d-go-runs" id="btnGoRuns">前往运行管理（' + S.jobs.length + ' 个作业）</button></div>';
++    c.innerHTML = h;
++  }
++
++  /* ================= 动作 ================= */
++  A.views.tasks = renderTasks;
++  A.views.schedule = renderSchedule;
++  A.views.runs = renderRuns;
++  A.views.templates = renderTemplates;
++
++  A.actions['d-runs-tab'] = function (d) { DV.runs.tab = d.tab; ui.rerender(); };
++  A.actions['d-runs-tab-go'] = function () { ui.closeDrawer(); ui.go('runs'); };
++  A.actions['d-go-schedule'] = function () { ui.go('schedule'); };
++  A.actions['d-go-runs'] = function () { ui.go('runs'); };
++  A.actions['d-runs-scenario'] = function (d, el) { DV.runs.scenario = el.value; ui.rerender(); };
++  A.actions['d-runs-status'] = function (d, el) { DV.runs.status = el.value; ui.rerender(); };
++  A.actions['d-runs-kind'] = function (d, el) { DV.runs.kind = el.value; ui.rerender(); };
++  A.actions['d-runs-q'] = function (d, el) { DV.runs.q = el.value; ui.rerender(); };
++  A.actions['d-runs-clear'] = function () { DV.runs.q = ''; DV.runs.scenario = ''; DV.runs.status = ''; DV.runs.kind = ''; ui.rerender(); };
++  A.actions['d-open-job'] = function (d) { if (ui.D) ui.closeDrawer(); openJob(d.key); };
++  A.actions['d-lookup-run'] = function () {
++    const el = document.getElementById('lkOp');
++    const op = String((el && el.value) || DV.lookup.op || '').trim();
++    DV.lookup.op = op; DV.lookup.ran = true;
++    ui.rerender();
++  };
++  A.actions['d-lookup-op'] = function (d) {
++    ui.closeDrawer();
++    DV.runs.tab = 'lookup'; DV.lookup.op = String(d.op || ''); DV.lookup.ran = true;
++    ui.rerender();
++  };
++  A.actions['d-verify'] = function (d) { verifyAction(String(d.op || '')); };
++  A.actions['d-open-flow'] = function (d) { if (ui.D) ui.closeDrawer(); openFlow(d.flow); };
++  A.actions['d-open-trigger'] = function (d) { openTrigger(d.key); };
++  A.actions['d-tpl-kind'] = function (d, el) { DV.tpls.kind = el.value; ui.rerender(); };
++  A.actions['d-tpl-q'] = function (d, el) { DV.tpls.q = el.value; ui.rerender(); };
++  A.actions['d-tpl-open'] = function (d) { openTpl(d.id); };
++  A.actions['d-tpl-job'] = function (d) { if (ui.D) ui.closeDrawer(); openJob(d.key); };
++
++  async function verifyAction(op) {
++    if (!op) return;
++    ui.toast('核实中：重读演示会话并按原操作号只读回查…');
++    await A.ds.reload('verify');
++    const failed = S.status === 'error' ? S.error : '';
++    const res = A.ds.verifyOp(op, failed);
++    ui.toast(res.prefix ? ('重读失败，按上次快照核实：' + res.short) : res.short, res.ok ? 'ok' : 'err');
++    ui.rerender();
++    if (DV.lastJobKey && S.jobByKey[DV.lastJobKey]) openJob(DV.lastJobKey);
++  }
++
++  /* ---------- 深链参数落地（只识别 tab/op/trace_id；旧参数 real/base 忽略） ---------- */
++  function applyDeepLink() {
++    if (DV.linked) return;
++    const link = S.link || {};
++    if (!link.op && link.tab !== 'lookup' && !link.trace) return;
++    DV.linked = true;
++    ui.V.menu = 'runs';
++    if (link.op || link.tab === 'lookup') {
++      DV.runs.tab = 'lookup';
++      if (link.op) { DV.lookup.op = link.op; DV.lookup.ran = true; }
++    } else if (link.trace) {
++      DV.runs.tab = 'list';
++      DV.runs.q = link.trace;
++    }
++    ui.V.stack = [];
++    ui.saveView();
++    ui.render({ top: true });
++  }
++  A.on('ds-loaded', function () { applyDeepLink(); });
++})();
+\ No newline at end of file
+diff --git a/00-基线/site/auto/assets/real-runs.js b/00-基线/site/auto/assets/real-runs.js
+deleted file mode 100644
+index 9a34250..0000000
+--- a/00-基线/site/auto/assets/real-runs.js
++++ /dev/null
+@@ -1,341 +0,0 @@
+-/* 自动化任务管理 · 第三批增量（第四批沿用并加深链入口）· 运行管理「真实隔离作业（v3）只读回查」
+- * 仅新增：运行管理的数据源切换 + 只读回查（GET /api/health、/api/jobs、/api/operation/{operation_id}）。
+- * 原则：不提交作业、不重试、不重发、不取消；真实服务不可用或查无记录时明确报错，不回退模拟数据；
+- *       触发流程只记录触发、纯判断不建作业——查无记录时不伪造作业；无任何写死业务数据。
+- * 配置独立保存在 localStorage 键 atp.b3.real.cfg（与原型状态 atp.v1.state 分离）。
+- * 第四批新增「按操作号定位原作业」深链入口（只影响运行管理，不扩展其他三个菜单）：
+- *   index.html?op=<operation_id>[&base=http://127.0.0.1:<port>][&tab=lookup|list]
+- *   index.html?real=1[&base=...][&tab=list|lookup]
+- *   带 op 时自动切到真实模式、进入运行管理「操作号回查」并回查该操作号（只读 GET，不发写请求）；
+- *   不带参数的 index.html 行为与原型基线一致（默认演示模式）。
+- */
+-(function () {
+-  'use strict';
+-  const A = window.ATP;
+-  const ui = A.ui, esc = A.esc;
+-  const CFG_KEY = 'atp.b3.real.cfg';
+-  const S = { health: null, healthErr: '', jobs: null, jobsErr: '', jobsAt: '', lookup: null, lkOp: '', lkAuth: '', tab: 'list', busy: '' };
+-
+-  A.real = {
+-    S: S, KEY: CFG_KEY,
+-    CFG: { mode: 'demo', base: 'http://127.0.0.1:18464' }
+-  };
+-  try {
+-    const raw = window.localStorage.getItem(CFG_KEY);
+-    if (raw) {
+-      const o = JSON.parse(raw) || {};
+-      if (o.mode === 'real' || o.mode === 'demo') A.real.CFG.mode = o.mode;
+-      if (typeof o.base === 'string' && o.base) A.real.CFG.base = o.base;
+-    }
+-  } catch (e) { /* 本地存储不可用时仅本次会话生效 */ }
+-  function saveCfg() {
+-    try { window.localStorage.setItem(CFG_KEY, JSON.stringify(A.real.CFG)); } catch (e) { /* ignore */ }
+-  }
+-  A.real.enabled = function () { return A.real.CFG.mode === 'real'; };
+-  A.real.setMode = function (m) {
+-    A.real.CFG.mode = (m === 'real') ? 'real' : 'demo';
+-    saveCfg();
+-    if (!A.real.enabled()) { ui.closeDrawer(); }
+-  };
+-
+-  /* ---------- 第四批：按操作号定位原作业的深链参数（仅真实模式入口用；不写业务请求） ---------- */
+-  const DEEP = (function () {
+-    const out = { active: false, op: '', tab: '' };
+-    let q;
+-    try { q = new URLSearchParams(window.location.search || ''); } catch (e) { return out; }
+-    const op = String(q.get('op') || '').trim();
+-    const real = String(q.get('real') || '').trim().toLowerCase();
+-    const base = String(q.get('base') || '').trim();
+-    const tab = String(q.get('tab') || '').trim();
+-    if (op || real === '1' || real === 'true') {
+-      out.active = true; out.op = op; out.tab = (tab === 'list' || tab === 'lookup') ? tab : '';
+-      A.real.CFG.mode = 'real';
+-      if (/^https?:\/\//.test(base)) A.real.CFG.base = base;
+-      saveCfg();
+-    }
+-    return out;
+-  })();
+-  A.real.deep = DEEP;
+-  A.real.deepUrl = function (op, base) {
+-    const b = String(base || A.real.CFG.base || '').replace(/\/+$/, '');
+-    return window.location.origin + window.location.pathname + '?op=' + encodeURIComponent(String(op || '')) + '&base=' + encodeURIComponent(b);
+-  };
+-
+-  /* ---------- 只读请求（超时 5 秒；绝不回退模拟数据） ---------- */
+-  async function api(path, opts) {
+-    opts = opts || {};
+-    const base = String(A.real.CFG.base || '').replace(/\/+$/, '');
+-    if (!/^https?:\/\//.test(base)) return { http: 0, ok: false, json: null, netError: '服务地址无效：' + base };
+-    const ctl = new AbortController();
+-    const tm = setTimeout(function () { ctl.abort(); }, 5000);
+-    const headers = Object.assign({}, opts.headers || {});
+-    const init = { method: opts.method || 'GET', headers: headers, signal: ctl.signal, cache: 'no-store' };
+-    if (opts.body !== undefined) { init.body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json'; }
+-    try {
+-      const r = await fetch(base + path, init);
+-      let json = null;
+-      try { json = await r.json(); } catch (e) { json = null; }
+-      return { http: r.status, ok: r.ok, json: json };
+-    } catch (e) {
+-      const msg = (e && e.name === 'AbortError') ? '请求超时（5 秒）' : ('无法连接 ' + base + '（' + ((e && e.message) || e) + '）');
+-      return { http: 0, ok: false, json: null, netError: msg };
+-    } finally { clearTimeout(tm); }
+-  }
+-
+-  A.real.probe = async function () {
+-    S.busy = 'probe';
+-    const r = await api('/api/health');
+-    if (r.ok && r.json && r.json.ok && r.json.data) { S.health = r.json.data; S.healthErr = ''; S.jobsErr = ''; }
+-    else { S.health = null; S.healthErr = r.netError || ('HTTP ' + r.http + ' ' + ((r.json && r.json.error) || '')); S.jobs = null; S.jobsErr = S.healthErr; }
+-    S.busy = '';
+-    ui.rerender();
+-  };
+-  A.real.refresh = async function () {
+-    S.busy = 'refresh';
+-    const r = await api('/api/jobs');
+-    if (r.ok && r.json && r.json.ok) { S.jobs = r.json.data || []; S.jobsErr = ''; S.jobsAt = new Date().toISOString(); S.healthErr = ''; if (!S.health) S.health = { status: 'up', note: '（列表读取成功）' }; }
+-    else { S.jobs = null; S.jobsErr = r.netError || ('HTTP ' + r.http + ' ' + ((r.json && r.json.error) || '')); S.health = null; S.healthErr = S.jobsErr; }
+-    S.busy = '';
+-    ui.rerender();
+-  };
+-
+-  /* ---------- 渲染 ---------- */
+-  function stateChip() {
+-    if (S.health) return ui.badge('服务在线', 'b-green');
+-    if (S.healthErr) return ui.badge('服务不可用', 'b-red');
+-    return ui.badge('未检测', 'b-gray');
+-  }
+-  function modeBar() {
+-    const on = A.real.enabled();
+-    let h = '<div class="realbar" id="realbar"><span class="lbl"><b>数据源</b></span><span class="seg">' +
+-      '<button class="btn small' + (!on ? ' active' : '') + '" data-act="real-mode" data-mode="demo">原型演示数据（模拟）</button>' +
+-      '<button class="btn small' + (on ? ' active' : '') + '" data-act="real-mode" data-mode="real">真实隔离作业（v3 · 只读回查）</button></span>';
+-    if (on) {
+-      h += '<span class="lbl">v3 服务地址</span>' +
+-        '<input class="input mono" id="realBase" style="width:200px" data-onchange="real-base" value="' + esc(A.real.CFG.base) + '">' +
+-        '<button class="btn small" data-act="real-probe">检测连接</button>' +
+-        '<button class="btn small" data-act="real-refresh">刷新真实作业</button>' +
+-        '<span id="realSvcChip">' + stateChip() + '</span>' +
+-        (S.health ? '<span class="small muted">时区 ' + esc(S.health.timezone || '—') + ' · 调度线程 ' + (S.health.scheduler_alive ? '运行中' : '未启用') + '</span>' : '') +
+-        (S.healthErr ? '<span class="small" style="color:var(--red)">' + esc(S.healthErr) + '</span>' : '');
+-    }
+-    h += '</div>';
+-    return h;
+-  }
+-  function notesHtml() {
+-    return '<div class="note warn" id="realNote"><b>真实模式（只读回查）</b>：本菜单仅调用 v3 隔离服务的只读接口（GET /api/health、/api/jobs、/api/operation/{operation_id}），<b>不提交作业、不重试、不重发、不取消</b>；真实服务不可用时明确报错，<b>不回退模拟数据</b>。任务管理 / 调度管理 / 模板管理仍为原型演示数据，本模式不影响它们。</div>' +
+-      '<div class="note" id="realTriggerNote" style="margin-top:6px"><b>触发流程与纯判断</b>：编排「触发流程」受理只记录触发、纯判断节点不产生作业——自动化不会为它们建作业；按操作号回查查无记录时如实显示，<b>不伪造作业、不自动重发</b>。结果未知（unknown）的作业仅可回查，不提供自动重发。</div>';
+-  }
+-  function renderJobs() {
+-    if (S.jobsErr) {
+-      return '<div class="note err" id="realJobsErr"><b>真实服务不可用</b>：' + esc(S.jobsErr) + '。<br>真实模式不回退模拟数据；请确认 v3 临时服务已启动后点「检测连接 / 刷新真实作业」。</div>';
+-    }
+-    if (S.jobs === null) {
+-      return '<div class="note info" id="realJobsIdle">尚未读取真实作业列表：点上方「检测连接 / 刷新真实作业」从 v3 服务读取（只读 GET /api/jobs）。</div>';
+-    }
+-    if (!S.jobs.length) return '<div class="empty" id="realJobsEmpty">v3 服务暂无作业记录（只读回查，不伪造记录）。</div>';
+-    let h = '<div class="row" style="margin-bottom:8px"><span class="small muted">共 ' + S.jobs.length + ' 条真实作业（只读 GET /api/jobs）；点击任意行按 operation_id 回查完整详情（GET /api/operation/{operation_id}）。</span></div>';
+-    h += '<div class="table-wrap"><table class="table" id="realJobsTable"><thead><tr>' +
+-      '<th>作业号</th><th>操作号</th><th>模板 / 版本</th><th>流程实例</th><th>节点</th><th>分片</th><th>轮次</th><th>任务状态</th><th>业务结果</th><th>创建（UTC）</th></tr></thead><tbody>';
+-    S.jobs.forEach(function (j) {
+-      h += '<tr class="clickable" data-act="real-open" data-op="' + esc(j.operation_id || '') + '">' +
+-        '<td class="mono small">' + esc(j.job_id || '') + '</td>' +
+-        '<td class="mono small">' + esc(j.operation_id || '') + '</td>' +
+-        '<td>' + esc(j.template_id || '—') + ' <span class="mono small">@ ' + esc(j.template_version || '—') + '</span></td>' +
+-        '<td class="mono small">' + (j.flow_run_id ? esc(j.flow_run_id) : '<span class="muted">（空）</span>') + '</td>' +
+-        '<td class="mono small">' + (j.step_id ? esc(j.step_id) : '<span class="muted">（空）</span>') + '</td>' +
+-        '<td class="mono small">' + (j.shard_id ? esc(j.shard_id) : '<span class="muted">（空）</span>') + '</td>' +
+-        '<td class="mono small">' + esc(String(j.round_no === undefined ? '—' : j.round_no)) + '</td>' +
+-        '<td>' + ui.jobStatusBadge(j.status) + '</td>' +
+-        '<td>' + ui.bizBadge(j.biz_result) + '</td>' +
+-        '<td class="mono small">' + esc(j.created_at || '—') + '</td></tr>';
+-    });
+-    h += '</tbody></table></div>';
+-    return h;
+-  }
+-  function lookupResultHtml() {
+-    const lk = S.lookup;
+-    if (!lk) return '';
+-    if (lk.kind === 'loading') return '<div class="note">正在向 v3 服务回查…</div>';
+-    if (lk.kind === 'notfound') {
+-      return '<div class="note err" id="realLkResult"><b>查无记录（' + esc(lk.code) + '）</b>：操作号 <span class="mono">' + esc(lk.op) + '</span> 在自动化服务中没有对应作业。<br>' +
+-        '若该操作号来自编排「触发流程」受理或纯判断节点：自动化只记录触发、<b>不为纯判断捏造作业</b>，查无记录属正常；本页不伪造作业，也不会自动重发。</div>';
+-    }
+-    if (lk.kind === 'forbidden') {
+-      return '<div class="note err" id="realLkResult"><b>403 ' + esc(lk.code) + '</b>：写作业须提供与作业匹配的授权引用（X-Auth-Ref）。' + (lk.note ? ' ' + esc(lk.note) : '') + '</div>';
+-    }
+-    if (lk.kind === 'error') {
+-      return '<div class="note err" id="realLkResult"><b>真实服务不可用</b>：' + esc(lk.message) + (lk.status ? '（HTTP ' + lk.status + '）' : '') + '。<br>真实模式不回退模拟数据，也不会自动重发；恢复 v3 服务后重新回查即可（作业与结果以服务端持久库为准）。</div>';
+-    }
+-    const d = lk.data || {}, job = d.job || {}, res = d.result || {}, ident = d.identity || {};
+-    const isExec = job.mode === 'execute';
+-    let outTxt = '—';
+-    if (res.output && res.output.total_qty !== undefined) outTxt = '合计 total_qty ' + esc(String(res.output.total_qty)) + ' · total_amount ' + esc(String(res.output.total_amount)) + ' · 分组 ' + esc(String((res.output.groups || []).length)) + ' 个';
+-    else if (res.output) outTxt = '已返回 output（字段：' + esc(Object.keys(res.output).join('、')) + '）';
+-    else outTxt = '无 output（状态 ' + esc(String(job.status)) + '）';
+-    return '<div class="card" id="realLkResult"><div class="row">' +
+-      ui.badge(isExec ? '写作业（execute）' : '只读查询作业（simulate）', isExec ? 'b-violet' : 'b-blue') +
+-      ui.jobStatusBadge(job.status) + ui.bizBadge(job.biz_result) +
+-      '<span class="mono small">' + esc(job.operation_id || '') + '</span><span class="grow"></span>' +
+-      '<button class="btn small primary" data-act="real-open-cached">打开完整详情</button></div>' +
+-      '<div class="small muted" style="margin-top:6px">任务状态（jobStatus）与业务结果（bizResult）分列显示：' + (isExec ? '写作业仅在 succeeded 且 applied 时才算业务生效。' : '只读汇总不产生业务入账，业务结果固定为「业务未生效」，不代表执行失败。') + '</div>' +
+-      '<div class="kv" style="margin-top:8px">' +
+-      '<dt>作业号 job_id</dt><dd class="mono">' + esc(job.job_id || '—') + '</dd>' +
+-      '<dt>模板 / 版本</dt><dd class="mono">' + esc(job.template_id || '—') + ' @ ' + esc(job.template_version || '—') + '</dd>' +
+-      '<dt>流程实例 flow_run_id</dt><dd class="mono">' + (job.flow_run_id ? esc(job.flow_run_id) : '<span class="muted">（空）</span>') + '</dd>' +
+-      '<dt>节点 step_id</dt><dd class="mono">' + (job.step_id ? esc(job.step_id) : '<span class="muted">（空）</span>') + '</dd>' +
+-      '<dt>分片 shard_id</dt><dd class="mono">' + (job.shard_id ? esc(job.shard_id) : '<span class="muted">（空）</span>') + '</dd>' +
+-      '<dt>轮次 round_no</dt><dd class="mono">' + esc(String(job.round_no === undefined ? '—' : job.round_no)) + '</dd>' +
+-      '<dt>输入摘要 input_digest</dt><dd class="mono small wrap">' + esc(ident.input_digest || '—') + '</dd>' +
+-      '<dt>错误</dt><dd>' + esc(A.label('errorCode', job.error_code || res.error_code || '')) + (res.error_message ? '：' + esc(res.error_message) : '') + '</dd>' +
+-      '<dt>实际回执</dt><dd>' + (res.receipt ? '<span class="mono small">' + esc(JSON.stringify(res.receipt)) + '</span>' : '<span class="muted">receipt = null（只读汇总，无业务入账回执）</span>') + '</dd>' +
+-      '<dt>结果与证据</dt><dd class="small">' + outTxt +
+-      (res.evidence ? ('；证据 snapshot_ref ' + esc(res.evidence.snapshot_ref || '—') + ' · row_count ' + esc(String(res.evidence.row_count)) + ' · tool_calls ' + esc(String(res.evidence.tool_calls))) : '') +
+-      '；事件 ' + esc(String((d.events || []).length)) + ' 条</dd>' +
+-      '</div></div>';
+-  }
+-  function lookupTabHtml() {
+-    return '<div class="row"><input class="input mono" id="realLkOp" style="width:320px" placeholder="操作号 operation_id，例如 op-inv-ro-001" value="' + esc(S.lkOp) + '">' +
+-      '<input class="input mono" id="realLkAuth" style="width:240px" placeholder="授权引用 X-Auth-Ref（写作业必填；只读可留空）" value="' + esc(S.lkAuth) + '">' +
+-      '<button class="btn primary" data-act="real-lookup">按操作号回查</button>' +
+-      '<span class="small muted">GET /api/operation/{operation_id}</span></div>' +
+-      '<div id="real-lookup-out" style="margin-top:10px">' + lookupResultHtml() + '</div>';
+-  }
+-  A.real.barHtml = modeBar; // 演示模式下也显示数据源切换条（由 ui-runs.js 调用）
+-  A.real.render = function (c) {
+-    let h = modeBar() + notesHtml();
+-    h += '<div class="tabs">' +
+-      '<button class="tab' + (S.tab === 'list' ? ' active' : '') + '" data-act="real-tab" data-tab="list">真实作业列表' + (S.jobs ? '（' + S.jobs.length + '）' : '') + '</button>' +
+-      '<button class="tab' + (S.tab === 'lookup' ? ' active' : '') + '" data-act="real-tab" data-tab="lookup">操作号回查</button></div>';
+-    if (S.tab === 'lookup') { h += lookupTabHtml(); c.innerHTML = h; return; }
+-    c.innerHTML = h + renderJobs();
+-  };
+-
+-  /* ---------- 详情抽屉（只读；不提供重试/重发/取消/核实按钮） ---------- */
+-  function jsonBox(o) {
+-    return '<pre class="jsonbox">' + esc(JSON.stringify(o === undefined ? null : o, null, 2)) + '</pre>';
+-  }
+-  A.real.openDrawer = function (data) {
+-    const job = data.job || {}, res = data.result || job.result || {}, ident = data.identity || {};
+-    const isExec = job.mode === 'execute';
+-    let h = '<div class="row">' + ui.badge(isExec ? '写作业（execute）' : '只读查询作业（simulate · 只读）', isExec ? 'b-violet' : 'b-blue') +
+-      ui.jobStatusBadge(job.status) + ui.bizBadge(job.biz_result) +
+-      '<span class="grow"></span><span class="mono small">' + esc(job.operation_id || '') + '</span></div>';
+-    let split;
+-    if (!isExec) split = '任务状态（执行）与业务结果（业务生效）分列：只读汇总不产生业务入账，业务结果固定为「业务未生效 not_applied」，不代表执行失败；任务状态 succeeded 表示查询已执行并通过核验。';
+-    else if (job.biz_result === 'applied') split = '任务状态（执行）与业务结果（业务生效）分列：任务状态 succeeded 且业务结果 applied，才表示业务已生效。';
+-    else split = '任务状态（执行）与业务结果（业务生效）分列：当前业务结果为「' + A.label('bizResult', job.biz_result) + '」，不得汇总为业务成功。';
+-    h += '<div class="note info" style="margin-top:8px" id="realSplitNote">' + esc(split) + '</div>';
+-    h += '<div class="kv" style="margin-top:8px">' +
+-      '<dt>作业号 job_id</dt><dd class="mono">' + esc(job.job_id || '—') + '</dd>' +
+-      '<dt>操作号 operation_id</dt><dd class="mono">' + esc(job.operation_id || '—') + '</dd>' +
+-      '<dt>流程实例 flow_run_id</dt><dd class="mono">' + (job.flow_run_id ? esc(job.flow_run_id) : '<span class="muted">（空：未由编排节点调用）</span>') + '</dd>' +
+-      '<dt>节点 step_id</dt><dd class="mono">' + (job.step_id ? esc(job.step_id) : '<span class="muted">（空）</span>') + '</dd>' +
+-      '<dt>分片 shard_id</dt><dd class="mono">' + (job.shard_id ? esc(job.shard_id) : '<span class="muted">（空）</span>') + '</dd>' +
+-      '<dt>轮次 round_no</dt><dd class="mono">' + esc(String(job.round_no === undefined ? '—' : job.round_no)) + (Number(job.round_no) > 0 ? '' : ' <span class="muted small">（未提供）</span>') + '</dd>' +
+-      '<dt>模板 / 版本</dt><dd>模板 <span class="mono">' + esc(job.template_id || '—') + '</span> @ <span class="mono">' + esc(job.template_version || '—') + '</span></dd>' +
+-      '<dt>模式 mode</dt><dd>' + esc(job.mode || '—') + '</dd>' +
+-      '<dt>尝试 attempt</dt><dd>' + esc(String(job.attempt === undefined ? '—' : job.attempt)) + '</dd>' +
+-      '<dt>输入摘要 input_digest</dt><dd class="mono small wrap">' + esc(ident.input_digest || '—') + '</dd>' +
+-      '<dt>创建时间</dt><dd class="mono small">' + esc(job.created_at || '—') + ' <span class="muted">（服务端 UTC 原样）</span></dd>' +
+-      '<dt>错误</dt><dd>' + esc(A.label('errorCode', job.error_code || res.error_code || '')) + (res.error_message ? '：' + esc(res.error_message) : '') + '</dd>' +
+-      '</div>';
+-    h += '<div class="section-title">实际回执（服务端原样）</div>';
+-    if (res.receipt) h += jsonBox(res.receipt);
+-    else {
+-      h += '<div class="note" id="realReceiptNull">服务端返回 <span class="mono">receipt = null</span>：本作业未产生业务入账回执（' +
+-        (isExec ? '写作业尚未入账或未通过核验' : '只读汇总不写业务，biz_result=' + esc(String(job.biz_result))) +
+-        '）。页面不伪造回执；作业结果以 output / evidence / events 为准。</div>';
+-    }
+-    h += '<div class="section-title">业务结果 output</div>' + jsonBox(res.output);
+-    h += '<div class="section-title">证据 evidence</div>' + jsonBox(res.evidence);
+-    h += '<div class="section-title">事件 events（' + ((data.events || []).length) + '）</div>';
+-    (data.events || []).forEach(function (e) {
+-      const cls = e.status === 'succeeded' ? ' ok' : e.status === 'failed' ? ' bad' : (e.status === 'unknown' || e.status === 'cancel_requested') ? ' warn' : '';
+-      h += '<div class="attempt' + cls + '"><div class="row"><span class="mono small">#' + esc(String(e.event_no)) + ' · ' + esc(e.at || '') + '</span>' +
+-        ui.jobStatusBadge(e.status) + ui.bizBadge(e.biz_result) + '</div><div class="small">' + esc(e.note || '') + '</div></div>';
+-    });
+-    if (job.status === 'unknown') {
+-      h += '<div class="note err" style="margin-top:8px" id="realUnknownNote">结果未知（unknown）：<b>核实前不重试、不补跑、不强制重跑</b>。本页为只读回查，不提供重发/重试按钮；请按原操作号与下游回执核实。</div>';
+-    }
+-    h += '<div class="note" style="margin-top:8px" id="realReadonlyNote">只读回查：本页不对该作业做任何写操作（不重试、不取消、不重发、不提交）。</div>';
+-    const footer = '<button class="btn" data-act="run-close">关闭</button>' +
+-      '<button class="btn small" data-act="real-reopen" data-op="' + esc(job.operation_id || '') + '">重新回查该操作号</button>';
+-    ui.openDrawer({ title: '真实作业详情（只读回查）', html: h, footer: footer, wide: true });
+-  };
+-
+-  /* ---------- 动作 ---------- */
+-  A.actions['real-mode'] = function (d) {
+-    A.real.setMode(d.mode);
+-    if (A.real.enabled()) { ui.rerender(); A.real.probe().then(function () { return A.real.refresh(); }); }
+-    else ui.rerender();
+-  };
+-  A.actions['real-base'] = function (d, el) {
+-    A.real.CFG.base = String(el.value || '').trim(); saveCfg();
+-    S.health = null; S.healthErr = ''; S.jobs = null; S.jobsErr = '';
+-    ui.toast('服务地址已更新，点「检测连接」验证', 'ok');
+-  };
+-  A.actions['real-probe'] = function () { A.real.probe(); };
+-  A.actions['real-refresh'] = function () { A.real.refresh(); };
+-  A.actions['real-tab'] = function (d) { S.tab = d.tab; ui.rerender(); };
+-  async function doLookup(op, auth) {
+-    op = String(op || '').trim();
+-    S.lkOp = op; S.lkAuth = String(auth === undefined ? S.lkAuth : auth).trim();
+-    if (!op) { ui.toast('请输入操作号 operation_id', 'err'); return; }
+-    S.lookup = { op: op, kind: 'loading' };
+-    ui.rerender();
+-    const headers = {};
+-    if (S.lkAuth) headers['X-Auth-Ref'] = S.lkAuth;
+-    const r = await api('/api/operation/' + encodeURIComponent(op), { headers: headers });
+-    if (r.netError) S.lookup = { op: op, kind: 'error', message: r.netError, status: 0 };
+-    else if (r.http === 404) S.lookup = { op: op, kind: 'notfound', code: (r.json && r.json.error) || 'operation_not_found' };
+-    else if (r.http === 403) S.lookup = { op: op, kind: 'forbidden', code: (r.json && r.json.error) || 'forbidden', note: (r.json && r.json.note) || '' };
+-    else if (r.ok && r.json && r.json.ok) S.lookup = { op: op, kind: 'data', data: r.json.data };
+-    else S.lookup = { op: op, kind: 'error', status: r.http, message: 'HTTP ' + r.http + ' ' + ((r.json && (r.json.error || r.json.error_code)) || '') };
+-    ui.rerender();
+-  }
+-  A.real.lookup = doLookup;
+-  A.actions['real-lookup'] = function () {
+-    const opEl = document.getElementById('realLkOp'), authEl = document.getElementById('realLkAuth');
+-    return doLookup(String((opEl && opEl.value) || ''), String((authEl && authEl.value) || ''));
+-  };
+-  async function openByOp(op) {
+-    if (!op) return;
+-    const headers = {};
+-    if (S.lkAuth) headers['X-Auth-Ref'] = S.lkAuth;
+-    const r = await api('/api/operation/' + encodeURIComponent(op), { headers: headers });
+-    if (r.ok && r.json && r.json.ok) A.real.openDrawer(r.json.data);
+-    else if (r.netError) { ui.toast('真实服务不可用：' + r.netError, 'err'); S.health = null; S.healthErr = r.netError; S.jobs = null; S.jobsErr = r.netError; ui.rerender(); }
+-    else if (r.http === 404) ui.toast('查无记录（operation_not_found）：' + op, 'err');
+-    else if (r.http === 403) ui.toast('写作业须提供匹配的授权引用（403）', 'err');
+-    else ui.toast('回查失败：HTTP ' + r.http, 'err');
+-  }
+-  A.real.openByOp = openByOp;
+-  A.actions['real-open'] = function (d) { openByOp(d.op); };
+-  A.actions['real-open-cached'] = function () { if (S.lookup && S.lookup.kind === 'data') A.real.openDrawer(S.lookup.data); };
+-  A.actions['real-reopen'] = function (d) { ui.closeDrawer(); openByOp(d.op); };
+-
+-  /* ---------- 第四批：深链入口落地（app.js 同步 boot 后执行；只读 GET，不写业务） ---------- */
+-  function applyDeepLink() {
+-    if (!DEEP.active) return;
+-    ui.V.menu = 'runs'; ui.V.runId = null;
+-    S.tab = DEEP.op ? 'lookup' : (DEEP.tab || 'list');
+-    if (DEEP.op) S.lkOp = DEEP.op;
+-    ui.closeDrawer();
+-    ui.saveView();
+-    ui.render({ top: true });
+-    A.real.probe().then(function () { return A.real.refresh(); }).then(function () {
+-      if (DEEP.op && A.real.enabled()) return doLookup(DEEP.op);
+-      return null;
+-    });
+-  }
+-  A.real.applyDeepLink = applyDeepLink;
+-  /* app.js 是后续外链脚本，定时器可能早于它执行（此时 A.state 尚未建立）；等 ATP_READY 后再落地，最多等 15 秒 */
+-  if (DEEP.active) {
+-    let tries = 0;
+-    (function waitReady() {
+-      if (window.ATP_READY === true && A.state) { if (!DEEP.applied) { DEEP.applied = true; applyDeepLink(); } return; }
+-      if (tries++ < 750) setTimeout(waitReady, 20);
+-    })();
+-  }
+-})();
+\ No newline at end of file
+diff --git a/00-基线/site/auto/assets/styles.css b/03-自动化/site/auto/assets/styles.css
+index c6450db..fe0ff97 100644
+--- a/00-基线/site/auto/assets/styles.css
++++ b/03-自动化/site/auto/assets/styles.css
+@@ -315,3 +315,11 @@ body.overlay-open .toast-wrap { bottom: auto; top: 12px; }
+ .seg .btn { border: none; border-radius: 0; border-right: 1px solid var(--line); }
+ .seg .btn:last-child { border-right: none; }
+ .jsonbox { margin: 6px 0 0; padding: 8px 10px; background: #fbfcfd; border: 1px solid var(--line); border-radius: var(--r-s); font-family: "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; }
++
++/* 原型增量（03-自动化 · 企业AI平台-产销演示 v1.0）：开发标注开关与少量演示布局辅助；不改动基线样式规则 */
++html:not(.wk-debug) [data-dev-note] { display: none !important; }
++#demoSourceBar .lbl { font-size: 12px; color: var(--muted); }
++.attempt details.adv { margin-top: 6px; }
++.attempt .badge + .badge, td .badge + .badge, .row .badge + .badge { margin-left: 4px; }
++.kv > dd .mono { word-break: break-all; }
++#verifyCounts b { font-weight: 650; }
+\ No newline at end of file
+diff --git a/00-基线/site/auto/assets/ui-shell.js b/03-自动化/site/auto/assets/ui-shell.js
+index 9200cb8..bb9e82c 100644
+--- a/00-基线/site/auto/assets/ui-shell.js
++++ b/03-自动化/site/auto/assets/ui-shell.js
+@@ -1,75 +1,42 @@
+-/* 自动化任务管理 · 四菜单交互原型 v1.0 · 外壳
+- * 四菜单：任务管理（默认）、调度管理、运行管理、模板管理。
+- * 统一左侧导航；跨页携带筛选与上下文；返回保留位置与未保存内容。
++/* 自动化任务管理 · 原型 · 外壳（由基线 site/auto/assets/ui-shell.js 增量适配）
++ * 四菜单：任务管理、调度管理、运行管理、模板管理（信息架构与视觉风格沿用基线）。
++ * 原型：整页为演示会话（GET /demo/v1/state）的只读投影；仅 01 服务写状态。
++ * 本文件不读写任何业务 localStorage、不请求旧真实服务端口、不启动定时器/真实作业。
+  */
+ (function () {
+   'use strict';
+   const A = window.ATP;
+   const ui = (A.ui = {});
+   const esc = A.esc;
++  const VIEW_KEY = 'atp.demo.v1.view'; // 仅 UI 位置（菜单/筛选/滚动）；不复用旧原型 atp.v1.* 存储
+ 
+   ui.MENUS = [
+-    { id: 'tasks', name: '任务管理', hint: '创建 · 启停 · 触发器' },
+-    { id: 'schedule', name: '调度管理', hint: '日历 · 时间轴 · 列表' },
+-    { id: 'runs', name: '运行管理', hint: '监控 · 异常 · 补跑 · 核实' },
+-    { id: 'templates', name: '模板管理', hint: '版本 · 复用 · 引用影响' }
++    { id: 'tasks', name: '任务管理', hint: '预置任务 · 编排动作 · 监控启用' },
++    { id: 'schedule', name: '调度管理', hint: '周调度 · 本期触发 · 关联流程' },
++    { id: 'runs', name: '运行管理', hint: 'job_id · operation_id · 回执核实' },
++    { id: 'templates', name: '模板管理', hint: '动作模板 · 契约 · 关联作业' }
+   ];
+ 
+   ui.V = {
+     menu: 'tasks',
+-    taskId: null, tplId: null, runId: null, occKey: null,
+-    tasks: { q: '', status: '', source: '', abnormal: false },
+-    schedule: { view: 'week', anchorMs: null, taskId: '', state: '', zoom: 1, tab: 'views' },
+-    runs: { q: '', kind: '', status: '', source: '', pending: false, taskId: '' },
+-    templates: { q: '', scope: 'public', usage: '', state: '' },
+     scroll: { tasks: 0, schedule: 0, runs: 0, templates: 0 },
+-    unsaved: {},
+     stack: []
+   };
+   try {
+-    const raw = window.sessionStorage.getItem(A.VIEW_KEY);
++    const raw = window.sessionStorage.getItem(VIEW_KEY);
+     if (raw) {
+-      const o = JSON.parse(raw);
+-      Object.keys(o || {}).forEach(function (k) {
+-        if (k === 'scroll') Object.assign(ui.V.scroll, o.scroll);
+-        else if (['tasks', 'schedule', 'runs', 'templates'].indexOf(k) >= 0) Object.assign(ui.V[k], o[k]);
+-        else ui.V[k] = o[k];
+-      });
++      const o = JSON.parse(raw) || {};
++      if (ui.MENUS.some(function (m) { return m.id === o.menu; })) ui.V.menu = o.menu;
++      if (o.scroll) Object.assign(ui.V.scroll, o.scroll);
+     }
+   } catch (e) { /* 视图恢复失败不影响功能 */ }
++
+   ui.saveView = function () {
+-    try { window.sessionStorage.setItem(A.VIEW_KEY, JSON.stringify(ui.V)); } catch (e) { /* ignore */ }
++    try { window.sessionStorage.setItem(VIEW_KEY, JSON.stringify({ menu: ui.V.menu, scroll: ui.V.scroll })); } catch (e) { /* ignore */ }
+   };
+-  ui.draft = function (key) { return ui.V.unsaved[key] || null; };
+-  ui.setDraft = function (key, obj) { ui.V.unsaved[key] = obj; ui.saveView(); };
+-  ui.clearDraft = function (key) { delete ui.V.unsaved[key]; ui.saveView(); };
+ 
+   /* ---------- 徽标 ---------- */
+   ui.badge = function (text, kind) { return '<span class="badge ' + (kind || 'b-gray') + '">' + esc(text) + '</span>'; };
+-  ui.taskStatusBadge = function (s) {
+-    const m = { draft: 'b-gray', enabled: 'b-green', paused: 'b-amber', disabled: 'b-gray', closed: 'b-red' };
+-    return ui.badge(A.label('taskStatus', s), m[s] || 'b-gray');
+-  };
+-  ui.jobStatusBadge = function (s) {
+-    const m = { accepted: 'b-blue', running: 'b-teal', cancel_requested: 'b-amber', cancelled: 'b-gray', succeeded: 'b-green', failed: 'b-red', unknown: 'b-amber' };
+-    return ui.badge(A.label('jobStatus', s), m[s] || 'b-gray');
+-  };
+-  ui.bizBadge = function (b) {
+-    const m = { applied: 'b-green', not_applied: 'b-gray', rejected: 'b-red', unknown: 'b-amber' };
+-    return ui.badge(A.label('bizResult', b), m[b] || 'b-gray');
+-  };
+-  ui.occBadge = function (s) {
+-    const m = { planned: 'b-blue', queued: 'b-violet', running: 'b-teal', done: 'b-green', failed: 'b-red', unknown: 'b-amber', skipped: 'b-gray', cancelled: 'b-gray', missed: 'b-amber', paused_missed: 'b-amber', suspended: 'b-amber' };
+-    return ui.badge(A.label('occState', s), m[s] || 'b-gray');
+-  };
+-  ui.kindBadge = function (k) {
+-    const m = { job: 'b-blue', node_receipt: 'b-violet', trigger_record: 'b-teal' };
+-    return ui.badge(A.label('runKind', k), m[k] || 'b-gray');
+-  };
+-  ui.tplStateBadge = function (s) {
+-    const m = { draft: 'b-gray', frozen: 'b-teal', published: 'b-green', archived: 'b-gray' };
+-    return ui.badge(A.label('tplState', s), m[s] || 'b-gray');
+-  };
+ 
+   /* ---------- 提示 ---------- */
+   ui.toast = function (msg, kind) {
+@@ -80,26 +47,15 @@
+     d.className = 'toast' + (kind ? ' ' + kind : '');
+     d.textContent = msg;
+     w.appendChild(d);
+-    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 4200);
+-  };
+-  ui.ok = function (r, msg) {
+-    if (r && r.ok) { ui.toast(msg || '已完成', 'ok'); return true; }
+-    ui.toast((r && (r.reason || (r.errors && r.errors.join('；')))) || '操作未执行', 'err');
+-    return false;
++    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 4200); // 仅提示自动消失，与调度无关
+   };
+ 
+   /* ---------- 抽屉与弹窗 ---------- */
+   ui.D = null; ui.M = null;
+   ui.openDrawer = function (o) { ui.D = o; ui.renderOverlay(); };
+-  ui.closeDrawer = function () { if (ui.D && ui.D.onClose) ui.D.onClose(); ui.D = null; ui.renderOverlay(); };
++  ui.closeDrawer = function () { ui.D = null; ui.renderOverlay(); };
+   ui.openModal = function (o) { ui.M = o; ui.renderOverlay(); };
+   ui.closeModal = function () { ui.M = null; ui.renderOverlay(); };
+-  ui.confirm = function (o) {
+-    ui.openModal({
+-      title: o.title || '请确认', html: o.html || '', okText: o.okText || '确认', cancelText: o.cancelText || '取消',
+-      wide: !!o.wide, onOk: o.onOk, extraFooter: o.extraFooter || '', hideOk: !!o.hideOk
+-    });
+-  };
+   ui.modalRoot = function () { return document.getElementById('modal-root'); };
+   ui.readForm = function (root) {
+     const out = {};
+@@ -129,6 +85,7 @@
+   };
+   ui.renderOverlay = function () {
+     const root = document.getElementById('overlay');
++    if (!root) return;
+     let h = '';
+     if (ui.M) {
+       h += '<div class="modal-mask" data-act="modal-mask"><div class="modal' + (ui.M.wide ? ' wide' : '') + '" id="modal-root" role="dialog" aria-modal="true">' +
+@@ -139,7 +96,7 @@
+         (ui.M.hideOk ? '' : '<button class="btn primary" data-act="modal-ok">' + esc(ui.M.okText || '确定') + '</button>') +
+         '</footer></div></div>';
+     } else if (ui.D) {
+-      h += '<div class="mask" data-act="drawer-mask"><div class="drawer' + (ui.D.wide ? ' wide' : '') + '" id="drawer-root">' +
++      h += '<div class="mask" data-act="drawer-mask"><div class="drawer' + (ui.D.wide ? ' wide' : '') + '" id="drawer-root" role="dialog" aria-modal="true">' +
+         '<header><h2>' + esc(ui.D.title) + '</h2><span style="flex:1"></span>' + (ui.D.headerExtra || '') +
+         '<button class="btn small" data-act="drawer-close">关闭</button></header>' +
+         '<div class="body">' + ui.D.html + '</div>' +
+@@ -152,9 +109,8 @@
+   /* ---------- 导航与返回 ---------- */
+   ui.snapshot = function () {
+     return {
+-      menu: ui.V.menu, taskId: ui.V.taskId, tplId: ui.V.tplId, runId: ui.V.runId, occKey: ui.V.occKey,
+-      tasks: A.clone(ui.V.tasks), schedule: A.clone(ui.V.schedule), runs: A.clone(ui.V.runs), templates: A.clone(ui.V.templates),
+-      scroll: ui.V.scroll[ui.V.menu] || 0, label: ui.MENUS.find(function (m) { return m.id === ui.V.menu; }).name
++      menu: ui.V.menu, scroll: ui.V.scroll[ui.V.menu] || 0,
++      label: (ui.MENUS.find(function (m) { return m.id === ui.V.menu; }) || ui.MENUS[0]).name
+     };
+   };
+   ui.pushCtx = function (label) {
+@@ -169,16 +125,6 @@
+     if (opts.keep) ui.pushCtx(opts.label);
+     ui.V.scroll[ui.V.menu] = window.scrollY || 0;
+     ui.V.menu = menu;
+-    if (opts.taskId !== undefined) ui.V.taskId = opts.taskId;
+-    if (opts.tplId !== undefined) ui.V.tplId = opts.tplId;
+-    if (opts.runId !== undefined) ui.V.runId = opts.runId;
+-    if (opts.occKey !== undefined) ui.V.occKey = opts.occKey;
+-    if (opts.filter) {
+-      Object.keys(opts.filter).forEach(function (k) {
+-        if (ui.V[menu] && k in ui.V[menu]) ui.V[menu][k] = opts.filter[k];
+-      });
+-    }
+-    if (!opts.keep) { ui.V.taskId = null; ui.V.tplId = null; ui.V.runId = null; ui.V.occKey = null; }
+     ui.D = null; ui.renderOverlay();
+     ui.saveView();
+     ui.render({ top: true });
+@@ -186,8 +132,7 @@
+   ui.back = function () {
+     const s = ui.V.stack.pop();
+     if (!s) { ui.toast('没有可返回的位置'); return; }
+-    ui.V.menu = s.menu; ui.V.taskId = s.taskId; ui.V.tplId = s.tplId; ui.V.runId = s.runId; ui.V.occKey = s.occKey;
+-    ui.V.tasks = s.tasks; ui.V.schedule = s.schedule; ui.V.runs = s.runs; ui.V.templates = s.templates;
++    ui.V.menu = s.menu;
+     ui.D = null; ui.renderOverlay();
+     ui.saveView();
+     ui.render({});
+@@ -200,86 +145,88 @@
+   };
+ 
+   /* ---------- 渲染 ---------- */
+-  function counts() {
+-    const st = A.state;
+-    const real = !!(A.real && A.real.enabled());
+-    return {
+-      tasks: (st.tasks || []).length,
+-      schedule: A.occ.list({ fromMs: A.now() - 7 * 86400000, toMs: A.now() + 30 * 86400000 }).length,
+-      runs: real ? (A.real.S.jobs ? A.real.S.jobs.length : '—') : (st.runs || []).length,
+-      templates: (st.templates || []).length
+-    };
++  function dsCounts() {
++    if (A.ds && A.ds.counts) return A.ds.counts();
++    return { tasks: '—', schedule: '—', runs: '—', templates: 0, pending: 0 };
+   }
+   function renderSide() {
+-    const c = counts();
+-    const realOn = !!(A.real && A.real.enabled());
+-    const pend = realOn ? 0 : A.run.pendingCount();
+-    let h = '<div class="brand"><b>自动化任务管理</b><span data-dev-note>四菜单交互原型 v' + esc(A.VERSION) + '</span></div>';
++    const c = dsCounts();
++    const pend = c.pending || 0;
++    let h = '<div class="brand"><b>自动化任务管理</b><span>原型 · 产销演示 v1.0</span></div>';
+     ui.MENUS.forEach(function (m) {
+       const extra = m.id === 'runs' && pend ? ' alert' : '';
+       h += '<button class="menu-item' + (ui.V.menu === m.id ? ' active' : '') + '" data-act="menu-go" data-menu="' + m.id + '">' +
+         '<span>' + esc(m.name) + '<br><span class="small muted">' + esc(m.hint) + '</span></span>' +
+-        '<span class="count' + extra + '">' + (m.id === 'runs' && pend ? pend + ' 待处理' : c[m.id]) + '</span></button>';
++        '<span class="count' + extra + '">' + (m.id === 'runs' && pend ? pend + ' 待核实' : c[m.id]) + '</span></button>';
+     });
+-    h += '<div class="side-foot">待处理：' + (realOn ? '—（真实模式只读）' : pend) + '<span data-dev-note><br>数据源：' + (realOn ? '运行管理=v3 隔离服务只读回查；其余=localStorage' : 'localStorage（' + esc(A.STORAGE_KEY) + '）') + '<br>基线：只读，未改动</span></div>';
++    h += '<div class="side-foot">演示会话只读投影' +
++      '<span data-dev-note><br>数据源：GET /demo/v1/state（同源相对接口）<br>写入方：仅 01 演示服务；本页不发 POST、不轮询、不启定时器</span></div>';
+     document.getElementById('side').innerHTML = h;
+   }
+   function renderTop() {
+     const menu = ui.MENUS.find(function (m) { return m.id === ui.V.menu; }) || ui.MENUS[0];
+-    const chain = A.verifyAuditChain();
+-    let h = '<h1>' + esc(menu.name) + '</h1><span class="badge b-blue">任务配置模拟 · 作业可只读查询</span>' +
+-      '<span data-dev-note class="badge b-blue">隔离原型 v' + esc(A.VERSION) + '</span>' +
+-      '<span data-dev-note class="badge b-gray">只读基线 v3 隔离副本</span>' +
+-      '<span class="badge ' + (chain.valid ? 'b-green' : 'b-red') + '">审计链 ' + (chain.valid ? '自检通过' : '断裂 @' + chain.brokenSeq) + ' · ' + chain.count + ' 条</span>';
+-    if (ui.hasBack()) {
+-      h += '<button class="btn small" data-act="ctx-back">← 返回原位置：' + esc(ui.backLabel()) + '</button>';
+-    }
+-    h += '<span class="spacer"></span>' +
+-      '<button class="btn small" data-act="open-pack">加载演示场景（模拟）</button>' +
+-      '<button class="btn small" data-act="reset-state">清空为隔离空库</button>';
++    let h = '<h1>' + esc(menu.name) + '</h1>' +
++      '<span class="badge b-blue">演示会话投影 · 模拟</span>' +
++      '<span class="badge b-gray">只读：仅 01 写状态</span>' +
++      '<span data-dev-note class="badge b-gray">原型 v1.0 · 基线 site/auto + 增量</span>';
++    if (ui.hasBack()) h += '<button class="btn small" data-act="ctx-back">← 返回原位置：' + esc(ui.backLabel()) + '</button>';
++    h += '<span class="spacer"></span><button class="btn small primary" data-act="d-refresh" id="btnRefresh">重读演示状态</button>';
+     document.getElementById('topbar').innerHTML = h;
+   }
+-  function renderSim() {
+-    const sim = A.state.sim;
+-    const tz = A.DEFAULT_TZ;
+-    let h = '<span class="grp"><b>模拟时钟</b><span class="mono">' + esc(A.fmt(sim.nowMs, tz)) + '</span>' +
+-      '<span class="muted">（' + esc(tz) + '）</span>' +
+-      '<button class="btn small" data-act="clock-set">设置</button>' +
+-      '<button class="btn small" data-act="clock-plus" data-ms="3600000">+1 小时</button>' +
+-      '<button class="btn small" data-act="clock-plus" data-ms="86400000">+1 天</button>' +
+-      '<button class="btn small' + (sim.clockMode === 'real' ? ' active' : '') + '" data-act="clock-real">跟随本机时间</button></span>';
+-    h += '<span class="grp"><b>模拟回执</b><select class="select" data-onchange="sim-receipt">' +
+-      A.ENUM.receiptBehavior.map(function (o) {
+-        return '<option value="' + esc(o.v) + '"' + (sim.receiptBehavior === o.v ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+-      }).join('') + '</select></span>';
+-    h += '<span class="grp"><b>执行器回执</b><select class="select" data-onchange="sim-feedback">' +
+-      A.ENUM.executorFeedback.map(function (o) {
+-        return '<option value="' + esc(o.v) + '"' + (sim.executorFeedback === o.v ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+-      }).join('') + '</select></span>';
+-    h += '<span class="grp"><label class="inline"><input type="checkbox" data-onchange="sim-downtime"' + (sim.forcedDowntime ? ' checked' : '') + '> 平台强制停机</label></span>';
+-    h += '<span data-dev-note class="grp muted">模拟功能与真实联调分栏：本页全部为模拟，未接真实调度、资源锁与下游对账</span>';
++  function connChip() {
++    const S = A.ds ? A.ds : null;
++    if (!S) return ui.badge('未读取', 'b-gray');
++    if (S.status === 'error' && S.state) return ui.badge('重读失败 · 显示上次快照', 'b-red');
++    if (S.status === 'error') return ui.badge('读取失败', 'b-red');
++    if (S.status === 'loading') return ui.badge('读取中…', 'b-blue');
++    if (S.status === 'ok') return ui.badge('已连接 · 只读', 'b-green');
++    return ui.badge('未读取', 'b-gray');
++  }
++  function renderDemoBar() {
++    const S = A.ds ? A.ds : null;
++    const st = S && S.state;
++    const pre = A.presets || {};
++    const sc = st && pre.SCENARIOS && pre.SCENARIOS[st.scenario];
++    let h = '<span class="grp"><b>演示会话</b>' + connChip();
++    if (st) {
++      h += '<span class="mono" id="dsSession">' + esc(st.session_id) + '</span>' +
++        '<span class="muted">revision</span> <span class="mono" id="dsRevision">' + esc(String(st.revision)) + '</span>' +
++        '<span class="muted">场景</span> <span id="dsScenario">' + esc(sc ? sc.label + '（' + st.scenario + '）' : (st.scenario || '—')) + '</span>' +
++        '<span class="muted">演示时钟</span> <span class="mono" id="dsClock">' + esc(st.clock || '—') + '</span>';
++    } else if (S && S.status === 'loading') {
++      h += '<span class="muted">正在读取 GET /demo/v1/state …</span>';
++    } else {
++      h += '<span class="muted">尚未取得演示会话</span>';
++    }
++    h += '</span>';
++    if (S) {
++      h += '<span class="grp"><b>事件口径</b>' +
++        '<span class="small">原始 <b id="dsRawCount">' + S.merge.rawCount + '</b> 条</span>' +
++        '<span class="small muted">→ 去重后</span> <span class="small"><b id="dsUniqueCount">' + S.merge.uniqueCount + '</b> 条</span>' +
++        '<span class="small muted">（重复送达已吸收 <b id="dsDupCount">' + S.merge.dupCount + '</b> 条，不重复计数）</span>' +
++        (S.merge.invalidCount ? '<span class="small" style="color:var(--red)">无效事件 ' + S.merge.invalidCount + ' 条已跳过</span>' : '') +
++        '</span>';
++    }
++    h += '<span class="grp small muted">重读时机：初载 / 重新激活 / 父窗口 demo.changed / 手动；不轮询</span>';
++    if (S && S.loadedAt && S.status === 'ok') h += '<span data-dev-note class="grp small muted">本页最近读取于 ' + esc(new Date(S.loadedAt).toLocaleTimeString('zh-CN', { hour12: false })) + '（截图/复核用）· 原因 ' + esc(S.lastReason || '—') + '</span>';
+     document.getElementById('simbar').innerHTML = h;
+   }
+   function renderBanner() {
+-    const st = A.state;
+-    let h = '<b>演示边界</b>：本原型为隔离副本，未连接任何真实系统、不读取基线库、不改基线文件；写入类动作仅以模拟呈现。';
+-    if (A.real && A.real.enabled()) {
+-      h += '<b> 真实模式已开启（仅运行管理）</b>：运行管理改为对 v3 隔离服务的只读回查（不回退模拟数据）；任务管理 / 调度管理 / 模板管理仍为原型演示数据。';
+-    }
+-    if (st.meta.demoLoadedAt) {
+-      h += '当前含<b>显式加载的演示场景</b>（' + esc((st.meta.packs || []).join('、') || '—') + '，加载于 ' + esc(A.fmt(new Date(st.meta.demoLoadedAt).getTime(), A.DEFAULT_TZ)) + '）。';
+-    } else {
+-      h += '当前<b>未加载演示场景</b>：空库或自建数据，系统不会自动填充。';
++    const S = A.ds ? A.ds : null;
++    let h = '<b>演示边界</b>：本页是演示会话（GET <span class="mono">/demo/v1/state</span>）的只读投影，全部为本地种子与演示会话内存，模拟标识始终可见；' +
++      '不连接真实服务、不转发旧端口、不启动真实定时器或真实作业、不回退旧原型模拟数据。作业与触发均从事件按 job_id / operation_id 投影，页面不写死业务结果。';
++    if (S && S.status === 'error') {
++      h += '<div class="note err" id="dsError" style="margin-top:6px"><b>读取演示会话失败</b>：' + esc(S.error) + '。' +
++        (S.state ? '当前显示的是上次成功快照（revision ' + esc(String(S.loadedRevision)) + '，clock ' + esc(S.loadedClock || '—') + '），<b>不代表最新状态</b>。' : '尚未取得任何演示会话数据；页面不伪造/不回退模拟数据。') +
++        ' 请确认 01 演示服务已提供同源 <span class="mono">GET /demo/v1/state</span> 后点「重读演示状态」。</div>';
+     }
+-    h = '<span data-dev-note>' + h + '</span>';
+-    if (!A.storage.available) h += ' <b>本地存储不可用</b>：刷新将丢失本次修改。';
+     document.getElementById('banner').innerHTML = h;
+   }
+   ui.render = function (opts) {
+     opts = opts || {};
+     renderSide();
+     renderTop();
+-    renderSim();
++    renderDemoBar();
+     renderBanner();
+     const c = document.getElementById('content');
+     c.innerHTML = '';
+@@ -296,7 +243,7 @@
+     document.addEventListener('mouseover', function (e) {
+       const el = e.target.closest ? e.target.closest('.term') : null;
+       if (!el) return;
+-      const t = A.TERMS[el.getAttribute('data-term')];
++      const t = A.TERMS && A.TERMS[el.getAttribute('data-term')];
+       if (!t) return;
+       tip.innerHTML = '<b>' + esc(t[0]) + '</b>' + esc(t[1]) + '<i>' + esc(t[2]) + '</i>';
+       tip.hidden = false;
+@@ -331,76 +278,17 @@
+   A.actions['modal-mask'] = function (d, el, ev) { if (ev.target === el) A.actions['modal-cancel'](); };
+   A.actions['drawer-close'] = function () { ui.closeDrawer(); };
+   A.actions['drawer-mask'] = function (d, el, ev) { if (ev.target === el) ui.closeDrawer(); };
+-  A.actions['open-pack'] = function () { ui.openPackModal(); };
+-  A.actions['reset-state'] = function () {
+-    ui.confirm({
+-      title: '清空为隔离空库',
+-      html: '<div class="note warn">将清除本原型在浏览器本地保存的全部数据（任务、模板、期次、运行、批量与审计），用于从空白开始走查。只影响本隔离副本。</div>',
+-      okText: '清空',
+-      onOk: function () {
+-        A.reset();
+-        ui.V.taskId = ui.V.tplId = ui.V.runId = ui.V.occKey = null;
+-        ui.V.unsaved = {}; ui.V.stack = [];
+-        ui.saveView();
+-        ui.toast('已清空为隔离空库', 'ok');
+-      }
++  A.actions['d-refresh'] = function () {
++    const btn = document.getElementById('btnRefresh');
++    if (btn) { btn.disabled = true; btn.textContent = '读取中…'; }
++    const p = (A.ds && A.ds.reload) ? A.ds.reload('manual') : Promise.resolve('error');
++    Promise.resolve(p).then(function () {
++      const S = A.ds;
++      if (S.status === 'ok') ui.toast('已重读演示会话（revision ' + S.state.revision + '，去重后事件 ' + S.merge.uniqueCount + ' 条）', 'ok');
++      else ui.toast('重读失败：' + S.error, 'err');
++      ui.rerender();
+     });
+   };
+-  A.actions['clock-set'] = function () {
+-    ui.openModal({
+-      title: '设置模拟时钟',
+-      html: '<div class="note">时钟只影响本原型的预览、排期与宽限判定，不改变任何真实系统时间。</div>' +
+-        ui.field('日期时间（' + A.DEFAULT_TZ + '）', 'clock.dt', { def: A.fmt(A.now(), A.DEFAULT_TZ) }),
+-      okText: '应用',
+-      onOk: function (v) {
+-        const L = A.parseDateTime(v['clock.dt']);
+-        if (!L) { ui.toast('格式应为 YYYY-MM-DD HH:MM', 'err'); return false; }
+-        const u = A.fromLocal(A.DEFAULT_TZ, L);
+-        if (u.kind === 'gap') { ui.toast('该本地时刻不存在（夏令时缺失）', 'err'); return false; }
+-        A.state.sim.clockMode = 'sim';
+-        A.setNow(u.utc);
+-        ui.toast('模拟时钟已更新', 'ok');
+-        ui.rerender();
+-      }
+-    });
+-  };
+-  A.actions['clock-plus'] = function (d) { A.advanceClock(Number(d.ms)); ui.rerender(); };
+-  A.actions['clock-real'] = function () {
+-    A.state.sim.clockMode = A.state.sim.clockMode === 'real' ? 'sim' : 'real';
+-    if (A.state.sim.clockMode === 'real') A.setNow(Date.now()); else A.setNow(A.SIM0);
+-    ui.rerender();
+-  };
+-  A.actions['sim-receipt'] = function (d, el) { A.state.sim.receiptBehavior = el.value; A.persist(); ui.toast('模拟回执行为：' + A.label('receiptBehavior', el.value)); };
+-  A.actions['sim-feedback'] = function (d, el) { A.state.sim.executorFeedback = el.value; A.persist(); };
+-  A.actions['sim-downtime'] = function (d, el) {
+-    A.state.sim.forcedDowntime = el.checked;
+-    A.audit('sim_forced_downtime', 'platform', 'forced_downtime', null, { after: { on: el.checked } });
+-    A.persist();
+-    ui.rerender();
+-  };
+-
+-  ui.openPackModal = function () {
+-    const loaded = A.state.meta.packs || [];
+-    ui.openModal({
+-      title: '加载演示场景（全部为隔离模拟数据）',
+-      wide: true,
+-      html: '<div class="note warn">场景可单独加载；加载后写入本原型本地副本，不连接任何真实系统。已加载的场景不会重复加载。</div>' +
+-        '<div class="stack" style="margin-top:10px">' + A.demo.PACKS.map(function (p) {
+-          const done = loaded.indexOf(p.id) >= 0;
+-          return '<div class="card tight"><div class="row"><b>' + esc(p.name) + '</b>' +
+-            (done ? ui.badge('已加载', 'b-green') : '') + '<span class="grow"></span>' +
+-            '<button class="btn small primary" data-act="pack-load" data-pack="' + esc(p.id) + '"' + (done ? ' disabled' : '') + '>加载</button></div>' +
+-            '<div class="small muted">' + esc(p.desc) + '</div></div>';
+-        }).join('') + '</div>',
+-      hideOk: true, cancelText: '关闭'
+-    });
+-  };
+-  A.actions['pack-load'] = function (d) {
+-    const r = A.demo.load(d.pack);
+-    if (!ui.ok(r, '已加载场景：' + (r.pack && r.pack.name))) return;
+-    ui.M = null; ui.renderOverlay();
+-    ui.rerender();
+-  };
+ 
+   document.addEventListener('click', function (e) {
+     const el = e.target.closest ? e.target.closest('[data-act]') : null;
+@@ -423,6 +311,13 @@
+     const act = el.getAttribute('data-oninput');
+     if (act && A.actions[act]) A.actions[act](el.dataset || {}, el, e);
+   });
++  document.addEventListener('keydown', function (e) {
++    if (e.key !== 'Enter') return;
++    const el = e.target;
++    if (!el || !el.getAttribute) return;
++    const act = el.getAttribute('data-onenter');
++    if (act && A.actions[act]) { e.preventDefault(); A.actions[act](el.dataset || {}, el, e); }
++  });
+   let scrollTimer = null;
+   window.addEventListener('scroll', function () {
+     if (scrollTimer) clearTimeout(scrollTimer);
+diff --git a/00-基线/site/auto/index.html b/03-自动化/site/auto/index.html
+index 40d0cc5..1a025a2 100644
+--- a/00-基线/site/auto/index.html
++++ b/03-自动化/site/auto/index.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <link rel="icon" href="data:,">
+-<title>自动化任务管理 · 四菜单交互原型 v1.0（隔离副本）</title>
++<title>自动化任务管理 · 原型（企业AI平台-产销演示 v1.0）</title>
+ <link rel="stylesheet" href="assets/styles.css">
+ </head>
+ <body>
+@@ -20,18 +20,32 @@
+ <div id="overlay"></div>
+ <div id="tip" class="tip" hidden></div>
+ <div class="toast-wrap" id="toasts"></div>
++<script>
++/* 开发标注开关：接既有全局开关（门户设置 postMessage {wk:'notes',enabled}）。
++ * 错误提示、正常操作指引与“模拟/演示会话”来源标识不受该开关影响，始终显示。 */
++(function(){
++  var root = document.documentElement;
++  function setNotes(on){ root.classList.toggle('wk-debug', on === true); }
++  try { if (window.parent !== window) setNotes(window.parent.document.documentElement.classList.contains('wk-debug')); } catch (e) { /* 跨源不可读，等消息 */ }
++  window.addEventListener('message', function(e){
++    var d = e.data || {};
++    if (d.wk !== 'notes') return;
++    if (e.source === window.parent || e.origin === location.origin) setNotes(d.enabled === true);
++  });
++  function tell(){
++    try { if (window.parent !== window) window.parent.postMessage({ wk: 'ready' }, location.origin); } catch (e) { /* ignore */ }
++  }
++  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tell); else tell();
++  document.addEventListener('pointerdown', function(){
++    try { if (window.parent !== window) window.parent.postMessage({ wk: 'close' }, location.origin); } catch (e) { /* ignore */ }
++  }, true);
++})();
++</script>
+ <script src="assets/core.js"></script>
+-<script src="assets/calendar.js"></script>
+-<script src="assets/rules.js"></script>
+-<script src="assets/domain-task.js"></script>
+-<script src="assets/domain-run.js"></script>
+-<script src="assets/demo.js"></script>
+ <script src="assets/ui-shell.js"></script>
+-<script src="assets/ui-tasks.js"></script>
+-<script src="assets/ui-templates.js"></script>
+-<script src="assets/ui-schedule.js"></script>
+-<script src="assets/ui-runs.js"></script>
+-<script src="assets/real-runs.js"></script>
++<script src="assets/demo-presets.js"></script>
++<script src="assets/demo-session.js"></script>
++<script src="assets/demo-views.js"></script>
+ <script src="assets/app.js"></script>
+ </body>
+-</html>
++</html>
+\ No newline at end of file

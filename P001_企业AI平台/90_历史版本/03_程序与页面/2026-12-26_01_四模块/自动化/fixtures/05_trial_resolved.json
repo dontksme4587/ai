@@ -1,0 +1,360 @@
+{
+  "session_id": "demo-B-0001",
+  "revision": 5,
+  "clock": "2026-12-23T10:31:00+08:00",
+  "scenario": "trial",
+  "events": [
+    {
+      "event_id": "ev-B-order-run",
+      "seq": 1,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "trial",
+      "status": "running",
+      "at": "2026-12-23T09:03:00+08:00",
+      "summary": "共建试算：按已确认订单到期累计，扣除合格期初与已落实入库（订单净需求，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "trial-v1",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-order-net",
+        "template_id": "tpl-order-net",
+        "capability_id": "cap.supply_trial",
+        "instance_id": "inst-supply-01",
+        "inputs": {
+          "material": "10000005",
+          "order_scope": "已确认订单",
+          "opening_policy": "验收合格可用"
+        },
+        "operation_id": "op:B:order-net:001",
+        "job_id": "job:B:order-net:001"
+      }
+    },
+    {
+      "event_id": "ev-B-order-ok",
+      "seq": 2,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "trial",
+      "status": "succeeded",
+      "at": "2026-12-23T09:05:00+08:00",
+      "summary": "订单净需求：已确认订单 W44 200 台、W48 100 台；期初可用 100 台先抵扣，订单口径期末 W44 起为 0（模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "trial-v1",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-order-net",
+        "template_id": "tpl-order-net",
+        "capability_id": "cap.supply_trial",
+        "instance_id": "inst-supply-01",
+        "receipt_id": "rcpt-B-order-001",
+        "outputs": {
+          "confirmed_orders": [
+            {
+              "week_label": "W44",
+              "qty": 200
+            },
+            {
+              "week_label": "W48",
+              "qty": 100
+            }
+          ],
+          "opening_used": 100,
+          "net_requirement": 300,
+          "ending": 0
+        },
+        "evidence": {
+          "snapshot": "trial-v1",
+          "rows": 9
+        },
+        "operation_id": "op:B:order-net:001",
+        "job_id": "job:B:order-net:001",
+        "simulated": true
+      }
+    },
+    {
+      "event_id": "ev-B-batch-run",
+      "seq": 3,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "trial",
+      "status": "running",
+      "at": "2026-12-23T09:06:00+08:00",
+      "summary": "共建试算：先消耗合格期初，按周产能 100、提前期 2 周分批启动（分批试算，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "trial-v1",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-batch-trial",
+        "template_id": "tpl-batch-trial",
+        "capability_id": "cap.supply_trial",
+        "instance_id": "inst-supply-01",
+        "inputs": {
+          "material": "10000005",
+          "capacity_per_week": 100,
+          "lead_weeks": 2,
+          "opening_available": 100
+        },
+        "operation_id": "op:B:batch-trial:001",
+        "job_id": "job:B:batch-trial:001"
+      }
+    },
+    {
+      "event_id": "ev-B-batch-ok",
+      "seq": 4,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "trial",
+      "status": "succeeded",
+      "at": "2026-12-23T09:07:00+08:00",
+      "summary": "分批试算完成：先消耗合格期初 100 台，分两批 W42、W46 各启动 100 台，期末余 0（模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "trial-v1",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-batch-trial",
+        "template_id": "tpl-batch-trial",
+        "capability_id": "cap.supply_trial",
+        "instance_id": "inst-supply-01",
+        "receipt_id": "rcpt-B-batch-001",
+        "outputs": {
+          "batches": [
+            {
+              "week_label": "W42",
+              "qty": 100
+            },
+            {
+              "week_label": "W46",
+              "qty": 100
+            }
+          ],
+          "opening_used": 100,
+          "ending": 0
+        },
+        "evidence": {
+          "snapshot": "trial-v1",
+          "rows": 9
+        },
+        "operation_id": "op:B:batch-trial:001",
+        "job_id": "job:B:batch-trial:001",
+        "simulated": true
+      }
+    },
+    {
+      "event_id": "ev-B-audit-ok",
+      "seq": 5,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "audit",
+      "status": "succeeded",
+      "at": "2026-12-23T09:09:00+08:00",
+      "summary": "审计通过：订单口径无超产、期初抵扣有验收依据（正常通过，不强制演修复，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "trial-v1",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-audit",
+        "detail_id": "detail-B-audit-1"
+      }
+    },
+    {
+      "event_id": "ev-B-publish",
+      "seq": 6,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "publish",
+      "status": "succeeded",
+      "at": "2026-12-23T09:11:00+08:00",
+      "summary": "发布试产生产建议（DEMO-TRIAL-P 修订 1，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-publish",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "role": "计划员",
+        "plan_version": "trial-v1"
+      }
+    },
+    {
+      "event_id": "ev-B-enable",
+      "seq": 7,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "enable",
+      "status": "succeeded",
+      "at": "2026-12-23T09:12:00+08:00",
+      "summary": "人工启用策略 DEMO-TRIAL-P（修订 1，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-enable",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "role": "用户",
+        "plan_version": "trial-v1"
+      }
+    },
+    {
+      "event_id": "ev-B-plan-confirm",
+      "seq": 8,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "plan_confirm",
+      "status": "succeeded",
+      "at": "2026-12-23T09:14:00+08:00",
+      "summary": "计划员确认分批生产计划（plan-1105-v1），配置按周跟踪（模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-plan-confirm",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "role": "计划员",
+        "plan_version": "plan-1105-v1",
+        "detail_id": "detail-B-plan-1",
+        "track": true
+      }
+    },
+    {
+      "event_id": "ev-trial-monitor-enable",
+      "seq": 9,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "enable",
+      "status": "succeeded",
+      "at": "2026-12-23T09:15:00+08:00",
+      "summary": "策略运行监控（按周）启用：仅创建 1 条周调度，随后每推进一周生成本期触发（模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "template_id": "tpl-monitor-weekly",
+        "schedule": "weekly",
+        "enabled": true,
+        "flow_run_id": "flow-B-1105-01",
+        "step_id": "step-monitor-enable"
+      }
+    },
+    {
+      "event_id": "ev-trial-mon-W47-run",
+      "seq": 10,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "monitor",
+      "status": "running",
+      "at": "2026-12-23T09:24:00+08:00",
+      "summary": "推进一周（2026-W47）：本期触发已生成，模拟读取本周实绩并核对回执（模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "week_label": "2026-W47",
+        "flow_run_id": "flow-mon-1105-W47",
+        "step_id": "step-monitor-read",
+        "template_id": "tpl-monitor-weekly",
+        "capability_id": "cap.actual_read",
+        "instance_id": "inst-actual-01",
+        "inputs": {
+          "week_label": "2026-W47",
+          "strategy_id": "DEMO-TRIAL-P",
+          "revision_no": 1
+        },
+        "operation_id": "op:trial:monitor:W47",
+        "job_id": "job:trial:monitor:W47"
+      }
+    },
+    {
+      "event_id": "ev-trial-mon-W47-unknown",
+      "seq": 11,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "monitor",
+      "status": "unknown",
+      "at": "2026-12-23T09:26:00+08:00",
+      "summary": "推进一周（2026-W47）：实绩读取已发出但回执未知，先核实（按原 operation_id 查回原作业，不重试、不重发，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "week_label": "2026-W47",
+        "flow_run_id": "flow-mon-1105-W47",
+        "step_id": "step-monitor-read",
+        "template_id": "tpl-monitor-weekly",
+        "capability_id": "cap.actual_read",
+        "instance_id": "inst-actual-01",
+        "receipt_id": null,
+        "receipt_status": "unknown",
+        "outputs": {
+          "week_label": "2026-W47",
+          "actual_output": null
+        },
+        "evidence": {
+          "note": "回执未知，待按原操作号核实"
+        },
+        "operation_id": "op:trial:monitor:W47",
+        "job_id": "job:trial:monitor:W47",
+        "simulated": true
+      }
+    },
+    {
+      "event_id": "ev-trial-mon-W47-verified",
+      "seq": 12,
+      "scenario": "trial",
+      "trace_id": "trace-B-20261223",
+      "phase": "monitor",
+      "status": "succeeded",
+      "at": "2026-12-23T09:30:00+08:00",
+      "summary": "按原操作号 op:trial:monitor:W47 查回原作业回执：实绩读取完成（核实，不重试、不重发，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "week_label": "2026-W47",
+        "flow_run_id": "flow-mon-1105-W47",
+        "step_id": "step-monitor-read",
+        "template_id": "tpl-monitor-weekly",
+        "capability_id": "cap.actual_read",
+        "instance_id": "inst-actual-01",
+        "receipt_id": "rcpt-mon-1105-W47",
+        "verified": true,
+        "outputs": {
+          "week_label": "2026-W47",
+          "actual_output": 100,
+          "on_time": true
+        },
+        "evidence": {
+          "snapshot": "actual-trial-W47",
+          "verified_by": "按原 operation_id 查回"
+        },
+        "operation_id": "op:trial:monitor:W47",
+        "job_id": "job:trial:monitor:W47",
+        "simulated": true
+      }
+    }
+  ]
+}

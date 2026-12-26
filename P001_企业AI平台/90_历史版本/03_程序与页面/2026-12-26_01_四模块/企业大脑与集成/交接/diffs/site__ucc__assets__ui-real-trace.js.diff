@@ -1,0 +1,63 @@
+--- 00-基线/site/ucc/assets/ui-real-trace.js
++++ 运行副本/site/ucc/assets/ui-real-trace.js
+@@ -29,6 +29,6 @@
+   /* ---------- 基础 ---------- */
+   function defaultBase() {
+-    if (window.location && window.location.protocol === 'http:') return window.location.origin + '/bridge';
+-    return 'http://127.0.0.1:18832/bridge';
++    if (window.location && window.location.origin && window.location.origin !== 'null') return window.location.origin + '/bridge';
++    return '/bridge';
+   }
+   function baseUrl() {
+@@ -158,8 +158,8 @@
+       '<button class="btn small primary" data-act="rt-refresh">查询 / 刷新真实审计</button></div>';
+     if (RT.conn === 'idle' || RT.conn === 'offline') {
+-      h += '<div class="note" id="rt-hint">当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。' +
+-        '要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（默认本机回环桥接 <span class="mono">http://127.0.0.1:18832/bridge</span>）。</div>';
+-    }
+-    if (RT.conn === 'loading') h += '<div class="note">正在查询隔离 UCC…（只读：/v1/audit-events · /v1/audit-events/verify · /v1/capabilities/…/versions/… · /v1/resolutions/…/verify）</div>';
++      h += '<div class="note" id="rt-hint" data-dev-note>当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。' +
++        '要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（同源回环桥接 <span class="mono">' + esc(baseUrl()) + '</span>）。</div>';
++    }
++    if (RT.conn === 'loading') h += '<div class="note" data-dev-note>正在查询隔离 UCC…（只读：/v1/audit-events · /v1/audit-events/verify · /v1/capabilities/…/versions/… · /v1/resolutions/…/verify）</div>';
+     if (RT.conn === 'down' || RT.conn === 'neterr') {
+       h += '<div class="note err" id="rt-error"><b>' + esc(RT.error || '本次真实审计未取得') + '</b>' +
+@@ -178,10 +178,10 @@
+     }
+     if (RT.conn !== 'ok' || !isHttp()) {
+-      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span>本机回环桥接地址</span>' +
+-        '<input class="input mono" id="rt-base" value="' + esc(baseUrl()) + '" placeholder="http://127.0.0.1:18832/bridge"></label>' +
++      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span data-dev-note>本机回环桥接地址</span>' +
++        '<input class="input mono" id="rt-base" value="' + esc(baseUrl()) + '" placeholder="/bridge"></label>' +
+         '<button class="btn small" data-act="rt-connect" style="align-self:flex-end;margin-bottom:1px">连接真实追溯</button></div>';
+     }
+     h += '<div id="rt-list-wrap" style="margin-top:8px">' + listHtml() + '</div>';
+-    h += '<div class="note small" style="margin-top:8px">来源：隔离 UCC（只读基线 ucc-v1.0.1）解析决定 + 调用方按 <span class="mono">binding_ref</span> 对<b>本机只读测试提供方</b>发起的真实 GET；' +
++    h += '<div class="note small" data-dev-note style="margin-top:8px">来源：隔离 UCC（只读基线 ucc-v1.0.1）解析决定 + 调用方按 <span class="mono">binding_ref</span> 对<b>本机只读测试提供方</b>发起的真实 GET；' +
+       'UCC 只解析不代执行。<b>不含任何模型调用</b>（策略/模型调用由 01 在其入口登记，本模块不代登记）。点任意一行看「准入记录 vs 实际调用」。</div>';
+     h += '</div>';
+@@ -218,5 +218,5 @@
+         RT.conn = 'neterr'; RT.data = null; RT.health = null; RT.stats = null;
+         RT.error = '桥接未连接：本次真实审计未取得';
+-        RT.detail = '请求 ' + base + ' 失败（' + (tres.neterr || '网络错误') + '）。请确认已运行 启停/start.ps1（回环桥接 127.0.0.1:18832）。';
++        RT.detail = '请求 ' + base + ' 失败（' + (tres.neterr || '网络错误') + '）。请确认已运行 启停/start.ps1（同源回环桥接）。';
+       } else if (tres.json && tres.json.ok === false) {
+         RT.conn = 'down'; RT.data = null; RT.health = null; RT.stats = null;
+@@ -527,8 +527,6 @@
+   RT.afterRender = function () {
+     if (RT.sel && !ui.D) { RT.sel = null; RT.replay = null; RT.live = null; }
+-    if (isHttp() && !RT.autoTried && RT.conn === 'idle') {
+-      RT.autoTried = true;
+-      setTimeout(function () { RT.load(); }, 0);
+-    } else if (!isHttp() && RT.conn === 'idle') {
++    /* 初始加载不自动请求桥接：保持 idle，仅在用户点击「连接真实追溯」后由 RT.load() 发起只读请求。 */
++    if (!isHttp() && RT.conn === 'idle') {
+       RT.conn = 'offline';
+       const b = document.getElementById('rt-conn-badge');
+@@ -539,5 +537,5 @@
+           const hint = document.createElement('div');
+           hint.className = 'note'; hint.id = 'rt-hint';
+-          hint.innerHTML = '当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（默认本机回环桥接 <span class="mono">http://127.0.0.1:18832/bridge</span>）。';
++          hint.innerHTML = '当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（同源回环桥接 <span class="mono">' + esc(baseUrl()) + '</span>）。';
+           sec.insertBefore(hint, sec.children[1] || null);
+         }

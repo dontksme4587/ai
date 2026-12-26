@@ -1,0 +1,9 @@
+html:not(.wk-debug) [data-dev-note]{display:none!important}
+#rail8 #wkPolicy{color:#1d4eb4;cursor:pointer;display:flex;align-items:center;gap:10px;border:0;border-radius:10px;background:#edf4ff;padding:10px 14px;margin:12px auto;font-weight:600;width:90%}
+body.mini8 #wkPolicy span{display:none}
+.wk-details{max-width:100%;overflow-wrap:anywhere}
+.wk-details summary{color:#2454a7;cursor:pointer}
+.wk-details[open]{width:100%;padding:6px 0}.wk-details[open]>span{display:block;margin:6px 0}
+html:not(.wk-debug) #banner.banner:has([data-dev-note]):not(:has(>b)){display:none}
+html:not(.wk-debug) .plv01-head{align-items:center}
+#policyV01 .plv01-title{white-space:normal}

@@ -1,0 +1,35 @@
+--- 00-基线/site/flow/app.html
++++ 02-编排/site/flow/app.html
+@@ -339,4 +339,5 @@
+ @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+ </style>
++<link rel="stylesheet" href="demo.css">
+ </head>
+ <body>
+@@ -364,4 +365,5 @@
+ 
+ <div class="banner" id="banner" hidden><span id="bannerText"></span></div>
++<div class="demo-bar" id="demoBar" hidden></div>
+ 
+ <!-- ============ 流程目录 ============ -->
+@@ -380,5 +382,11 @@
+     </div>
+   </div>
+-  <div class="cat-filters">
++  <div class="demo-tabs" id="demoTabs" hidden>
++    <button class="dtab" id="dtabTemplates" data-dtab="templates">流程模板</button>
++    <button class="dtab" id="dtabInstances" data-dtab="instances">运行实例 <span class="dcnt" id="demoInstCount">0</span></button>
++    <span class="demo-tabs-note" id="demoTabsNote">流程模板为预置只读；实例按 flow_run_id 唯一，由主线演示动作驱动生成，本页不新建实例、不重复审批</span>
++  </div>
++  <div id="demoInstances" hidden></div>
++  <div class="cat-filters" id="catFilters">
+     <div class="f-search">
+       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+@@ -462,5 +470,6 @@
+ <div class="toast" id="toast"><span class="dot"></span><span id="toastText"></span></div>
+ 
+-<script src="/web/app.js"></script>
++<script src="demo.js"></script>
++<script src="app.js"></script>
+ </body>
+ </html>

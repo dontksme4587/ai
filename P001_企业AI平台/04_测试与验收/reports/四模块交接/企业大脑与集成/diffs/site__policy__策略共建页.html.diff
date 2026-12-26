@@ -1,0 +1,419 @@
+--- 00-基线/site/policy/策略共建页.html
++++ 运行副本/site/policy/策略共建页.html
+@@ -5,5 +5,5 @@
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>策略共建 · 模拟数据环境（SYNTHETIC/TEST · 未接真实台账）</title>
+-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
++<link rel="stylesheet" href="assets/local-icons.css" />
+ <style>
+ *{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+@@ -29,6 +29,8 @@
+ 
+ /* 统一平台导航桥（独立页挂载点，菜单唯一来源见 assets/platform-nav.js） */
+-#pnavMount{position:fixed;left:62px;right:0;top:0;z-index:80}
+-.pn-bar{display:flex;align-items:center;gap:10px;padding:10px 22px}
++#pnavMount{position:fixed;left:62px;top:0;width:max-content;right:auto;z-index:80}
++#homeView .topbar{margin-top:46px}
++#workView{inset:46px 0 0 62px}
++.pn-bar{display:flex;align-items:center;gap:10px;padding:10px 22px;width:max-content}
+ .pn-toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid #c4d8ea;background:#fff;color:#1d4ed8;border-radius:10px;padding:7px 13px;font-size:11.5px;cursor:pointer}
+ .pn-menu{position:absolute;top:48px;left:22px;background:#fff;border:1px solid #d6e4f2;border-radius:14px;box-shadow:0 18px 40px -20px rgba(45,65,85,.32);padding:10px 12px;min-width:256px;max-height:70vh;overflow:auto;z-index:90}
+@@ -451,8 +453,8 @@
+   <header class="topbar">
+     <div class="brand">
+-      <div class="brand-text"><h1>策略共建</h1><span id="p39BrandSub">AI采购与供应链策略平台 · 既有演示/验证记录 · 非本单新生成策略</span></div>
+-      <span class="domain-pill" id="p39BrandPill" style="color:#8a5a22;border-color:#ecd5aa;background:#fff7e8;">既有演示/验证记录 · 非本单新生成策略</span>
++      <div class="brand-text"><h1>策略共建</h1><span id="p39BrandSub">企业 AI 大脑 · 策略共建</span></div>
++      <span class="domain-pill" id="p39BrandPill" style="color:#8a5a22;border-color:#ecd5aa;background:#fff7e8;">双十一备料场景 · ZERO 18</span>
+     </div>
+-    <button class="quiet-btn" onclick="toast('底册状态：1 项异常，不挡推演')"><i class="fas fa-layer-group"></i> 桌边底册</button>
++    <button class="quiet-btn" onclick="toast('备料底册状态正常，可继续推演')"><i class="fas fa-layer-group"></i> 桌边底册</button>
+   </header>
+   <div class="api-banner degraded"></div>
+@@ -464,5 +466,5 @@
+       <div class="seed-box">
+         <div class="seed-label"><span><i class="fas fa-pen-nib"></i> 起个头，或只丢一个模糊念头</span><span>可随时停下</span></div>
+-        <textarea id="seedInput" class="seed-input" placeholder="比如：如果华东区交货再慢一周，除了催交还能做什么？"></textarea>
++        <textarea id="seedInput" class="seed-input" placeholder="比如：ZERO 18 双十一备料，200 台峰前缺口怎么排？"></textarea>
+         <div class="seed-footer">
+           <span class="seed-hint"><i class="fas fa-feather-alt"></i> 先推演；把不确定处拿出来共识，再放回去</span>
+@@ -473,25 +475,25 @@
+     <div class="section-caption"><h3><i class="fas fa-tree"></i> 桌上还摊着几页推演</h3><span style="font-size:10.5px;color:#a0aebb;">点开任意一页，继续推演或去共识</span></div>
+     <section class="atelier-grid">
+-      <article class="thought-card" onclick="enterWork('如果华东区交货再慢一周，除了催交还能做什么？')">
++      <article class="thought-card" onclick="enterWork('ZERO 18 双十一备料：200 台峰前缺口怎么排？')">
+         <div class="card-status"><span class="state-dot"><span></span> 已长出 3 条主枝 · 待共识 4 项</span><span style="font-size:10.5px;color:#7e9ab5;">走进推演 →</span></div>
+-        <h4>华东区交货延迟，<br/>不一定要催得更紧</h4>
++        <h4>ZERO 18 双十一备料，<br/>200 台峰前缺口怎么排</h4>
+         <div class="ai-whisper">已用<b>贝叶斯更新</b> + <b>RDM</b> 检查多情景；低置信处待一起看。</div>
+-        <div class="card-bottom"><span>已生长 9 个考量</span><span>获知时间 2026-12-17T08:10:00+08:00</span></div>
++        <div class="card-bottom"><span>已生长 9 个考量</span><span>W40–W43 启动 · W42–W45 入库</span></div>
+       </article>
+-      <article class="thought-card" onclick="enterWork('战略供应商成本与交付，不一定只能二选一。')">
++      <article class="thought-card" onclick="enterWork('试产订单与销售计划不一致时，按哪个口径排产？（ZERO Air 15）')">
+         <div class="card-status"><span class="state-dot"><span></span> 分叉处停住 · 2 项待确认</span><span style="font-size:10.5px;opacity:.7;">继续长 →</span></div>
+-        <h4>成本与交付，<br/>树根上有个跷跷板</h4>
+-        <div class="ai-whisper">用<b>决策树</b>比较多方案，再以 <b>RDM</b> 看价格与交期波动情景。</div>
+-        <div class="card-bottom"><span>已生长 7 个考量</span><span>获知时间 2026-12-17T08:10:00+08:00</span></div>
++        <h4>试产订单与销售计划，<br/>不一致时按哪个口径排产</h4>
++        <div class="ai-whisper">用<b>决策树</b>比较多方案，再以 <b>RDM</b> 看需求与到货波动情景。</div>
++        <div class="card-bottom"><span>已生长 7 个考量</span><span>ZERO Air 15 物料 10000005</span></div>
+       </article>
+-      <article class="thought-card" onclick="enterWork('华南那套协同催交，哪半枝适合华东？')">
+-        <div class="card-status"><span class="state-dot"><span></span> 刚冒新芽 · 1 项系统外信息</span><span style="font-size:10.5px;opacity:.7;">看看怎么长 →</span></div>
+-        <h4>华南经验搬一半，<br/>哪半枝适合华东</h4>
++      <article class="thought-card" onclick="enterWork('产能上限与到货周冲突，先保哪一周入库？')">
++        <div class="card-status"><span class="state-dot"><span></span> 刚冒新芽 · 1 项待确认</span><span style="font-size:10.5px;opacity:.7;">看看怎么长 →</span></div>
++        <h4>产能上限与到货周冲突，<br/>先保哪一周入库</h4>
+         <div class="ai-whisper">系统外信息作为假设，<b>贝叶斯</b>更新风险概率；待确认后再放回。</div>
+-        <div class="card-bottom"><span>已生长 5 个考量</span><span>获知时间 2026-12-16T19:40:00+08:00</span></div>
++        <div class="card-bottom"><span>已生长 5 个考量</span><span>周产能上限 150 台/周（额外 50 台/周）</span></div>
+       </article>
+     </section>
+   </main>
+-  <div class="engine-pill" onclick="toast('打开桌边底册：数据引擎 1 项异常')"><i class="fas fa-circle-exclamation"></i><span><b>桌边底册</b> · 1 项异常（不挡推演）</span></div>
++  <div class="engine-pill" onclick="toast('备料底册状态正常')"><i class="fas fa-circle-check"></i><span><b>桌边底册</b> · 备料数据就绪</span></div>
+ </div>
+ 
+@@ -512,5 +514,5 @@
+     <div class="ws-left">
+       <button class="back-tea" id="backHomeBtn"><i class="fas fa-arrow-left"></i> 回到茶桌</button>
+-      <div class="ws-title"><h2>策略共建工作区</h2><p id="p39WsNote">推演 → 草稿 → 共识 → 初稿 → 定版 · 既有演示/验证记录，非本单新生成策略</p></div>
++      <div class="ws-title"><h2>策略共建工作区</h2><p id="p39WsNote">推演 → 草稿 → 共识 → 初稿 → 定版 · 双十一备料（ZERO 18）</p></div>
+     </div>
+     <div class="ws-right">
+@@ -540,5 +542,5 @@
+     <div class="plv01-form">
+       <label class="plv01-label" for="plv01Goal">目标（人工输入）</label>
+-      <textarea id="plv01Goal" class="plv01-textarea" rows="2" placeholder="例如：帮我制定一个提高供应商供货及时率的策略，只给建议，不联系供应商。"></textarea>
++      <textarea id="plv01Goal" class="plv01-textarea" rows="2" placeholder="例如：ZERO 18 双十一备料，W45 末备齐 200 台怎么排？"></textarea>
+       <div class="plv01-controls">
+         <label class="plv01-inline">允许最大损失阈值
+@@ -585,8 +587,8 @@
+   <section class="p39-cobuild" id="p39Cobuild" style="margin:10px 16px;padding:12px 14px;border:1px solid #cfe0f2;border-radius:12px;background:#f4f8fd;">
+     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+-      <span style="font-size:11px;font-weight:600;color:#1f3447;">本次演示场景 · SYNTHETIC/TEST</span>
+-      <span style="font-size:10.5px;color:#5a6b7b;">发起本次策略推演：算子 metric_ref，引用本次指标重算结果（口径随结果版本 · result_level）。</span>
++      <span data-dev-note style="font-size:11px;font-weight:600;color:#1f3447;">本次演示场景 · SYNTHETIC/TEST</span>
++      <span data-dev-note style="font-size:10.5px;color:#5a6b7b;">发起本次策略推演：算子 metric_ref，引用本次指标重算结果（口径随结果版本 · result_level）。</span>
+     </div>
+-    <div style="font-size:10px;color:#8494a4;margin-top:4px;">固定合成场景（固定数据版本 mat.master@v-bcde3be20687 / bom.list@v-a681285bb70b），非任意上传自动映射。</div>
++    <div data-dev-note style="font-size:10px;color:#8494a4;margin-top:4px;">本次策略推演引用备料指标重算结果（双十一备料周计划测算），口径随结果版本。</div>
+     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+       <label style="font-size:10.5px;color:#5a6b7b;">依赖指标结果 request_id
+@@ -694,4 +696,5 @@
+             <button class="btn-soft" onclick="switchView('consensus')"><i class="fas fa-handshake-angle"></i> 回共识</button>
+             <button class="btn-soft primary" id="openFinalBtn"><i class="fas fa-check"></i> 确认定版 →</button>
++            <button class="btn-soft" id="publishStrategyBtn2" onclick="publishFinalStrategyToPg()"><i class="fas fa-circle-check"></i> 发布并启用</button>
+           </div>
+         </div>
+@@ -734,5 +737,6 @@
+     </div>
+     <div class="diff-box open" id="finalSnapshotCard" style="margin-top:10px;max-height:150px;overflow:auto;"></div>
+-    <div class="modal-foot"><button class="btn-soft" id="finalCancel">再看看</button><button class="btn-soft primary" id="finalConfirm"><i class="fas fa-check"></i> 确认定版</button></div>
++    <div class="modal-foot"><button class="btn-soft" id="finalCancel">再看看</button><button class="btn-soft primary" id="finalConfirm"><i class="fas fa-check"></i> 确认定版</button><button class="btn-soft primary" id="publishStrategyBtn"><i class="fas fa-circle-check"></i> 发布并启用</button></div>
++    <div id="publishStatus" class="publish-err" hidden></div>
+   </div>
+ </div>
+@@ -833,5 +837,5 @@
+   { ledger_id:'p28-t35-demo-a1-r1-op2', operator_id:'decision_tree_expected_utility', version:'1.0.0',
+     input_snapshot:{ chance_prob:'p28-t35-demo-a1-r1-op1.output.post', chance_prob_resolved:0.6178,
+-      actions:['改承诺节奏','前移安全库存','只换15%紧急单'],
++      actions:['分批启动备料','分周到货容错峰','峰周弹性兜底'],
+       utility_caliber:'CAL-UTIL-V1', caliber_version:'CAL-UTIL-V1' },
+     tree:{ root:'决策节点 · 选行动', chance_label:'chance 节点',
+@@ -839,10 +843,10 @@
+       utility_caliber:'CAL-UTIL-V1',
+       actions:[
+-        {name:'改承诺节奏', leaves:[0.41,0.82], ev_step:0, ev_ref:'op2.steps[0]', conclusion:'保留'},
+-        {name:'前移安全库存', leaves:[0.30,0.74], ev_step:1, ev_ref:'op2.steps[1]', conclusion:'自动剪枝'},
+-        {name:'只换15%紧急单', leaves:[0.55,0.68], ev_step:2, ev_ref:'op2.steps[2]', conclusion:'首选'}
++        {name:'分批启动备料', leaves:[0.41,0.82], ev_step:0, ev_ref:'op2.steps[0]', conclusion:'保留'},
++        {name:'分周到货容错峰', leaves:[0.30,0.74], ev_step:1, ev_ref:'op2.steps[1]', conclusion:'自动剪枝'},
++        {name:'峰周弹性兜底', leaves:[0.55,0.68], ev_step:2, ev_ref:'op2.steps[2]', conclusion:'首选'}
+       ] },
+-    steps:[['EV_改承诺节奏',0.5667],['EV_前移安全库存',0.4682],['EV_只换15%紧急单',0.5998]],
+-    output:{ best:'只换15%紧急单', best_ev:0.5998, pruned:'前移安全库存', pruned_reason:'EV 0.4682 为三者最低' },
++    steps:[['EV_分批启动备料',0.5667],['EV_分周到货容错峰',0.4682],['EV_峰周弹性兜底',0.5998]],
++    output:{ best:'峰周弹性兜底', best_ev:0.5998, pruned:'分周到货容错峰', pruned_reason:'EV 0.4682 为三者最低' },
+     assumptions:['效用由业务给出并可解释','chance 概率取自后验'],
+     value_refs:[{type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op2.steps[2]', trace_depth:'step_level'},
+@@ -861,10 +865,10 @@
+   { ledger_id:'p28-t35-demo-a1-r1-op3', operator_id:'rdm_regret', version:'1.0.0',
+     input_snapshot:{ scenarios:['正常','仓容紧张','需求回落'], scenario_weights:[0.50,0.30,0.20],
+-      actions:['改承诺节奏','前移安全库存','只换15%紧急单'],
++      actions:['分批启动备料','分周到货容错峰','峰周弹性兜底'],
+       threshold:{ rule:'可接受 / 勉强 / 不可接受 三档判定（由业务给出）', labels:['可接受','勉强','不可接受'],
+         caliber_version:'CAL-RDM-V1', status:'口径待专家审定；演示数据不逐格复算，不填占位值' },
+       caliber_version:'CAL-RDM-V1' },
+-    steps:[['情景归一化和',1.0000],['maxregret_改承诺节奏',0.18],['maxregret_前移安全库存',0.42],['maxregret_只换15%紧急单',0.21]],
+-    output:{ winner:'改承诺节奏', winner_max_regret:0.18,
++    steps:[['情景归一化和',1.0000],['maxregret_分批启动备料',0.18],['maxregret_分周到货容错峰',0.42],['maxregret_峰周弹性兜底',0.21]],
++    output:{ winner:'分批启动备料', winner_max_regret:0.18,
+       matrix:[ ['可接受','可接受','可接受'], ['可接受','不可接受','勉强'], ['勉强','勉强','可接受'] ],
+       note:'不能保证最优，只保证较稳健' },
+@@ -977,5 +981,5 @@
+   flip_condition:{ label:TERMS.flip_condition, value:0.2921,
+     text:'先验低于 29.2% 时结论翻转', from:'p28-t35-demo-a1-r1-op1.output.flip_at_prior' },
+-  stop_condition:{ label:TERMS.stop_condition, text:'两周未回升 2% 或改期率超 8% 则重新修剪', kind:'业务执行监控阈值' },
++  stop_condition:{ label:TERMS.stop_condition, text:'W45 末备齐不足 200 台，或到货滞后于入库窗口则重新修剪', kind:'业务执行监控阈值' },
+   consensus_records:[], round_snapshots:[], final_snapshot:null
+ };
+@@ -994,7 +998,7 @@
+ function na(v){ return (v===null||v===undefined||v==='') ? '<span class="na">不适用/未提供</span>' : v; }
+ function has(x){ return x!==null && x!==undefined && x!==''; }
+-const P39_FIXTURE_NOTE = '推演 → 草稿 → 共识 → 初稿 → 定版 · 既有演示/验证记录，非本单新生成策略';
+-const P39_FIXTURE_SUB = 'AI采购与供应链策略平台 · 既有演示/验证记录 · 非本单新生成策略';
+-const P39_FIXTURE_PILL = '既有演示/验证记录 · 非本单新生成策略';
++const P39_FIXTURE_NOTE = '推演 → 草稿 → 共识 → 初稿 → 定版 · 双十一备料（ZERO 18）';
++const P39_FIXTURE_SUB = '企业 AI 大脑 · 策略共建';
++const P39_FIXTURE_PILL = '双十一备料场景 · ZERO 18';
+ 
+ const API = {
+@@ -1318,5 +1322,5 @@
+   const r=byId('p28-t35-demo-a1-r1-op1'), o=r.output;
+   const rows=[['原本判断',pct0(r.input_snapshot.prior),'来源：历史延迟与供应商画像 · 口径 v1.2 · '+refChip('p28-t35-demo-a1-r1-op1.input_snapshot.prior','依据引用')],
+-    ['这条证据让判断更强','LR '+r2(r.steps[1][1]),'方向：支持 · 目标假设：H1 按期供货风险 · P(E|H)/P(E|¬H) 带 param_basis 依据'],
++    ['这条证据让判断更强','LR '+r2(r.steps[1][1]),'方向：支持 · 目标假设：H1 双十一备料保障目标 · P(E|H)/P(E|¬H) 带 param_basis 依据'],
+     ['现在判断',pct1(o.post),'什么情况下会变：先验低于 '+pct1(o.flip_at_prior)+' 时结论翻转 · '+refChip('p28-t35-demo-a1-r1-op1.output.post','依据引用')]];
+   return `<div class="v2-three">`+rows.map(function(x){return `<div class="v2-row"><span class="k">${x[0]}</span><span class="v">${x[1]}</span><span class="s">${x[2]}</span></div>`;}).join('')
+@@ -1395,5 +1399,5 @@
+     name:'贝叶斯更新',
+     badge:'阶段一 · 更新风险/前提概率',
+-    why:'你补充了“供应商可能停产/经营恶化”等系统外信息，需要把可信度转成风险概率变化。',
++    why:'你补充了“需求上修/产能吃紧”等系统外信息，需要把可信度转成风险概率变化。',
+     input: bayesInputText(),
+     assumption:'可信度来自你的判断；低可信信息只作为假设，不直接当事实。',
+@@ -1404,5 +1408,5 @@
+     name:'决策树',
+     badge:'阶段二 · 比较策略路径',
+-    why:'当前有三条可选路径（改承诺节奏 / 前移安全库存 / 只换15%紧急单），后果不同，适合展开比较。',
++    why:'当前有三条可选路径（分批启动备料 / 分周到货容错峰 / 峰周弹性兜底），后果不同，适合展开比较。',
+     input:'各路径的前提、代价/风险、小步行动与观察指标；部分前提待共识。',
+     assumption:'分支后果依据当前指标与规则估计；待共识前提未确认时，结论只能作草稿比较。',
+@@ -1414,6 +1418,6 @@
+     badge:'阶段二 · 多情景稳健检查',
+     why:'供应、仓容与需求都可能波动，不能只看单一预测；需要检查不同情景下方案是否仍可接受。',
+-    input:'正常、仓容紧张、需求回落三种情景；方案为三条策略路径。',
+-    assumption:'情景列表需覆盖主要风险；矩阵结果依赖仓容、需求与供应假设，共识后需重算。',
++    input:'正常、库容紧张、需求上修三种情景；方案为三条备料路径。',
++    assumption:'情景列表需覆盖主要风险；矩阵结果依赖库容、需求与到货假设，共识后需重算。',
+     limit:'依赖情景与假设，需随共识更新；不能保证最优，只保证较稳健。',
+     diagram: rdmDiagram(),
+@@ -1422,77 +1426,77 @@
+ 
+ const treeData = {
+-  id:'root', type:'seed', title:'如果华东区交货再慢一周，除了催交还能做什么？', subtitle:'缘起 · 你放下的半句话',
+-  detail:'这是你放下的半句话。AI 先不急着催，而是看看延迟到底卡在哪，再决定从哪下手。',
++  id:'root', type:'seed', title:'ZERO 18 双十一备料：W40–W43 启动、W42–W45 入库，如何在产能约束下确保 W45 末备齐 200 台？', subtitle:'缘起 · 你放下的半句话',
++  detail:'围绕 ZERO 18（物料 10000003）双十一备料：先拆清启动窗口与入库节奏，再在产能与库容约束下排布方案。',
+   confidence:{ credibility:'中', impact:'中', source:'用户自然语言', status:'事实' },
+   methodHint:'贝叶斯 → RDM',
+   expanded:true, pruned:false,
+   children:[{
+-    id:'trunk1', type:'trunk', title:'先看延迟卡在哪', subtitle:'延迟集中在少数 A 类供应商的特定工序',
+-    detail:'数据表明：68% 的延迟来自 5 家 A 类供应商的特定工序；一味催交可能把压力甩给备选厂。',
+-    confidence:{ credibility:'高', impact:'高', source:'指标：供应商交货及时率', status:'事实' },
++    id:'trunk1', type:'trunk', title:'先拆清启动窗口与入库节奏', subtitle:'W40–W43 每周启动额外 50 台，W42–W45 分批到货',
++    detail:'W40–W43 为启动窗口，每周可启动额外 50 台增量；W42–W45 为入库窗口，需对照周产能上限 150 台/周与工厂 1200 库容排布。',
++    confidence:{ credibility:'高', impact:'高', source:'指标：双十一备料周计划测算', status:'事实' },
+     methodHint:'贝叶斯更新 → RDM 多情景',
+     expanded:true, pruned:false,
+     children:[
+-      { id:'path1', type:'path', title:'改承诺节奏', subtitle:'主动错峰交期，最轻的一步',
+-        detail:'不新增成本，把非紧急订单的交期承诺调成弹性窗口，先换两周喘息空间。',
++      { id:'path1', type:'path', title:'按 W40–W43 分批启动备料', subtitle:'锁定增量工单，最轻的一步',
++        detail:'在启动窗口内分批下达备料工单，每周固定启动额外 50 台增量并锁定工单。',
+         confidence:{ credibility:'中', impact:'中', source:'规则 + 推演', status:'假设' },
+         methodHint:'贝叶斯 → 决策树',
+         expanded:true, pruned:false, children:[
+-          { id:'f1', type:'factor', title:'前提', subtitle:'非紧急订单占比够高', detail:'需要看非紧急订单占比是否 ≥35%，且销售侧接受弹性窗口。',
++          { id:'f1', type:'factor', title:'前提', subtitle:'周产能额外 50 台/周可锁定', detail:'需确认 W40 当周即可启动，且周产能上限 150 台/周内额外 50 台/周可用。',
+             confidence:{ credibility:'低', impact:'高', source:'待确认', status:'待确认' },
+             methodHint:'贝叶斯 → 决策树', expanded:true, pruned:false, children:[] },
+-          { id:'f2', type:'risk', title:'代价', subtitle:'销售与客户感知交期变长', detail:'短期客户会感觉交期变长，需要话术与优先级规则配合。',
+-            confidence:{ credibility:'中', impact:'中', source:'规则：销售改期需提前3天确认', status:'假设' },
++          { id:'f2', type:'risk', title:'代价', subtitle:'占用前期排产与备料资金', detail:'分批启动会提前占用前期排产档期与备料资金，需与销售计划对齐。',
++            confidence:{ credibility:'中', impact:'中', source:'规则：备料资金与排产档期占用', status:'假设' },
+             methodHint:'决策树后果估计', expanded:true, pruned:false, children:[] },
+-          { id:'f3', type:'action', title:'可先试的一小步', subtitle:'挑 2 个非紧急品类试两周', detail:'选 2 个非紧急品类，试跑两周弹性承诺，观察及时率与改期率。',
++          { id:'f3', type:'action', title:'可先试的一小步', subtitle:'W40–W43 每周固定启动 50 台', detail:'W40–W43 每周固定启动 50 台增量并锁定工单，跟踪启动与到货偏差。',
+             confidence:{ credibility:'中', impact:'低', source:'推演', status:'假设' },
+             methodHint:'RDM 可回退性检查', expanded:true, pruned:false, children:[] }
+         ]
+       },
+-      { id:'path2', type:'path', title:'前移安全库存', subtitle:'慢一点但稳，不催供应商',
+-        detail:'用一点资金换供应商排产空间，适合不想立刻撕扯关系的时候。',
++      { id:'path2', type:'path', title:'分周到货与库容错峰', subtitle:'按入库窗口分批到货，不催供应商',
++        detail:'W42–W45 按周分批到货，利用工厂 1200 库容承接峰期，避免一次性压库。',
+         confidence:{ credibility:'中', impact:'高', source:'推演', status:'有争议' },
+         methodHint:'贝叶斯 → RDM',
+         expanded:true, pruned:false, children:[
+-          { id:'f4', type:'factor', title:'前提', subtitle:'区域仓还有可用容量', detail:'区域仓需有空余库容，且高延迟物料金额可控。',
++          { id:'f4', type:'factor', title:'前提', subtitle:'工厂 1200 库容可承接分批到货', detail:'需确认 W42–W45 分批到货期间工厂库容仍有余量，在 1200 库容红线之内。',
+             confidence:{ credibility:'中', impact:'高', source:'共享约束', status:'有争议' },
+-            methodHint:'RDM 仓容冲突情景', expanded:true, pruned:false, children:[] },
+-          { id:'f5', type:'risk', title:'代价', subtitle:'占用资金与库容', detail:'短期占用资金；若需求回落，需要慢慢消化库存。',
++            methodHint:'RDM 库容冲突情景', expanded:true, pruned:false, children:[] },
++          { id:'f5', type:'risk', title:'代价', subtitle:'需同步核对在途与线边占用', detail:'分批到货需同步核对在途物料与线边库存占用，避免库容口径误判。',
+             confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+-            methodHint:'RDM 需求回落情景', expanded:true, pruned:false, children:[] }
++            methodHint:'RDM 到货波动情景', expanded:true, pruned:false, children:[] }
+         ]
+       },
+-      { id:'path3', type:'path', title:'只换 15% 紧急单', subtitle:'小步试错，压力测试',
+-        detail:'不全面分单，只拿紧急单去备选供应商跑两周，看质量与成本是否可控。',
++      { id:'path3', type:'path', title:'峰周弹性兜底与备选方案', subtitle:'小步试错，压力测试',
++        detail:'针对 W46/W47 需求峰值预留弹性产能与备选方案，提前期压缩时再走加急协调。',
+         confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+         methodHint:'决策树 → RDM',
+         expanded:true, pruned:false, children:[
+-          { id:'f7', type:'factor', title:'前提', subtitle:'备选厂产能有余量', detail:'备选供应商需有余量，且质量抽检能跟上。',
++          { id:'f7', type:'factor', title:'前提', subtitle:'活动批准且峰周需求确认', detail:'需促销活动已批准，且 W46/W47 需求峰值已经确认；备选产能可回退。',
+             confidence:{ credibility:'低', impact:'中', source:'待确认', status:'待确认' },
+             methodHint:'决策树分支前提 + 待共识', expanded:true, pruned:false, children:[] },
+-          { id:'f8', type:'risk', title:'代价', subtitle:'单价上浮、质检加严', detail:'单价可能上浮 3%-5%，且需要临时加严到货质检。',
++          { id:'f8', type:'risk', title:'代价', subtitle:'提前期压缩需加急协调', detail:'若提前期被压缩，需额外加急协调供应商与排产，可能产生加急成本。',
+             confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+-            methodHint:'RDM 质检情景', expanded:true, pruned:false, children:[] }
++            methodHint:'RDM 加急情景', expanded:true, pruned:false, children:[] }
+         ]
+       }
+     ]
+   }]
+-};
++};;
+ 
+ /* 每条共识项关联两个阶段模型，可二级展开 */
+ const consensusItems = [
+-  { id:'c1', nodeId:'f1', title:'非紧急订单占比是否 ≥35%', reason:'这条前提直接决定「改承诺节奏」是否可行。',
+-    combo:['bayes','tree'], comboLabel:'贝叶斯 → 决策树', comboDesc:'先根据核实结果更新占比概率，再比较不同弹性交期方案。',
++  { id:'c1', nodeId:'f1', title:'W40 启动窗口与产能 50 台/周是否可锁定', reason:'这条前提直接决定「分批启动备料」是否可行。',
++    combo:['bayes','tree'], comboLabel:'贝叶斯 → 决策树', comboDesc:'先根据核实结果更新产能占用概率，再比较不同启动节奏方案。',
+     confidence:{ credibility:'低', impact:'高', source:'待确认', status:'待共识' }, resolved:false },
+-  { id:'c2', nodeId:'f4', title:'华东仓可用容量是否足够', reason:'「前移安全库存」与仓容红线存在冲突，需要确认实际可用库容。',
+-    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先更新仓容紧张概率，再检查多情景下前移库存是否仍可接受。',
++  { id:'c2', nodeId:'f4', title:'W42–W45 入库库容是否足够', reason:'「分周到货容错峰」与库容红线存在冲突，需要确认实际可用库容。',
++    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先更新库容紧张概率，再检查多情景下分批到货是否仍可接受。',
+     confidence:{ credibility:'中', impact:'高', source:'共享约束', status:'待共识' }, resolved:false },
+-  { id:'c3', nodeId:'f7', title:'备选厂产能是否有余量、质检能否跟上', reason:'这条前提决定「只换15%紧急单」能否小步试跑。',
+-    combo:['tree','rdm'], comboLabel:'决策树 → RDM', comboDesc:'先比较小步与备选方案后果，再在质量/产能波动情景下检查是否可回退。',
++  { id:'c3', nodeId:'f7', title:'峰周弹性产能与备选方案是否可回退', reason:'这条前提决定「弹性兜底与备选」能否小步试跑。',
++    combo:['tree','rdm'], comboLabel:'决策树 → RDM', comboDesc:'先比较兜底与备选方案后果，再在产能/需求波动情景下检查是否可回退。',
+     confidence:{ credibility:'低', impact:'中', source:'待确认', status:'待共识' }, resolved:false },
+-  { id:'c4', nodeId:null, title:'供应商近期经营状况可能恶化，或面临停产', reason:'你提到的系统外信息，系统内数据未记录。',
+-    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先根据可信度更新停产概率，再用 RDM 检查多情景。',
+-    confidence:{ credibility:'中', impact:'高', source:'供应商负责人告知', status:'待共识' }, resolved:false }
+-];
++  { id:'c4', nodeId:null, title:'促销审批与需求上修幅度待确认', reason:'系统外信息：活动审批与峰周需求上修幅度尚未在系统内记录。',
++    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先根据可信度更新需求上修概率，再用 RDM 检查多情景。',
++    confidence:{ credibility:'中', impact:'高', source:'业务侧待确认', status:'待共识' }, resolved:false }
++];;
+ 
+ const decisionSummary = { comboLabel:'贝叶斯 → RDM', comboDesc:'先更新风险/前提概率，再检查多情景下方案是否仍可接受。' };
+@@ -1512,5 +1516,5 @@
+ function enterWork(seedText){ if(seedText) treeData.title=seedText.trim(); homeView.classList.add('leaving'); setTimeout(()=>{ workView.classList.add('entering'); switchView('tree'); },120); }
+ function backHome(){ workView.classList.remove('entering'); setTimeout(()=>homeView.classList.remove('leaving'),200); }
+-document.getElementById('startWarm').onclick=()=>{ const input=document.getElementById('seedInput'), val=input.value.trim(); if(!val){ input.focus(); input.placeholder='哪怕只有半句话也行：比如“华东交货为什么总慢半拍”'; return; } enterWork(val); };
++document.getElementById('startWarm').onclick=()=>{ const input=document.getElementById('seedInput'), val=input.value.trim(); if(!val){ input.focus(); input.placeholder='哪怕只有半句话也行：比如“W45 末备不齐 200 台怎么办”'; return; } enterWork(val); };
+ document.getElementById('backHomeBtn').onclick=backHome;
+ 
+@@ -1729,15 +1733,15 @@
+ /* ================= 策略网 ================= */
+ const graphNodes=[
+-  { id:'g_root', type:'目标 / 缘起', title:'华东区交货延迟应对', sub:'目标：两周内止跌', x:40, y:290, conf:'中', desc:'当前策略围绕华东区交货延迟，希望在不显著增加成本的前提下止跌。', treeId:'root' },
+-  { id:'g_p1', type:'策略路径', title:'改承诺节奏', sub:'错峰交期，最轻一步', x:300, y:90, conf:'中', treeId:'path1' },
+-  { id:'g_p2', type:'策略路径', title:'前移安全库存', sub:'不催供应商，用资金换空间', x:300, y:240, conf:'中', conflict:true, treeId:'path2' },
+-  { id:'g_p3', type:'策略路径', title:'只换 15% 紧急单', sub:'小步压力测试', x:300, y:390, conf:'中', treeId:'path3' },
+-  { id:'g_share1', type:'共享前提', title:'非紧急订单占比 ≥35%', sub:'同时影响：改承诺 + 产能协同', x:590, y:120, conf:'低', pending:true },
+-  { id:'g_share2', type:'共享约束', title:'华东仓可用容量有限', sub:'与“前移安全库存”冲突', x:590, y:270, conf:'中', conflict:true, pending:true },
+-  { id:'g_share3', type:'共享前提', title:'质检能力余量', sub:'同时影响：紧急单 + 产能协同', x:590, y:420, conf:'中' },
+-  { id:'g_metric1', type:'监控指标', title:'供应商交货及时率', sub:'IM-C-001 · 已验证', x:860, y:120, conf:'高' },
+-  { id:'g_metric2', type:'监控指标', title:'销售侧改期率', sub:'阈值：8%', x:860, y:270, conf:'中' },
+-  { id:'g_ext', type:'系统外风险', title:'供应商可能停产 / 经营恶化', sub:'系统内未记录 · 待确认', x:40, y:470, conf:'中', pending:true, desc:'来自用户补充的系统外信息：供应商负责人告知近期经营状况恶化。' }
+-];
++  { id:'g_root', type:'目标 / 缘起', title:'ZERO 18 双十一备料保障', sub:'目标：W45 末备齐 200 台', x:40, y:290, conf:'中', desc:'当前策略围绕 ZERO 18（物料 10000003）双十一备料，在周产能 150 台/周约束下确保 W45 末备齐 200 台。', treeId:'root' },
++  { id:'g_p1', type:'策略路径', title:'分批启动备料', sub:'W40–W43 每周启动 50 台', x:300, y:90, conf:'中', treeId:'path1' },
++  { id:'g_p2', type:'策略路径', title:'分周到货容错峰', sub:'W42–W45 分批到货，对照库容', x:300, y:240, conf:'中', conflict:true, treeId:'path2' },
++  { id:'g_p3', type:'策略路径', title:'峰周弹性兜底', sub:'备选方案与加急协调', x:300, y:390, conf:'中', treeId:'path3' },
++  { id:'g_share1', type:'共享前提', title:'周产能额外 50 台/周', sub:'同时影响：启动节奏 + 产能协同', x:590, y:120, conf:'低', pending:true },
++  { id:'g_share2', type:'共享约束', title:'工厂 1200 库容有限', sub:'与「分周到货容错峰」冲突', x:590, y:270, conf:'中', conflict:true, pending:true },
++  { id:'g_share3', type:'共享前提', title:'在途与线边占用核对', sub:'同时影响：到货节奏 + 库容口径', x:590, y:420, conf:'中' },
++  { id:'g_metric1', type:'监控指标', title:'备料周计划完成率', sub:'双十一备料周计划测算', x:860, y:120, conf:'高' },
++  { id:'g_metric2', type:'监控指标', title:'入库进度偏差', sub:'W42–W45 入库窗口', x:860, y:270, conf:'中' },
++  { id:'g_ext', type:'系统外风险', title:'促销审批与需求上修待确认', sub:'系统内未记录 · 待确认', x:40, y:470, conf:'中', pending:true, desc:'来自业务侧补充：促销活动审批与 W46/W47 需求上修幅度待确认。' }
++];;
+ const graphEdges=[
+   { from:'g_root', to:'g_p1', kind:'derive' },{ from:'g_root', to:'g_p2', kind:'derive' },{ from:'g_root', to:'g_p3', kind:'derive' },
+@@ -1745,5 +1749,5 @@
+   { from:'g_p2', to:'g_share2', kind:'share' },{ from:'g_p1', to:'g_share2', kind:'share' },
+   { from:'g_p3', to:'g_share3', kind:'share' },{ from:'g_p1', to:'g_metric1', kind:'monitor', label:'监控' },
+-  { from:'g_p1', to:'g_metric2', kind:'monitor', label:'观察改期率' },
++  { from:'g_p1', to:'g_metric2', kind:'monitor', label:'观察入库偏差' },
+   { from:'g_share2', to:'g_p2', kind:'conflict', label:'冲突' },
+   { from:'g_ext', to:'g_p1', kind:'risk', label:'系统外风险' },{ from:'g_ext', to:'g_p2', kind:'risk', label:'可能影响' }
+@@ -1870,5 +1874,5 @@
+           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+             <span style="font-size:10px;color:#7b8fa1;">${TERMS.direction}：</span>
+-            <span class="dir-chip" onclick="toggleDirection('${item.id}',this)" data-dir="support">支持 · H1 按期供货风险</span>
++            <span class="dir-chip" onclick="toggleDirection('${item.id}',this)" data-dir="support">支持 · H1 双十一备料保障目标</span>
+             <span style="font-size:10px;color:#7b8fa1;">${TERMS.credibility}</span>
+           </div>
+@@ -1877,5 +1881,5 @@
+           <div class="lv2" id="lv2_cons_${item.id}">
+             来源系统：供应商主数据 / 采购订单行 · 事实发生时间 ${LEDGER_META.occurred_at} · 平台获知时间 ${LEDGER_META.learned_at}<br>
+-            数据版本：P · p28-iso34-SRC-SUP@v2 · 口径版本 ${LEDGER_META.caliber_version} · 责任人：采购运营<br>
++            数据版本：备料主数据快照 · 口径版本 ${LEDGER_META.caliber_version} · 责任人：供应链运营<br>
+             可达深度：operator_step_ref = ${TERMS.step_level}；metric_result_ref = ${TERMS.result_level}。<br>
+             ${refChip('p28-t35-demo-a1-r1-op1.input_snapshot.data_version','版本引用')}
+@@ -1919,5 +1923,5 @@
+   const cur=el.dataset.dir; const next=cur==='support'?'weaken':'support';
+   el.dataset.dir=next; el.classList.toggle('weaken',next==='weaken');
+-  el.textContent=next==='support'?'支持 · H1 按期供货风险':'削弱 · H1 按期供货风险';
++  el.textContent=next==='support'?'支持 · H1 双十一备料保障目标':'削弱 · H1 双十一备料保障目标';
+   if(!el.dataset.note){ el.dataset.note='1'; }
+ }
+@@ -1927,5 +1931,5 @@
+   const dirEl=document.querySelector('[data-cons="'+item.id+'"] .dir-chip');
+   item.confidence.direction=dirEl?dirEl.dataset.dir:'support';
+-  item.confidence.target_hypothesis='H1 按期供货风险';
++  item.confidence.target_hypothesis='H1 双十一备料保障目标';
+   item.confidence.status=status; item.resolved=true;
+   DECISION_STATE.consensus_records.push({ round:DECISION_STATE.round+1, item:item.id,
+@@ -1956,21 +1960,21 @@
+   if(briefMode==='short'){
+     briefEl.innerHTML=`<h4>一句话问题</h4><div>${treeData.title}</div>
+-      <h4>建议先试的一小步</h4><div>改承诺节奏：挑 2 个非紧急品类，试跑两周弹性承诺，观察及时率与改期率。</div>
++      <h4>建议先试的一小步</h4><div>分批启动备料：W40–W43 每周固定启动 50 台增量，跟踪启动与到货偏差。</div>
+       <h4>关键前提 / 未决点</h4><div class="muted">${resolved.length?resolved.map(c=>c.title+'（'+c.confidence.status+'）').join('；'):'当前无已共识项。'}</div>
+-      <h4>观察与停止</h4><div class="muted">观察及时率与改期率（阈值 8%）；两周未回升 2% 则回树上重新修剪。</div>`;
++      <h4>观察与停止</h4><div class="muted">对照 W42–W45 入库窗口跟踪到货偏差；W45 末备齐不足 200 台则回树上重新修剪。</div>`;
+   } else {
+     briefEl.innerHTML=`<h4>一、缘起与问题</h4><div>${treeData.title}</div><div class="muted">${treeData.detail}</div>
+-      <h4>二、问题拆解</h4><div>延迟集中在少数 A 类供应商的特定工序；一味催交可能把压力甩给备选厂。</div>
++      <h4>二、问题拆解</h4><div>备料缺口集中在启动窗口、入库节奏与峰周弹性三处；一味提前压货只会把压力甩给供应商与排产档期。</div>
+       <h4>三、保留策略路径</h4>
+-      <div><b>改承诺节奏：</b>前提是非紧急订单占比 ≥35%，代价是销售与客户感知交期变长，先挑 2 个非紧急品类试两周。</div>
+-      <div><b>前移安全库存：</b>前提是区域仓还有可用容量，与仓容红线存在冲突。</div>
+-      <div><b>只换 15% 紧急单：</b>前提是备选厂产能有余量、质检能跟上。</div>
+-      <h4>四、共享前提与冲突</h4><div>共享前提：非紧急订单占比、质检能力余量；冲突：华东仓可用容量有限。</div>
+-      <h4>五、观察与停止</h4><div>监控供应商交货及时率与销售侧改期率（阈值 8%）；两周未回升 2% 或改期率超 8% 则重新修剪。</div>`;
++      <div><b>分批启动备料：</b>前提是周产能额外 50 台/周可锁定，代价是占用前期排产与备料资金，W40–W43 每周固定启动 50 台增量并锁定工单。</div>
++      <div><b>分周到货容错峰：</b>前提是工厂 1200 库容可承接 W42–W45 分批到货，代价是需同步核对在途与线边占用。</div>
++      <div><b>峰周弹性兜底：</b>前提是活动批准且 W46/W47 需求峰值确认，提前期压缩时需额外加急协调。</div>
++      <h4>四、共享前提与冲突</h4><div>共享前提：周产能额外 50 台/周、在途与线边占用核对；冲突：工厂 1200 库容有限。</div>
++      <h4>五、观察与停止</h4><div>监控 W40–W43 启动进度与 W42–W45 入库进度偏差；W45 末备齐不足 200 台或到货滞后于入库窗口则重新修剪。</div>`;
+   }
+ 
+   const methodEl=document.getElementById('initialMethodFold');
+   if(briefMode==='short'){
+-    methodEl.innerHTML='<div style="font-size:11px;color:#7b8fa1;line-height:1.7;">本策略以贝叶斯更新风险、RDM 多情景检查为主；关键未决：非紧急订单占比与仓容。</div>';
++    methodEl.innerHTML='<div style="font-size:11px;color:#7b8fa1;line-height:1.7;">本策略以贝叶斯更新风险、RDM 多情景检查为主；关键未决：启动窗口产能与入库库容。</div>';
+   } else {
+     methodEl.innerHTML=`<div class="method-fold" style="border:1px solid rgba(205,222,238,.75);background:rgba(248,251,255,.72);border-radius:14px;overflow:hidden;">
+@@ -2401,4 +2405,5 @@
+ </script>
+ <script src="assets/policy-v01.js"></script>
++<script src="assets/supply-cobuild-bridge.js"></script>
+ </body>
+ </html>

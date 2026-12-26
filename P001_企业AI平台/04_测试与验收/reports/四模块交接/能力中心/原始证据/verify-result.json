@@ -1,0 +1,269 @@
+{
+  "at": "2026-12-23T10:48:22.708Z",
+  "base": "http://127.0.0.1:18871",
+  "total": 52,
+  "passed": 52,
+  "failed": 0,
+  "results": [
+    {
+      "name": "A1 页面标题含「产销滚动计划演示」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A2 版本 demo-1.0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A3 演示状态已同步：会话/场景/修订/时钟/事件数",
+      "ok": true,
+      "detail": "{\"connected\":true,\"status\":\"ok\",\"session_id\":\"demo-supply-20261223-01\",\"revision\":3,\"clock\":\"2026-12-23T10:30:00+08:00\",\"scenario\":\"promo\",\"eventsCount\":19,\"lastSyncAt\":\"2026-12-23T10:47:56.831Z\",\"error\":null,\"eventsDigest\":\"9cbfa0da45d0f6db\"}"
+    },
+    {
+      "name": "A4 预置目录计数：能力6/标准5/提供方2/实例4/引用8 + 投影调用16",
+      "ok": true,
+      "detail": "{\"caps\":6,\"stand\":5,\"prov\":2,\"inst\":4,\"refs\":8,\"calls\":16}"
+    },
+    {
+      "name": "A5 顶部横幅含「模拟范围」与已同步会话",
+      "ok": true,
+      "detail": "模拟范围：产销滚动计划演示 v1.0 · 统一能力中心（隔离副本）。能力目录与模拟实例为页面预置；调用记录只由同源 GET /demo/v1/state 的演示事件投影；不写演示服务、不直连 PG、不调用原 UCC、不读取本地夹具、不发起真"
+    },
+    {
+      "name": "A6 使用新本地存储键且未复用旧原型键",
+      "ok": true,
+      "detail": "{\"newKey\":true,\"oldKey\":null}"
+    },
+    {
+      "name": "A7 网络请求仅同源（无外部、无桥接服务、无原 UCC 端口）",
+      "ok": true,
+      "detail": "http=24 external=[]"
+    },
+    {
+      "name": "A8 初始无脚本异常/控制台错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B1 默认进入能力管理",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B1b 能力目录 11 张卡（5 标准 + 6 具体，含 1 停用能力）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B2 真实点击进入提供方管理：2 个提供方与模拟实例可见",
+      "ok": true,
+      "detail": "提供方\n新建提供方\n企业 AI 大脑 · 演示能力（模拟）\n内部系统 · demo-brain-sim\n实例 3\n需关注 1\n演示只读快照服务（模拟）\n内部系统 · demo-snapshot-sim\n实例 1\n企业 AI 大脑 · 演示能"
+    },
+    {
+      "name": "B2b 人工停用实例带「人工停用」徽标",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B3 真实点击进入调用记录：16 行",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B3b 列表显示演示服务状态与「查询不新增调用」说明",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B4 返回能力管理仍为 11 张卡（三菜单往返）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B5 打开「策略读取」详情：五个页签与返回可见",
+      "ok": true,
+      "detail": "← 返回目录\n返回后保留筛选、位置与未保存输入\n策略读取\n标准能力\n契约 1.0\n只读\n标识 std_strategy_read\n基本信息\n契约与映射\n实现与路"
+    },
+    {
+      "name": "B6 从能力详情返回目录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C1 真实键入搜索：按 trace 过滤出 11 行且焦点/输入保持",
+      "ok": true,
+      "detail": "{\"rows\":11,\"calls\":16,\"caps\":6,\"active\":\"calls-q\",\"val\":\"trace-demo-A1\"}"
+    },
+    {
+      "name": "C1b 搜索后调用仍 16 条、能力仍 6 项（不新增调用、不重复登记）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C2 同一 trace 按结果=被阻断筛选出 5 条（未匹配/停用版本/草稿版本/不存在版本/停用实例）",
+      "ok": true,
+      "detail": "2026-12-23 09:12:10 call_6cf3573279b9 trace trace-demo-A1 供需试算 · v9 来源流程 · 产能倒排试算 v1 节点 step_trial_v9 · 流程实例 flow-A1 演示核心实例（模拟） 生产 op-A1-trialv9-01 回执 rcpt-A1-trialv9 被阻断 1 次 — 详情 || 2026-12-23 09:12:09 call_feabf6991d31 trace trace-demo-A1 画像查询 · v1 来源流程 · 试产订单保障 v1 节点 step_profile_off · 流程实例 flow-"
+    },
+    {
+      "name": "C3 点击行内 trace 按钮：按同一 trace_id 筛选为 11 条",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C4 搜索/筛选/清除过程未触发 /demo/v1/state 重读（查询不新增调用）",
+      "ok": true,
+      "detail": "requests 0 -> 0"
+    },
+    {
+      "name": "C5 正常调用详情：能力/版本/实例/来源流程/节点/操作号/回执/依据",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C5b 依据表 2 行（同一 event_id 更高 seq 合并，不产生第二条调用）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C5c 策略正文与 01 消费投影 payload.strategy 完全一致（原样展示）",
+      "ok": true,
+      "detail": "len=202"
+    },
+    {
+      "name": "C5d 正常调用记录调用/能力计数不变",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C6 历史回放：只读快照显示当时能力/实例/契约，且调用 16 → 16、测试 0 → 0",
+      "ok": true,
+      "detail": "能力（当时）\n策略读取 · v1 · 版本状态（当时）已发布\n实例（当时）\n演示核心实例（模拟）\n认证配置（当时）\n演示只读认证（模拟）\n路由（当时）\n（直接绑定） · 规则版本 —\n契约摘要\ndemo-digest-strategy-read-v1\n数据范围\n演示已发布策略投影\n业务口径\n策略正文仅以 strateg"
+    },
+    {
+      "name": "C7 回放后调用仍 16 条、能力仍 6 项、未访问演示服务",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C8 本地审计链自检通过（含回放查看记录）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D1 同一 trace-demo-A1 下同时含正常 6 条与被阻断 5 条",
+      "ok": true,
+      "detail": "{\"n\":11,\"ok\":6,\"blocked\":5}"
+    },
+    {
+      "name": "D2 未匹配阻断：NO_ROUTE_MATCH + 事件阻断 + 未命中路由说明",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D2b 未匹配记录无能力可跳（不做空跳转）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D3 停用版本阻断：目录校验阻断 + CAPABILITY_DISABLED + 拒采信事件自称成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D3b 从调用详情跳转能力详情（旧版产销导出）并可返回",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D3c 返回调用记录后自动回到原调用详情",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D4 版本不符（草稿 v2）阻断：CAPABILITY_NOT_PUBLISHED + 目录校验阻断 + 不自设成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D5 版本不符（不存在 v9）阻断：VERSION_NOT_FOUND",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D6 停用实例阻断：INSTANCE_DISABLED + 人工停用 + 目录校验阻断",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E1 重试记录：同一逻辑调用 2 次尝试，先失败后成功，实际目标/操作号/回执分别保留",
+      "ok": true,
+      "detail": "attempt 1 失败 耗时 3.0 s · phase evidence 实际目标：图谱取数 · 版本 v1（已发布） · 实例 演示核 || attempt 2 成功 耗时 540 ms · phase evidence 实际目标：图谱取数 · 版本 v1（已发布） · 实例 演示"
+    },
+    {
+      "name": "E2 降级成功：降级徽标 + 降级成功 + 保留依据",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E3 结果未知：结果未知 + 无回执 + 禁止直接重试/切换说明，无「按原操作号核实」假按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E4 以上查看后仍为 16 条调用 / 6 项能力",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F1 非同源 message 被忽略（不触发重读）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F2 父窗口同源 demo.changed 消息触发重读：修订 4、事件 20、调用 17、能力仍 6（不自动登记）",
+      "ok": true,
+      "detail": "{\"rev\":4,\"ev\":20,\"calls\":17,\"caps\":6}"
+    },
+    {
+      "name": "F2b 只重读一次 /demo/v1/state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F3 未登记能力阻断：CAPABILITY_NOT_REGISTERED + 显示未登记编号 + 不自动登记 + 不自设成功 + 无跳转",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F4 点击「重新读取演示状态」：修订不变、调用仍 17 条（不重复累加）、能力仍 6 项",
+      "ok": true,
+      "detail": "{\"rev\":4,\"calls\":17,\"caps\":6}"
+    },
+    {
+      "name": "F5 整页刷新后回读：修订 4 / 调用 17 / 能力 6（状态回读一致、无重复）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F5b 刷新回读后无脚本错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G1 1366×768 下调用记录可操作、无横向溢出",
+      "ok": true,
+      "detail": "{\"rows\":17,\"overflowX\":0,\"status\":true}"
+    },
+    {
+      "name": "H1 file:// 打开：未连接演示服务且调用记录为空（不伪造记录），预置目录 6 项仍在",
+      "ok": true,
+      "detail": "{\"status\":\"offline\",\"calls\":0,\"caps\":6}"
+    },
+    {
+      "name": "H2 file:// 下无脚本错误/控制台错误",
+      "ok": true,
+      "detail": "[]"
+    }
+  ]
+}

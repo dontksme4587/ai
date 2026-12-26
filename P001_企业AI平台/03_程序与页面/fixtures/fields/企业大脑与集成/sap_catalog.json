@@ -1,0 +1,213 @@
+{
+ "note": "产销演示自定义 SAP 参考目录（合成样本）：仅作标准参考元数据，不建立连接、不写入运行库。",
+ "rules_version": "seed-supply-20261223-v1",
+ "catalogs": [
+  {
+   "id": "sap-seed-supply",
+   "name": "产销演示参考目录 · 物料与计划（Client 100）",
+   "short_name": "产销参考目录",
+   "system": "SAP S/4HANA（参考）",
+   "client": "100",
+   "connected": false,
+   "is_simulation": true,
+   "description": "产销演示种子的参考型目录，列示物料、周计划、BOM、库存、产能五类标准表字段。",
+   "resources": [
+    {
+     "tech_name": "ZTT_MATERIAL",
+     "cn_name": "物料主数据",
+     "resource_type": "物理表",
+     "module": "MM",
+     "stage": "物料主数据",
+     "scope_role": "core",
+     "fields": [
+      {
+       "raw": "MATNR",
+       "label": "物料编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "MAKTX",
+       "label": "物料名称",
+       "role": "普通属性"
+      },
+      {
+       "raw": "WERKS",
+       "label": "工厂编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "MEINS",
+       "label": "基本单位",
+       "role": "普通属性"
+      },
+      {
+       "raw": "MSTAE",
+       "label": "物料状态",
+       "role": "普通属性"
+      }
+     ]
+    },
+    {
+     "tech_name": "ZTT_WK_PLAN",
+     "cn_name": "周产销计划",
+     "resource_type": "物理表",
+     "module": "PP",
+     "stage": "周计划",
+     "scope_role": "core",
+     "fields": [
+      {
+       "raw": "PLN_ID",
+       "label": "计划行标识",
+       "role": "关联键"
+      },
+      {
+       "raw": "MATNR",
+       "label": "物料编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "WERKS",
+       "label": "工厂编码",
+       "role": "普通属性"
+      },
+      {
+       "raw": "WEEK_LABEL",
+       "label": "业务周",
+       "role": "普通属性"
+      },
+      {
+       "raw": "PLAN_QTY",
+       "label": "计划销量",
+       "role": "数值字段"
+      },
+      {
+       "raw": "START_QTY",
+       "label": "计划启动量",
+       "role": "数值字段"
+      },
+      {
+       "raw": "ARR_QTY",
+       "label": "入库量",
+       "role": "数值字段"
+      },
+      {
+       "raw": "ENDING_QTY",
+       "label": "期末库存",
+       "role": "数值字段"
+      }
+     ]
+    },
+    {
+     "tech_name": "ZTT_BOM",
+     "cn_name": "BOM 清单",
+     "resource_type": "物理表",
+     "module": "MM",
+     "stage": "物料构成",
+     "scope_role": "core",
+     "fields": [
+      {
+       "raw": "BOM_ID",
+       "label": "BOM标识",
+       "role": "关联键"
+      },
+      {
+       "raw": "MATNR",
+       "label": "物料编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "WERKS",
+       "label": "工厂编码",
+       "role": "普通属性"
+      },
+      {
+       "raw": "BOM_VER",
+       "label": "清单版本",
+       "role": "普通属性"
+      },
+      {
+       "raw": "BASE_QTY",
+       "label": "基准数量",
+       "role": "数值字段"
+      }
+     ]
+    },
+    {
+     "tech_name": "ZTT_STOCK",
+     "cn_name": "库存可用量",
+     "resource_type": "物理表",
+     "module": "MM",
+     "stage": "库存",
+     "scope_role": "core",
+     "fields": [
+      {
+       "raw": "STK_ID",
+       "label": "快照标识",
+       "role": "关联键"
+      },
+      {
+       "raw": "MATNR",
+       "label": "物料编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "WERKS",
+       "label": "工厂编码",
+       "role": "普通属性"
+      },
+      {
+       "raw": "OPENING",
+       "label": "周初库存",
+       "role": "数值字段"
+      },
+      {
+       "raw": "SAFETY",
+       "label": "安全库存",
+       "role": "数值字段"
+      },
+      {
+       "raw": "ENDING",
+       "label": "期末库存",
+       "role": "数值字段"
+      }
+     ]
+    },
+    {
+     "tech_name": "ZTT_CAPACITY",
+     "cn_name": "产能与工作日历",
+     "resource_type": "物理表",
+     "module": "PP",
+     "stage": "产能日历",
+     "scope_role": "core",
+     "fields": [
+      {
+       "raw": "CAP_ID",
+       "label": "产能标识",
+       "role": "关联键"
+      },
+      {
+       "raw": "WERKS",
+       "label": "工厂编码",
+       "role": "关联键"
+      },
+      {
+       "raw": "WEEK_LABEL",
+       "label": "业务周",
+       "role": "普通属性"
+      },
+      {
+       "raw": "CAP_BUFFER",
+       "label": "产能缓冲量",
+       "role": "数值字段"
+      },
+      {
+       "raw": "WORKDAY",
+       "label": "工作日标识",
+       "role": "普通属性"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

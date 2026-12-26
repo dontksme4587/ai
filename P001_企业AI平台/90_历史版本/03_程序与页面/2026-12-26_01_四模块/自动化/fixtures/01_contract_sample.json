@@ -1,0 +1,27 @@
+{
+  "session_id": "demo-sample-0001",
+  "revision": 1,
+  "clock": "2026-12-23T10:00:00+08:00",
+  "scenario": "promo",
+  "events": [
+    {
+      "event_id": "evt-sample-graph-001",
+      "seq": 1,
+      "scenario": "promo",
+      "trace_id": "trace-sample",
+      "phase": "graph",
+      "status": "succeeded",
+      "at": "2026-12-23T10:00:00+08:00",
+      "summary": "演示样例：读取已发布模型并准备图谱快照（模拟）",
+      "payload": {
+        "material": "10000003",
+        "plant": "1200",
+        "vendor": "20000003",
+        "plan_version": "demo-v1",
+        "flow_run_id": "flow-sample-001",
+        "operation_id": "demo-sample-0001:op-1",
+        "simulated": true
+      }
+    }
+  ]
+}

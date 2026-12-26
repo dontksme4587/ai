@@ -1,0 +1,2826 @@
+--- a/contracts/flow.schema.json
++++ b/contracts/flow.schema.json
+@@ -25,11 +25,28 @@
+         "required": ["id", "type"],
+         "properties": {
+           "id": { "type": "string" },
+-          "type": { "enum": ["start", "capability", "human_gate", "human_task", "end"] },
++          "type": { "enum": ["start", "capability", "human_gate", "human_task", "subflow", "end"] },
+           "instruction": { "type": "string", "description": "人工处理节点的任务说明" },
++          "inputs": {
++            "type": "array",
++            "description": "开始节点可选声明的流程输入契约（调用方据此做契约映射）",
++            "items": {
++              "type": "object",
++              "required": ["name", "type"],
++              "properties": {
++                "name": { "type": "string" },
++                "type": { "enum": ["string", "number", "integer", "boolean"] },
++                "required": { "type": "boolean" },
++                "description": { "type": "string" }
++              }
++            }
++          },
++          "targetFlowId": { "type": "string", "description": "调用子流程节点：要调用的流程标识" },
++          "targetVersion": { "type": "integer", "minimum": 1, "description": "调用子流程节点：锁定的已发布版本号（不自动升级）" },
++          "callMode": { "enum": ["wait", "detached"], "description": "调用子流程节点：等待完成 wait / 独立执行 detached" },
+           "outputs": {
+             "type": "array",
+-            "description": "人工处理节点必须提交的结果字段定义",
++            "description": "人工处理节点必须提交的结果字段定义；结束节点可选声明流程输出契约",
+             "items": {
+               "type": "object",
+               "required": ["name", "type"],
+--- a/orchestration_engine.py
++++ b/orchestration_engine.py
+@@ -450,6 +450,14 @@
+             val = self.validate_flow(draft)
+             if not val["valid"]:
+                 raise ValueError("流程校验未通过: " + "; ".join(val["errors"]))
++            # B-第二批：含尚无执行支持的节点（含调用子流程）一律阻断发布。
++            # 不跳过节点报成功，也不绕过既有发布门禁。
++            uns = val.get("executionUnsupported") or []
++            if uns:
++                raise ValueError(
++                    "流程含 %d 个尚无执行支持的节点，禁止发布（不跳过节点报成功）：%s"
++                    % (len(uns), "; ".join("%s（%s）" % (u.get("nodeId"), u.get("type"))
++                                           for u in uns)))
+             existing = self._versions(flow_id)
+             if v in existing:
+                 raise ValueError("版本已存在，不可原地改: v%d" % v)
+@@ -496,57 +504,495 @@
+         d = _read_json(os.path.join(self._flow_dir(flow_id), "layout.json"))
+         return d if d else {"flowId": flow_id, "nodes": {}, "edges": []}
+ 
+-    # ---------------- B-首版：流程目录（只读视图，不改既有存取语义） ----------------
++    # =====================================================================
++    # B-第二批：按稳定流程 ID 聚合的版本视图 + 主子流程引用（只读为主，不改既有存取语义）
++    # =====================================================================
++    _SUBFLOW_TYPE = "subflow"
++    # 引擎当前真正具备执行支持的节点类型。其余类型（含「调用子流程」）允许设计保存，
++    # 但发布与试运行一律明确阻断，绝不跳过节点报成功。
++    _EXECUTABLE_TYPES = ("start", "end", "capability", "human_gate", "human_task")
++    _REF_SCAN_DEPTH = 16
++
++    # ---------------- 版本读取与聚合 ----------------
++    def _flow_ids(self) -> list:
++        if not os.path.isdir(self.flows_dir):
++            return []
++        return [f for f in sorted(os.listdir(self.flows_dir))
++                if _FLOW_ID_RE.match(f) and os.path.isdir(os.path.join(self.flows_dir, f))]
++
++    def _read_version_file(self, flow_id: str, version):
++        """精确读取某个版本文件；缺失返回 None。
++
++        只认 v<N>.json：不回退草稿、不回退其他版本（读取错误不得悄悄切换）。
++        """
++        if isinstance(version, bool):
++            return None
++        try:
++            v = int(version)
++        except (TypeError, ValueError):
++            return None
++        if v < 1:
++            return None
++        return _read_json(os.path.join(self._flow_dir(flow_id), "v%d.json" % v))
++
++    def _read_draft_file(self, flow_id: str):
++        return _read_json(os.path.join(self._flow_dir(flow_id), "draft.json"))
++
++    def _draft_state(self, flow_id: str) -> dict:
++        """判定草稿是否构成「有效修改草稿」。
++
++        发布后遗留的同版 draft.json（version <= 最大已发布版本号）不算新版草稿，
++        也不删除旧数据；只有 version 大于最大已发布版本号才是有效修改草稿。
++        """
++        versions = self._versions(flow_id)
++        draft = self._read_draft_file(flow_id)
++        max_pub = max(versions) if versions else 0
++        if not draft:
++            return {"draft": None, "active": False, "residual": False,
++                    "versions": versions, "maxPublished": max_pub}
++        dv = draft.get("version")
++        active = isinstance(dv, int) and not isinstance(dv, bool) and dv > max_pub
++        return {"draft": draft, "active": active, "residual": not active,
++                "versions": versions, "maxPublished": max_pub}
++
++    def _current_published(self, flow_id: str):
++        """当前发布版本：按各版本文件里的实际 status 记录判断，
++        不靠名称、也不单靠最大版本号推断所有状态。"""
++        records = []
++        for v in self._versions(flow_id):
++            f = self._read_version_file(flow_id, v) or {}
++            records.append({
++                "version": v,
++                "status": f.get("status") or "published",
++                "publishedAt": f.get("publishedAt"),
++                "nodeCount": len(f.get("nodes") or []),
++                "name": f.get("name") or "",
++            })
++        live = [r for r in records if r["status"] == "published"]
++        current = live[-1] if live else None
++        for r in records:
++            r["superseded"] = bool(current and r["version"] < current["version"])
++        return records, current
++
++    def resolve_version(self, flow_id: str, version=None) -> dict:
++        """解析「要看哪个版本」。
++
++        显式指定 → 精确命中该版本文件，缺失即 missing（不回退草稿或其他版本）；
++        未指定 → 当前发布版本；没有已发布版本时 → 有效修改草稿。
++        """
++        if version is not None and version != "":
++            if isinstance(version, bool):
++                return {"missing": True, "reason": "版本号必须为正整数"}
++            try:
++                v = int(version)
++            except (TypeError, ValueError):
++                return {"missing": True, "reason": "版本号必须为整数: %r" % (version,)}
++            f = self._read_version_file(flow_id, v)
++            if not f:
++                return {"missing": True,
++                        "reason": "%s@v%d 不存在（不自动回退到草稿或其他版本）" % (flow_id, v)}
++            return {"missing": False, "scope": "v%d" % v, "version": v,
++                    "status": f.get("status") or "published", "definition": f}
++        _records, current = self._current_published(flow_id)
++        if current:
++            f = self._read_version_file(flow_id, current["version"]) or {}
++            return {"missing": False, "scope": "v%d" % current["version"],
++                    "version": current["version"],
++                    "status": f.get("status") or "published", "definition": f}
++        st = self._draft_state(flow_id)
++        if st["active"]:
++            d = st["draft"]
++            return {"missing": False, "scope": "draft", "version": d.get("version"),
++                    "status": "draft", "definition": d}
++        return {"missing": True,
++                "reason": "%s 没有可读取的已发布版本或有效修改草稿" % flow_id}
++
++    def flow_card(self, flow_id: str, ref_index: dict | None = None) -> dict | None:
++        """单个流程的聚合视图：一张卡同时表达当前发布版本与有效修改草稿。"""
++        st = self._draft_state(flow_id)
++        draft = st["draft"]
++        records, current = self._current_published(flow_id)
++        if not records and not draft:
++            return None
++        active_draft = draft if st["active"] else None
++        current_def = self._read_version_file(flow_id, current["version"]) if current else None
++        base = current_def or draft or {}
++        d = self._flow_dir(flow_id)
++        draft_m = _file_mtime(os.path.join(d, "draft.json")) if draft else None
++        pub_m = _file_mtime(os.path.join(d, "v%d.json" % current["version"])) if current else None
++        updated = max([x for x in (draft_m, pub_m) if x], default=None)
++        callers = self.list_callers(flow_id, ref_index)
++        return {
++            "flowId": flow_id,
++            "name": (base.get("name") or (draft or {}).get("name") or ""),
++            "purpose": (base.get("purpose") or (draft or {}).get("purpose") or ""),
++            "updatedAt": updated,
++            "creationSource": (base.get("creationSource")
++                              or (draft or {}).get("creationSource") or "manual"),
++            "sourceContext": (base.get("sourceContext")
++                              or (draft or {}).get("sourceContext") or None),
++            "published": ({"version": current["version"],
++                           "status": current["status"],
++                           "publishedAt": current["publishedAt"],
++                           "nodeCount": current["nodeCount"]} if current else None),
++            "draft": ({"version": active_draft.get("version"),
++                       "nodeCount": len(active_draft.get("nodes") or []),
++                       "updatedAt": draft_m} if active_draft else None),
++            "draftResidual": bool(st["residual"]),
++            "hasPublished": bool(current),
++            "hasDraft": bool(active_draft),
++            "versions": records,
++            "publishedVersions": st["versions"],
++            "calls": self.subflow_nodes(base),
++            "callerCount": len({c["flowId"] for c in callers}),
++            # —— 兼容首版字段（前端筛选已改用 published / draft，不再依赖单一 status）——
++            "version": (active_draft.get("version") if active_draft
++                        else (current["version"] if current
++                              else (draft.get("version") if draft else None))),
++            "status": "published" if current else "draft",
++            "nodeCount": (current["nodeCount"] if current
++                          else len((draft or {}).get("nodes") or [])),
++        }
++
+     def list_flows(self) -> list:
+         """列出全部流程，供目录页展示。
+ 
+-        只读聚合既有 draft.json / v*.json，不新增、不修改任何流程数据。
+-        返回 flowId / name / purpose / version / status / updatedAt /
+-        creationSource / sourceContext / publishedVersions / hasDraft / nodeCount。
++        B-第二批：按稳定流程 ID 聚合，单次结果里每个 flowId 只出现一次；
++        当前发布版本与有效修改草稿分别表达，互不覆盖。
++        只读聚合既有 draft.json / v*.json，不新增、不修改、不删除任何流程数据。
+         """
++        index = self._ref_index()
+         out = []
+-        if not os.path.isdir(self.flows_dir):
++        for fid in self._flow_ids():
++            card = self.flow_card(fid, index)
++            if card:
++                out.append(card)
++        return out
++
++    # ---------------- 布局按版本隔离 ----------------
++    def _layout_scoped_path(self, flow_id: str, scope: str) -> str:
++        if not re.fullmatch(r"(v\d+|draft)", str(scope or "")):
++            raise ValueError("布局范围非法: %r（只允许 v<版本号> 或 draft）" % (scope,))
++        return os.path.join(self._flow_dir(flow_id), "layout.%s.json" % scope)
++
++    def save_layout_scoped(self, flow_id: str, scope: str, layout: dict) -> dict:
++        """按范围保存布局（draft / v<N>）。布局层纯展示，不影响执行（C-FLOW-1）。"""
++        d = copy.deepcopy(layout) if isinstance(layout, dict) else {}
++        d["flowId"] = flow_id
++        d["scope"] = scope
++        _atomic_write(self._layout_scoped_path(flow_id, scope), d)
++        return d
++
++    def get_layout_scoped(self, flow_id: str, scope: str) -> dict:
++        """按范围读取布局。snapshot=False 表示该版本没有布局快照，
++        由前端用该版本节点自动排布，不得声称还原历史坐标。"""
++        try:
++            path = self._layout_scoped_path(flow_id, scope)
++        except ValueError:
++            return {"flowId": flow_id, "scope": scope, "nodes": {}, "edges": [], "snapshot": False}
++        d = _read_json(path)
++        if isinstance(d, dict) and isinstance(d.get("nodes"), dict):
++            return {"flowId": flow_id, "scope": scope, "nodes": d.get("nodes") or {},
++                    "edges": d.get("edges") or [], "snapshot": True}
++        return {"flowId": flow_id, "scope": scope, "nodes": {}, "edges": [], "snapshot": False}
++
++    def snapshot_layout(self, flow_id: str, from_scope: str, to_scope: str) -> dict:
++        """把某范围的布局快照复制到另一范围（发布时把草稿布局定格到该版本）。"""
++        src = self.get_layout_scoped(flow_id, from_scope)
++        if not src.get("snapshot"):
++            return {"copied": False}
++        self.save_layout_scoped(flow_id, to_scope,
++                                {"nodes": src["nodes"], "edges": src.get("edges") or []})
++        return {"copied": True}
++
++    # ---------------- 调用子流程：引用解析与检查 ----------------
++    def subflow_nodes(self, flow: dict) -> list:
++        """返回流程定义中所有「调用子流程」节点的引用记录。"""
++        out = []
++        if not isinstance(flow, dict):
+             return out
+-        for fid in sorted(os.listdir(self.flows_dir)):
+-            if not _FLOW_ID_RE.match(fid):
+-                continue
+-            d = self._flow_dir(fid)
+-            if not os.path.isdir(d):
+-                continue
+-            draft = _read_json(os.path.join(d, "draft.json")) or {}
+-            versions = self._versions(fid)
+-            latest_pub = None
+-            if versions:
+-                latest_pub = _read_json(os.path.join(d, "v%d.json" % max(versions))) or {}
+-            base = latest_pub if latest_pub else draft
+-            if not base and not draft:
+-                continue
+-            # 名称/用途只取流程自身声明，缺省留空，由前端决定展示方式（不写死业务名称）
+-            name = (base.get("name") or draft.get("name") or "")
+-            purpose = (base.get("purpose") or draft.get("purpose") or "")
+-            draft_m = _file_mtime(os.path.join(d, "draft.json")) if draft else None
+-            pub_m = _file_mtime(os.path.join(d, "v%d.json" % max(versions))) if versions else None
+-            updated = max([x for x in (draft_m, pub_m) if x], default=None)
+-            # 状态：有已发布版本且草稿未超前 → published；草稿版本高于已发布 → draft（修改稿）
+-            status = "draft"
+-            if versions:
+-                status = "published"
+-                if draft and isinstance(draft.get("version"), int) and draft["version"] > max(versions):
+-                    status = "draft"
++        for n in flow.get("nodes") or []:
++            if not isinstance(n, dict) or n.get("type") != self._SUBFLOW_TYPE:
++                continue
+             out.append({
+-                "flowId": fid,
+-                "name": name,
+-                "purpose": purpose,
+-                "version": (draft.get("version") if draft else None) or (max(versions) if versions else None),
+-                "status": status,
+-                "updatedAt": updated,
+-                "creationSource": (base.get("creationSource") or draft.get("creationSource") or "manual"),
+-                "sourceContext": (base.get("sourceContext") or draft.get("sourceContext") or None),
+-                "publishedVersions": versions,
+-                "hasDraft": bool(draft),
+-                "nodeCount": len(base.get("nodes") or []),
++                "nodeId": n.get("id"),
++                "nodeTitle": n.get("title") or n.get("id"),
++                "targetFlowId": n.get("targetFlowId") or "",
++                "targetVersion": n.get("targetVersion"),
++                "callMode": n.get("callMode") or "wait",
++                "paramMap": n.get("paramMap") or {},
+             })
+         return out
++
++    def _ref_index(self) -> dict:
++        """一次遍历建立「被谁引用」索引：targetFlowId -> [引用记录]。
++
++        正式引用来自各已发布版本文件；草稿引用只来自有效修改草稿
++        （发布后遗留的同版 draft.json 不算草稿引用）。
++        """
++        idx = {}
++        for fid in self._flow_ids():
++            st = self._draft_state(fid)
++            for v in st["versions"]:
++                f = self._read_version_file(fid, v) or {}
++                for r in self.subflow_nodes(f):
++                    idx.setdefault(str(r["targetFlowId"] or ""), []).append({
++                        "refKind": "published", "flowId": fid, "name": f.get("name") or "",
++                        "version": v, "status": f.get("status") or "published",
++                        "nodeId": r["nodeId"], "nodeTitle": r["nodeTitle"],
++                        "targetVersion": r["targetVersion"], "callMode": r["callMode"],
++                    })
++            if st["active"]:
++                d = st["draft"]
++                for r in self.subflow_nodes(d):
++                    idx.setdefault(str(r["targetFlowId"] or ""), []).append({
++                        "refKind": "draft", "flowId": fid, "name": d.get("name") or "",
++                        "version": d.get("version"), "status": "draft",
++                        "nodeId": r["nodeId"], "nodeTitle": r["nodeTitle"],
++                        "targetVersion": r["targetVersion"], "callMode": r["callMode"],
++                    })
++        return idx
++
++    def list_callers(self, target_flow_id: str, index: dict | None = None) -> list:
++        """反查：哪些流程引用了 target_flow_id（区分正式引用与草稿引用）。"""
++        idx = index if index is not None else self._ref_index()
++        return list(idx.get(str(target_flow_id or ""), []))
++
++    def check_references(self, definition: dict) -> dict:
++        """发布前引用检查：自引 / 缺失引用 / 直接与间接循环。
++
++        只读检查，不修改任何数据。引用一律按节点锁定的具体版本解析，
++        版本缺失一律报错，不自动回退到草稿或其他版本。
++        """
++        errors, warnings, refs = [], [], []
++        own = str((definition or {}).get("flowId") or "")
++        resolvable = []
++        for r in self.subflow_nodes(definition):
++            nid = r["nodeId"]
++            tid = str(r["targetFlowId"] or "").strip()
++            tv = r["targetVersion"]
++            if not tid:
++                errors.append("节点 %s 未选择要调用的流程" % nid)
++                continue
++            if tid == own:
++                errors.append("节点 %s 自引用：流程不能调用自己（%s）" % (nid, own))
++                continue
++            if not _FLOW_ID_RE.match(tid):
++                errors.append("节点 %s 目标流程标识非法: %s" % (nid, tid))
++                continue
++            if isinstance(tv, bool) or not isinstance(tv, int) or tv < 1:
++                errors.append("节点 %s 未锁定要调用的版本（须指定已发布版本号）" % nid)
++                continue
++            target = self._read_version_file(tid, tv)
++            if not target:
++                errors.append("节点 %s 引用的 %s@v%d 不存在（不自动回退到草稿或其他版本）"
++                              % (nid, tid, tv))
++                continue
++            if target.get("status") != "published":
++                errors.append("节点 %s 引用的 %s@v%d 不是已发布状态（实际记录：%s）"
++                              % (nid, tid, tv, target.get("status")))
++                continue
++            entry = {"nodeId": nid, "nodeTitle": r["nodeTitle"], "targetFlowId": tid,
++                     "targetVersion": tv, "callMode": r["callMode"],
++                     "targetName": target.get("name") or "",
++                     "targetStatus": target.get("status") or "published"}
++            refs.append(entry)
++            resolvable.append(entry)
++
++        seen_cycles = set()
++
++        def walk(entry, path, depth):
++            if depth > self._REF_SCAN_DEPTH:
++                warnings.append("调用链超过检查深度上限 %d，未完全验证：%s"
++                                % (self._REF_SCAN_DEPTH, " → ".join(path)))
++                return
++            tid, tv = entry["targetFlowId"], entry["targetVersion"]
++            if tid in path:
++                key = tuple(path + [tid])
++                if key not in seen_cycles:
++                    seen_cycles.add(key)
++                    errors.append("存在循环引用：%s" % " → ".join(path + [tid]))
++                return
++            f = self._read_version_file(tid, tv)
++            if not f:
++                return
++            for r in self.subflow_nodes(f):
++                t2 = str(r["targetFlowId"] or "").strip()
++                v2 = r["targetVersion"]
++                if not t2 or isinstance(v2, bool) or not isinstance(v2, int) or v2 < 1:
++                    continue
++                if t2 == own:
++                    key = tuple(path + [tid, own])
++                    if key not in seen_cycles:
++                        seen_cycles.add(key)
++                        errors.append("存在间接循环引用：%s → %s（经节点 %s）"
++                                      % (" → ".join(path + [tid]), own, r["nodeId"]))
++                    continue
++                if t2 in path:
++                    key = tuple(path + [tid, t2])
++                    if key not in seen_cycles:
++                        seen_cycles.add(key)
++                        errors.append("调用链存在循环：%s" % " → ".join(path + [tid, t2]))
++                    continue
++                walk({"targetFlowId": t2, "targetVersion": v2},
++                     path + [tid], depth + 1)
++
++        for e in resolvable:
++            walk(e, [own] if own else [], 1)
++        return {"errors": errors, "warnings": warnings, "references": refs}
++
++    def call_tree(self, flow_id: str, version=None, max_depth: int = 8) -> dict:
++        """按具体版本读取调用树（逐层展开由前端按需触发）。
++
++        复用同一流程对象，不复制定义；每个调用按节点锁定的版本解析下一层。
++        """
++        root = self.resolve_version(flow_id, version)
++        if root.get("missing"):
++            return {"flowId": flow_id, "missing": True, "reason": root.get("reason"),
++                    "calls": [], "directCallCount": 0}
++        depth_cap = max(1, int(max_depth or 8))
++
++        def build(fid, resolved, depth, path):
++            calls = []
++            for r in self.subflow_nodes(resolved.get("definition") or {}):
++                tid = str(r["targetFlowId"] or "").strip()
++                tv = r["targetVersion"]
++                entry = {"nodeId": r["nodeId"], "nodeTitle": r["nodeTitle"],
++                         "targetFlowId": tid, "targetVersion": tv,
++                         "callMode": r["callMode"]}
++                if not tid:
++                    entry.update({"missing": True, "reason": "未选择要调用的流程",
++                                  "children": []})
++                    calls.append(entry)
++                    continue
++                if tid in path:
++                    entry.update({"cycle": True, "children": []})
++                    calls.append(entry)
++                    continue
++                tgt = self.resolve_version(tid, tv)
++                if tgt.get("missing"):
++                    entry.update({"missing": True, "reason": tgt.get("reason"),
++                                  "children": []})
++                    calls.append(entry)
++                    continue
++                tdef = tgt.get("definition") or {}
++                entry.update({"targetName": tdef.get("name") or "",
++                              "targetStatus": tgt.get("status"),
++                              "targetScope": tgt.get("scope"),
++                              "targetVersionActual": tgt.get("version")})
++                entry["children"] = (build(tid, tgt, depth + 1, path + [tid])
++                                     if depth + 1 <= depth_cap else [])
++                if depth + 1 > depth_cap:
++                    entry["truncated"] = True
++                calls.append(entry)
++            return calls
++
++        calls = build(flow_id, root, 1, [flow_id])
++        return {
++            "flowId": flow_id,
++            "name": (root.get("definition") or {}).get("name") or "",
++            "version": root.get("version"),
++            "scope": root.get("scope"),
++            "status": root.get("status"),
++            "missing": False,
++            "calls": calls,
++            "directCallCount": len(calls),
++        }
++
++    def impact_summary(self, flow_id: str) -> dict:
++        """影响摘要：引用基于真实定义读取；外部计划读不到时标明未接入，不填零。"""
++        callers = self.list_callers(flow_id)
++        by_flow = {}
++        for c in callers:
++            g = by_flow.setdefault(c["flowId"], {
++                "flowId": c["flowId"], "name": c["name"],
++                "publishedRefs": 0, "draftRefs": 0, "nodes": [],
++            })
++            if c["refKind"] == "draft":
++                g["draftRefs"] += 1
++            else:
++                g["publishedRefs"] += 1
++            g["nodes"].append({"nodeId": c["nodeId"], "nodeTitle": c["nodeTitle"],
++                               "refKind": c["refKind"], "version": c["version"],
++                               "targetVersion": c["targetVersion"]})
++        runs = self.list_runs(flow_id)
++        in_flight = [r for r in runs if str(r.get("status") or "") not in TERMINAL_STATES]
++        return {
++            "flowId": flow_id,
++            "references": {
++                "available": True,
++                "flowCount": len(by_flow),
++                "flows": list(by_flow.values()),
++                "note": "引用按实际流程定义读取：含各已发布版本与有效修改草稿",
++            },
++            "schedules": {
++                "available": False,
++                "note": "未接入调度：本模块读不到外部定时/事件计划，计划影响未读取（不填零）",
++            },
++            "inFlight": {
++                "available": True,
++                "count": len(in_flight),
++                "runIds": [r.get("runId") for r in in_flight],
++                "note": "按本模块运行记录统计；未接入调度与跨模块在途实例",
++            },
++        }
++
++    def upgrade_preview(self, flow_id: str, node_ids, to_version=None) -> dict:
++        """为选中引用生成升级草稿预览（不落盘、不发布、不改已发布内容）。
++
++        基线优先取有效修改草稿；没有草稿时以当前发布版本另起新草稿版本。
++        只改选中节点的锁定版本，其余设置原样保留。
++        """
++        ids = set(node_ids or [])
++        st = self._draft_state(flow_id)
++        _records, current = self._current_published(flow_id)
++        if st["active"]:
++            base_kind = "draft"
++            base = copy.deepcopy(st["draft"])
++        elif current:
++            base_kind = "published"
++            base = copy.deepcopy(self._read_version_file(flow_id, current["version"]) or {})
++            base["version"] = max(st["versions"]) + 1 if st["versions"] else 1
++            base["status"] = "draft"
++            base.pop("publishedAt", None)
++        else:
++            return {"ok": False, "error": "%s 没有可升级的已发布版本或有效草稿" % flow_id}
++
++        changes, problems = [], []
++        for n in base.get("nodes") or []:
++            if not isinstance(n, dict) or n.get("type") != self._SUBFLOW_TYPE:
++                continue
++            if n.get("id") not in ids:
++                continue
++            tid = str(n.get("targetFlowId") or "").strip()
++            if not tid:
++                problems.append("节点 %s 未选择要调用的流程" % n.get("id"))
++                continue
++            if to_version is None or to_version == "":
++                tgt = self.resolve_version(tid, None)
++                if tgt.get("missing"):
++                    problems.append("节点 %s 的目标 %s 读不到当前发布版本：%s"
++                                    % (n.get("id"), tid, tgt.get("reason")))
++                    continue
++                newv = tgt.get("version")
++            else:
++                try:
++                    newv = int(to_version)
++                except (TypeError, ValueError):
++                    problems.append("目标版本号非法: %r" % (to_version,))
++                    continue
++            if not self._read_version_file(tid, newv):
++                problems.append("节点 %s 的目标 %s@v%s 不存在（不自动回退）"
++                                % (n.get("id"), tid, newv))
++                continue
++            old = n.get("targetVersion")
++            if old == newv:
++                continue
++            changes.append({"nodeId": n.get("id"), "targetFlowId": tid,
++                            "from": old, "to": newv})
++            n["targetVersion"] = newv
++        return {"ok": not problems, "base": base_kind, "hasExistingDraft": base_kind == "draft",
++                "flow": base, "changes": changes, "problems": problems}
+ 
+     def validate_flow(self, definition: dict) -> dict:
+         """C-FLOW-2/4：无环 DAG + 引用有效 + 版本匹配 + paramMap 合法 + 无端点。"""
+@@ -661,7 +1107,8 @@
+             if not isinstance(n, dict):
+                 continue
+             nid = n.get("id")
+-            if n.get("type") in ("capability", "human_gate", "human_task") and nid not in reachable:
++            if (n.get("type") in ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE)
++                    and nid not in reachable):
+                 has_in = any(isinstance(e, dict) and e.get("to") == nid for e in edges)
+                 if has_in:
+                     warnings.append("节点 %s 从 start 不可达（入边来源不在执行路径上），不会被执行" % nid)
+@@ -729,17 +1176,51 @@
+                           % (len(required_gaps),
+                              "; ".join(str(g.get("needed")) for g in required_gaps)))
+         # 仅有 start/end 但声明了未解决目标或业务目标，视为不完整方案
+-        business_nodes = [n for n in nodes if isinstance(n, dict) and n.get("type") in ("capability", "human_gate", "human_task")]
++        business_nodes = [n for n in nodes
++                          if isinstance(n, dict) and n.get("type") in
++                          ("capability", "human_gate", "human_task", self._SUBFLOW_TYPE)]
+         goal = str(definition.get("goal") or "").strip()
+         if not business_nodes and (goal or required_gaps):
+             errors.append("流程仅有开始/结束节点，但存在未落地或未解决的业务目标（%s）"
+                           % (goal or "缺口未解决"))
++
++        # ===== B-第二批：调用子流程引用检查（自引 / 缺失引用 / 直接与间接循环） =====
++        # 引用一律按节点锁定的具体版本解析；版本缺失报错，不自动回退。
++        references = []
++        if self.subflow_nodes(definition):
++            refchk = self.check_references(definition)
++            errors.extend(refchk["errors"])
++            warnings.extend(refchk["warnings"])
++            references = refchk["references"]
++
++        # ===== B-第二批：尚无执行支持的节点 =====
++        # 允许设计保存（草稿可保存、可关闭重开），但发布与试运行一律明确阻断，
++        # 绝不跳过节点报成功。此项不进 errors，避免把「可设计」误报成「定义非法」。
++        unsupported = []
++        for n in nodes:
++            if not isinstance(n, dict):
++                continue
++            ntype = n.get("type")
++            if ntype in self._EXECUTABLE_TYPES:
++                continue
++            unsupported.append({
++                "nodeId": n.get("id"),
++                "type": ntype,
++                "reason": ("调用子流程节点本版尚无执行支持" if ntype == self._SUBFLOW_TYPE
++                           else "节点类型 %s 尚无执行支持" % ntype),
++            })
++        if unsupported:
++            warnings.append("含 %d 个尚无执行支持的节点：设计可保存，但发布与试运行会被明确阻断"
++                            % len(unsupported))
++
+         return {
+             "valid": not errors, "errors": errors, "warnings": warnings,
+             "businessComplete": not errors and not gaps,
+             "missingCapabilities": gaps,
+             "goalStatus": ("blocked" if required_gaps else
+                            ("partial" if gaps else "ready")),
++            "references": references,
++            "executionUnsupported": unsupported,
+         }
+ 
+     # ===================================================================== 运行 §3
+@@ -1584,6 +2065,15 @@
+             return _err("流程含 %d 项未解决能力缺口，禁止执行: %s"
+                         % (len(unresolved_nodes),
+                            ", ".join(str(n.get("id")) for n in unresolved_nodes)))
++
++        # B-第二批：含尚无执行支持的节点一律阻断执行，不跳过节点报成功。
++        unsupported = [n for n in flow.get("nodes", [])
++                       if isinstance(n, dict) and n.get("type") not in self._EXECUTABLE_TYPES]
++        if unsupported:
++            return _err("流程含 %d 个尚无执行支持的节点，禁止执行（不跳过节点报成功）：%s"
++                        % (len(unsupported),
++                           "; ".join("%s（%s）" % (n.get("id"), n.get("type"))
++                                     for n in unsupported)))
+ 
+         run_id = self._new_run_id()
+         run = {
+--- a/orchestration_server.py
++++ b/orchestration_server.py
+@@ -248,7 +248,7 @@
+ 
+         # ---- 流程定义 §2 ----
+         if parts == ["api", "flows"] and method == "GET":
+-            # B-首版：流程目录只读列表（复用 engine.list_flows，不改既有存取语义）
++            # B-首版：流程目录只读列表；B-第二批：按稳定流程 ID 聚合的双版本视图
+             return _ok(engine.list_flows())
+         if parts == ["api", "flows"] and method == "POST":
+             try:
+@@ -257,6 +257,10 @@
+                 return _err(str(exc))
+         if len(parts) >= 3 and parts[:2] == ["api", "flows"]:
+             fid = parts[2]
++            if len(parts) == 3 and method == "GET":
++                # B-第二批：单个流程的聚合视图（当前发布版本 + 有效修改草稿）
++                card = engine.flow_card(fid)
++                return _ok(card) if card else _err("流程不存在: %s" % fid)
+             if len(parts) == 3 and method == "POST":
+                 try:
+                     return _ok(engine.save_flow(body))
+@@ -265,6 +269,13 @@
+             if len(parts) == 4 and parts[3] == "publish" and method == "POST":
+                 try:
+                     published = engine.publish_flow(fid, body.get("version"))
++                    # B-第二批：发布成功后把草稿布局定格到该版本（布局层纯展示，
++                    # 不改动已发布内容；失败不影响已完成发布）。
++                    try:
++                        published["layoutSnapshot"] = engine.snapshot_layout(
++                            fid, "draft", "v%d" % int(published.get("version")))
++                    except Exception as exc:  # noqa: BLE001
++                        published["layoutSnapshot"] = {"copied": False, "error": str(exc)}
+                     # 第四批：发布成功后登记 UCC 引用（受管能力三元组固定进流程版本）。
+                     # UCC 不可达/登记失败不回滚本地发布，但错误如实回显给调用方。
+                     bridge = getattr(self.server, "bridge", None)
+@@ -280,11 +291,56 @@
+             if len(parts) == 4 and parts[3] == "versions" and method == "GET":
+                 return _ok(engine.list_versions(fid))
+             if len(parts) == 4 and parts[3] == "draft" and method == "GET":
+-                # B-首版：读取当前草稿（重开/继续编辑用），不改动既有发布语义
+-                draft = engine.get_flow(fid, None, published_only=False)
+-                return _ok(draft) if draft else _err("草稿不存在: %s" % fid)
++                # B-首版：读取当前草稿；B-第二批：只返回「有效修改草稿」。
++                # 发布后遗留的同版 draft.json 不算新版草稿，也不删除旧数据。
++                st = engine._draft_state(fid)
++                if st["active"]:
++                    return _ok(st["draft"])
++                if st["residual"]:
++                    return _err("当前没有有效修改草稿：%s 的草稿文件与已发布版本同版，"
++                                "属发布遗留，不算新版草稿（可在版本历史中从已发布版本另起新草稿）"
++                                % fid)
++                return _err("草稿不存在: %s" % fid)
++            if len(parts) == 5 and parts[3] == "published" and method == "GET":
++                # B-第二批：精确读取指定已发布版本。缺失即报错，
++                # 绝不悄悄切到草稿或其他版本。
++                try:
++                    v = int(parts[4])
++                except ValueError:
++                    return _err("版本号必须为整数: %s" % parts[4])
++                flow = engine._read_version_file(fid, v)
++                if not flow:
++                    return _err("%s@v%d 不存在（不自动回退到草稿或其他版本）" % (fid, v))
++                return _ok(flow)
++            if len(parts) == 4 and parts[3] == "calls" and method == "GET":
++                # B-第二批：按具体版本读取调用树（逐层展开由前端按需触发）
++                q = urlparse(self.path).query
++                version, depth = "", 8
++                for kv in q.split("&"):
++                    if kv.startswith("version="):
++                        version = unquote(kv.split("=", 1)[1])
++                    elif kv.startswith("maxDepth="):
++                        try:
++                            depth = int(kv.split("=", 1)[1])
++                        except ValueError:
++                            depth = 8
++                return _ok(engine.call_tree(fid, version or None, depth))
++            if len(parts) == 4 and parts[3] == "callers" and method == "GET":
++                # B-第二批：反查引用方（区分正式引用与草稿引用）
++                return _ok(engine.list_callers(fid))
++            if len(parts) == 4 and parts[3] == "impact" and method == "GET":
++                # B-第二批：影响摘要（外部计划读不到时标明未接入，不填零）
++                return _ok(engine.impact_summary(fid))
++            if len(parts) == 4 and parts[3] == "upgrade-preview" and method == "POST":
++                # B-第二批：为选中引用生成升级草稿预览（不落盘、不发布、不改已发布内容）
++                node_ids = body.get("nodeIds")
++                if not isinstance(node_ids, list):
++                    return _err("nodeIds 必须为数组")
++                res = engine.upgrade_preview(fid, node_ids, body.get("toVersion"))
++                return _ok(res) if res.get("ok") else _err(
++                    "; ".join(res.get("problems") or [res.get("error") or "升级预览失败"]), res)
+             if len(parts) == 5 and parts[3] == "versions" and method == "GET":
+-                # 历史版本详情（前端切换版本快照用）
++                # 历史版本详情（既有行为原样保留；新界面改用 /published/{v} 精确读取）
+                 try:
+                     v = int(parts[4])
+                 except ValueError:
+@@ -293,8 +349,21 @@
+                 return _ok(flow) if flow else _err("版本不存在: %s@v%s" % (fid, v))
+             if len(parts) == 4 and parts[3] == "layout":
+                 if method == "GET":
++                    scope = ""
++                    for kv in urlparse(self.path).query.split("&"):
++                        if kv.startswith("scope="):
++                            scope = unquote(kv.split("=", 1)[1])
++                    if scope:
++                        # B-第二批：按范围读取（draft / v<N>）；snapshot=false 表示该版本无布局快照
++                        return _ok(engine.get_layout_scoped(fid, scope))
+                     return _ok(engine.get_layout(fid))
+                 if method == "PUT":
++                    scope = body.get("scope")
++                    if scope:
++                        try:
++                            return _ok(engine.save_layout_scoped(fid, scope, body))
++                        except ValueError as exc:
++                            return _err(str(exc))
+                     return _ok(engine.save_layout(fid, body))
+             if len(parts) == 4 and parts[3] == "validate" and method == "POST":
+                 return _ok(engine.validate_flow(body))
+--- a/web/app.html
++++ b/web/app.html
+@@ -267,6 +267,53 @@
+ .diff-line.chg{color:var(--amber)}
+ .ai-foot{padding:11px 16px;border-top:1px solid var(--line);display:flex;gap:8px;background:#fff}
+ 
++/* ---------- 面包屑 / 只读条 ---------- */
++.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
++.crumb::before{content:"";width:1px;height:14px;background:var(--line-2);margin-right:2px}
++.crumb .cb-item{font-size:12.5px;color:var(--t3);background:none;border:none;padding:3px 6px;border-radius:7px;cursor:pointer;white-space:nowrap}
++.crumb .cb-item:hover{background:#eef4ff;color:#1559cc}
++.crumb .cb-item[aria-current="page"]{color:var(--t1);font-weight:600;cursor:default}
++.crumb .cb-item[aria-current="page"]:hover{background:none;color:var(--t1)}
++.crumb .cb-sep{color:#b3c3d8;font-size:11px}
++.ro-bar{flex:0 0 auto;padding:8px 14px;font-size:12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #efc26c;background:#fffaf0;color:#7a4a06}
++.ro-bar.info{border-color:#c9dcfb;background:#f2f7ff;color:#155abf}
++
++/* ---------- 目录卡：双版本 / 引用 ---------- */
++.ver-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
++.chip.ver-pub{color:var(--green);border-color:#b9e5d9;background:#f1fbf8}
++.chip.ver-draft{color:var(--amber);border-color:#efc26c;background:#fffaf0}
++.chip.ver-old{color:var(--t3);border-color:var(--line-2);background:#f8fbff}
++.rel-row{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2);flex-wrap:wrap}
++.rel-toggle{font-size:11.5px;color:#155abf;background:none;border:none;padding:2px 6px;border-radius:6px;cursor:pointer}
++.rel-toggle:hover{background:#eef4ff}
++.rel-box{border-top:1px dashed var(--line);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto}
++.tree-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2);padding:2px 0}
++.tree-item .tbtn{font-size:11.5px;color:#155abf;background:none;border:none;cursor:pointer;padding:2px 5px;border-radius:6px;text-align:left}
++.tree-item .tbtn:hover{background:#eef4ff}
++.tree-item .tmeta{font-family:var(--mono);font-size:10px;color:var(--t3)}
++.tree-item .tbad{color:var(--red);font-size:10.5px}
++.caller-item{display:flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 0;position:relative}
++.caller-group{border-top:1px dashed var(--line);padding-top:6px;margin-top:2px}
++.caller-group:first-child{border-top:none;padding-top:0;margin-top:0}
++.caller-up{display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap}
++.caller-item .cname{font-size:11.5px;color:#155abf;background:none;border:none;cursor:pointer;padding:2px 5px;border-radius:6px;position:relative}
++.caller-item .cname:hover,.caller-item .cname:focus-visible{background:#eef4ff}
++.info-pop{display:none;position:absolute;z-index:40;left:0;top:100%;margin-top:4px;min-width:210px;max-width:280px;
++  background:#fff;border:1px solid var(--card-border);border-radius:10px;box-shadow:0 12px 30px -10px rgba(22,43,72,.35);
++  padding:9px 11px;font-size:11.5px;color:var(--t2);line-height:1.6;pointer-events:none}
++.caller-item .cname:hover .info-pop,.caller-item .cname:focus .info-pop,.caller-item .cname:focus-visible .info-pop{display:block}
++.info-pop b{color:var(--t1);font-weight:600}
++.card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
++.card-actions .btn.sm{height:26px;padding:0 9px;font-size:11.5px}
++.cf-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
++.cf-row input[data-cf="name"]{flex:1;min-width:0}
++.cf-row select[data-cf="type"]{flex:0 0 auto;width:96px}
++.cf-req{display:flex;align-items:center;gap:3px;font-size:11.5px;color:var(--t2);white-space:nowrap}
++.node.readonly{cursor:default}
++.n-ico.subflow{background:#eaf7f4;color:#087761}
++.lib-ico.collab{background:#eaf7f4;color:#087761}
++.n-ico.locked{background:#f1f5fa;color:#7f97b8}
++
+ /* ---------- 弹层 / toast ---------- */
+ .mask{position:fixed;inset:0;background:rgba(22,43,72,.32);display:grid;place-items:center;z-index:60;padding:20px}
+ .modal{background:#fff;border-radius:16px;border:1px solid var(--card-border);box-shadow:0 24px 60px -18px rgba(22,43,72,.45);width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+@@ -296,7 +343,7 @@
+ 
+ <header class="topbar">
+   <div class="brand"><div class="logo"></div><span class="brand-name">流程设计与共建</span></div>
+-  <div class="crumb" id="crumb">流程目录</div>
++  <nav class="crumb" id="crumb" aria-label="面包屑"></nav>
+   <div class="wf-name" id="wfName" hidden>
+     <span id="wfNameText">—</span>
+     <span class="ver" id="wfVer">—</span>
+@@ -374,6 +421,7 @@
+   </aside>
+ 
+   <section class="canvas-wrap">
++    <div class="ro-bar" id="roBar" hidden></div>
+     <div class="canvas-toolbar">
+       <button class="tb-btn" id="undoBtn" title="撤销" disabled>
+         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v1"/></svg>
+--- a/web/app.js
++++ b/web/app.js
+@@ -1,8 +1,9 @@
+ /* ============================================================
+-   流程设计与共建 · B-首版前端逻辑
+-   - 视觉基准：原型图/浅色版/编排.html
+-   - 后端：复用既有 orchestration_server（/api/flows、/api/capabilities、/api/runs…）
+-           与新增只读 /api/flows(GET)、/api/runs(GET)、/api/cobuild/*
++   流程设计与共建 · B-第二批前端逻辑
++   - 视觉基准：原型图/浅色版/编排.html（浅色商务风，左库 / 中画布 / 右属性）
++   - 后端：复用既有 orchestration_server；新增只读 /api/flows/{id}/published/{v}、
++           /calls、/callers、/impact、/upgrade-preview、layout?scope=
++   - 版本视图：按稳定流程 ID 聚合，一张卡同时显示当前发布版本与有效修改草稿
+    - 不写死业务名称、下拉、运行结果或成功状态；全部来自接口返回
+    ============================================================ */
+ 'use strict';
+@@ -10,14 +11,23 @@
+ const S = {
+   base: '',
+   online: false,
+-  model: null,          // {available, modelConnected, isMock, notice}
++  model: null,            // {available, modelConnected, isMock, notice}
+   capabilities: [],
+-  catalogError: '',      // 能力目录不可用（区别于目录为空）
+-  catalogStatus: null,   // /api/catalog/status 只读快照
+-  flows: [],
++  catalogError: '',       // 能力目录不可用（区别于目录为空）
++  catalogStatus: null,
++  flows: [],              // 聚合卡片（每个 flowId 只出现一次）
+   filter: { q: '', status: '', source: '', scrollTop: 0 },
+-  flow: null,           // 当前编辑的流程定义
++  expanded: {},           // flowId -> 调用树是否展开
++  treeOpen: {},           // "flowId|nodeId" -> 子层是否展开
++  callerOpen: {},         // flowId -> 被引用列表是否展开
++  trees: {},              // flowId -> 调用树缓存
++  callers: {},            // flowId -> 引用方缓存
++  upgradeSel: {},         // flowId -> { nodeId: true }
++  flow: null,             // 当前查看/编辑的流程定义
+   layout: {},
++  layoutSnapshot: true,   // 该范围是否有布局快照（无则自动排布，不声称还原历史坐标）
++  scope: '',              // 当前范围：'draft' 或 'v<N>'
++  readonly: false,        // 只读（查看已发布版本）
+   dirty: false,
+   selectedNode: null,
+   selectedEdge: null,
+@@ -27,10 +37,13 @@
+   history: [], future: [],
+   validation: null,
+   view: 'catalog',
+-  propTab: 'config',
+-  ai: null,             // 最近一次共建建议
+-  aiDraft: null,        // 待预览的 AI 结果
++  ai: null,
++  aiDraft: null,
+   runs: [],
++  nav: [],                // 面包屑栈
++  sessions: {},           // "flowId@scope" -> 会话（未保存修改 / 选中 / 撤销栈）
++  sessKey: '',
++  targetDefs: {},         // "flowId@vN" -> 目标版本定义缓存
+ };
+ 
+ /* ---------- 基础工具 ---------- */
+@@ -56,6 +69,7 @@
+ }
+ function fmtJSON(o){ try { return JSON.stringify(o, null, 2); } catch(e){ return String(o); } }
+ function enc(s){ return encodeURIComponent(s); }
++function canEdit(){ return !S.readonly; }
+ 
+ /* ---------- API ---------- */
+ async function api(path, opts){
+@@ -101,7 +115,7 @@
+ async function probe(){
+   const chip = $('connChip');
+   try {
+-    const h = await api('/api/health');
++    await api('/api/health');
+     S.online = true;
+     chip.textContent = '服务端在线';
+     chip.className = 'conn-chip ok';
+@@ -128,10 +142,7 @@
+   try {
+     const m = await api('/api/cobuild/status');
+     S.model = m;
+-    if(!m || !m.available){
+-      chip.textContent = '未连接模型';
+-      chip.className = 'conn-chip err';
+-    } else if(!m.modelConnected){
++    if(!m || !m.available || !m.modelConnected){
+       chip.textContent = '未连接模型';
+       chip.className = 'conn-chip err';
+     } else if(m.isMock){
+@@ -147,48 +158,42 @@
+     chip.textContent = '未连接模型';
+     chip.className = 'conn-chip err';
+   }
+-  const btn = $('newAiBtn'); if(btn) btn.disabled = false;   // 未连接模型时仍可进入，界面明确降级
++  const btn = $('newAiBtn'); if(btn) btn.disabled = false;
+   const eb = $('emptyAiBtn'); if(eb) eb.disabled = false;
+ }
+ 
+ /* ---------- 能力目录（不可用 与 为空 分别提示） ---------- */
+ async function loadCapabilities(){
+-  try {
+-    S.capabilities = await api('/api/capabilities') || [];
+-  } catch(e){
+-    S.capabilities = [];
+-    S.catalogError = e.message;
+-    return;
+-  }
+-  // 区分「能力目录不可用」（发现源全部失败）与「目录为空」（源可用但没有登记能力）。
+-  // 两种情况提示不同，且都不回退任何样例能力。
++  try { S.capabilities = await api('/api/capabilities') || []; }
++  catch(e){ S.capabilities = []; S.catalogError = e.message; return; }
+   try {
+     const st = await api('/api/catalog/status');
+     S.catalogStatus = st || null;
+     if(st && st.configured && st.available === false){
+       const bad = (st.sources||[]).filter(s=>!s.ok);
+-      S.catalogError = bad.length
+-        ? bad.map(s=>s.url+'：'+s.error).join('；')
+-        : '能力发现源不可用';
+-    } else {
+-      S.catalogError = '';
+-    }
++      S.catalogError = bad.length ? bad.map(s=>s.url+'：'+s.error).join('；') : '能力发现源不可用';
++    } else { S.catalogError = ''; }
+   } catch(e){
+     S.catalogStatus = null;
+-    S.catalogError = '';   // 状态端点缺失时按「目录为空」处理，不误报不可用
+-  }
+-}
+-
+-/* ---------- 流程目录 ---------- */
++    S.catalogError = '';
++  }
++}
++
++/* ============================================================
++   流程目录：按稳定流程 ID 聚合，双版本同卡
++   ============================================================ */
+ async function loadFlows(){
+   try { S.flows = await api('/api/flows') || []; }
+   catch(e){ S.flows = []; showBanner('warn', '读取流程目录失败：'+e.message); }
+   renderCatalog();
+ }
++function cardOf(flowId){ return S.flows.find(f=>f.flowId===flowId) || null; }
+ function filteredFlows(){
+   const q = S.filter.q.trim().toLowerCase();
+   return S.flows.filter(f=>{
+-    if(S.filter.status && f.status !== S.filter.status) return false;
++    // 两种筛选均可命中同一张卡；列表按 flowId 聚合，单次结果不重复
++    if(S.filter.status === 'published' && !f.published) return false;
++    if(S.filter.status === 'draft' && !f.draft) return false;
+     if(S.filter.source && (f.creationSource||'manual') !== S.filter.source) return false;
+     if(q){
+       const hay = [f.name, f.purpose, f.flowId].map(x=>String(x||'').toLowerCase()).join(' ');
+@@ -196,6 +201,55 @@
+     }
+     return true;
+   });
++}
++function cardHtml(f){
++  const src = f.creationSource || 'manual';
++  const srcLabel = src === 'ai_cobuild' ? 'AI 共建' : '人工创建';
++  const name = f.name || '（未命名流程）';
++  const purpose = f.purpose || '（未填写用途）';
++  const pub = f.published, dr = f.draft;
++  const calls = f.calls || [];
++  const callerCount = f.callerCount || 0;
++  const versions = f.versions || [];
++  let html = '<div class="card" data-flow="'+esc(f.flowId)+'" tabindex="0" role="button" '
++    + 'aria-label="打开流程 '+esc(name)+'">'
++    + '<div class="card-top"><div class="card-ico'+(src==='ai_cobuild'?' ai':'')+'">'+(src==='ai_cobuild'?'AI':'FL')+'</div>'
++    + '<div class="card-name">'+esc(name)+'</div></div>'
++    + '<div class="card-purpose">'+esc(purpose)+'</div>'
++    + '<div class="ver-row">'
++    + (pub ? '<span class="chip ver-pub">当前发布 v'+esc(pub.version)+'</span>' : '')
++    + (dr ? '<span class="chip ver-draft">修改草稿 v'+esc(dr.version)+'</span>' : '')
++    + (!pub && !dr ? '<span class="chip ver-old">无有效版本</span>' : '')
++    + '<span class="chip src-'+(src==='ai_cobuild'?'ai':'manual')+'">'+srcLabel+'</span>'
++    + '<span class="card-time">'+esc(fmtTime(f.updatedAt))+'</span>'
++    + '</div>';
++  // 无引用不占大块空间
++  if(calls.length){
++    html += '<div class="rel-row">'
++      + '<button class="rel-toggle" data-toggle="tree" data-flow="'+esc(f.flowId)+'" '
++      + 'aria-expanded="'+(S.expanded[f.flowId]?'true':'false')+'">'
++      + (S.expanded[f.flowId]?'收起':'展开')+'</button>'
++      + '<span>调用 '+calls.length+' 个子流程</span></div>';
++    if(S.expanded[f.flowId]) html += '<div class="rel-box" data-tree="'+esc(f.flowId)+'"></div>';
++  }
++  if(callerCount){
++    html += '<div class="rel-row">'
++      + (callerCount > 1
++          ? '<button class="rel-toggle" data-toggle="callers" data-flow="'+esc(f.flowId)+'" '
++            + 'aria-expanded="'+(S.callerOpen[f.flowId]?'true':'false')+'">'
++            + (S.callerOpen[f.flowId]?'收起':'展开')+'</button>'
++          : '')
++      + '<span>被 '+callerCount+' 个主流程引用</span></div>'
++      + '<div class="rel-box" data-callers="'+esc(f.flowId)+'"></div>';
++  }
++  html += '<div class="card-actions">'
++    + (dr ? '<button class="btn sm" data-act="edit" data-flow="'+esc(f.flowId)+'">继续编辑 v'+esc(dr.version)+'</button>' : '')
++    + (!dr && pub ? '<button class="btn sm" data-act="newdraft" data-flow="'+esc(f.flowId)+'" data-ver="'+esc(pub.version)+'">从 v'+esc(pub.version)+' 另起草稿</button>' : '')
++    + (versions.length > 1 ? '<button class="btn sm" data-act="history" data-flow="'+esc(f.flowId)+'">版本历史</button>' : '')
++    + (callerCount || calls.length ? '<button class="btn sm" data-act="impact" data-flow="'+esc(f.flowId)+'">影响</button>' : '')
++    + '</div>';
++  html += '</div>';
++  return html;
+ }
+ function renderCatalog(){
+   const grid = $('catGrid'), empty = $('catEmpty');
+@@ -213,31 +267,399 @@
+     return;
+   }
+   grid.hidden = false; empty.hidden = true;
+-  grid.innerHTML = list.map(f=>{
+-    const src = f.creationSource || 'manual';
+-    const srcLabel = src === 'ai_cobuild' ? 'AI 共建' : '人工创建';
+-    const statusLabel = f.status === 'published' ? '已发布' : '草稿';
+-    const name = f.name || '（未命名流程）';
+-    const purpose = f.purpose || '（未填写用途）';
+-    return '<div class="card" data-flow="'+esc(f.flowId)+'" tabindex="0" role="button" aria-label="打开流程 '+esc(name)+'">'
+-      + '<div class="card-top"><div class="card-ico'+(src==='ai_cobuild'?' ai':'')+'">'+(src==='ai_cobuild'?'AI':'FL')+'</div>'
+-      + '<div class="card-name">'+esc(name)+'</div></div>'
+-      + '<div class="card-purpose">'+esc(purpose)+'</div>'
+-      + '<div class="card-meta">'
+-      + '<span class="chip '+esc(f.status)+'">'+statusLabel+'</span>'
+-      + '<span class="chip mono">v'+esc(f.version||'—')+'</span>'
+-      + '<span class="chip src-'+(src==='ai_cobuild'?'ai':'manual')+'">'+srcLabel+'</span>'
+-      + '<span class="card-time">'+esc(fmtTime(f.updatedAt))+'</span>'
+-      + '</div></div>';
+-  }).join('');
++  grid.innerHTML = list.map(cardHtml).join('');
++  bindCatalogEvents();
++  grid.scrollTop = S.filter.scrollTop || 0;
++  list.forEach(f=>{
++    if(S.expanded[f.flowId]) fillTree(f.flowId);
++    if(f.callerCount) fillCallers(f.flowId);
++  });
++}
++function bindCatalogEvents(){
++  const grid = $('catGrid');
+   grid.querySelectorAll('.card').forEach(el=>{
+-    const open = ()=>openFlow(el.dataset.flow);
+-    el.addEventListener('click', open);
+-    el.addEventListener('keydown', (e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
+-  });
+-}
+-
+-/* ---------- 视图切换 ---------- */
++    const fid = el.dataset.flow;
++    const open = ()=> openDefault(fid);
++    el.addEventListener('click', (e)=>{
++      if(e.target.closest('button') || e.target.closest('input')) return;
++      open();
++    });
++    el.addEventListener('keydown', (e)=>{
++      if(e.target !== el) return;
++      if(e.key==='Enter' || e.key===' '){ e.preventDefault(); open(); }
++    });
++  });
++  grid.querySelectorAll('[data-toggle]').forEach(b=>{
++    b.onclick = (e)=>{
++      e.stopPropagation();
++      const fid = b.dataset.flow;
++      if(b.dataset.toggle === 'tree'){ S.expanded[fid] = !S.expanded[fid]; }
++      else { S.callerOpen[fid] = !S.callerOpen[fid]; }
++      renderCatalog();
++    };
++  });
++  grid.querySelectorAll('[data-act]').forEach(b=>{
++    b.onclick = (e)=>{
++      e.stopPropagation();
++      const fid = b.dataset.flow;
++      const act = b.dataset.act;
++      if(act === 'edit') openFlowVersion(fid, 'draft');
++      else if(act === 'newdraft') openNewDraftFrom(fid, parseInt(b.dataset.ver,10));
++      else if(act === 'history') openVersionHistory(fid);
++      else if(act === 'impact') openImpact(fid);
++    };
++  });
++}
++
++/* ---------- 调用树（默认收起，按具体版本读取，逐层按需展开） ---------- */
++async function fillTree(flowId){
++  const box = document.querySelector('[data-tree="'+CSS.escape(flowId)+'"]');
++  if(!box) return;
++  if(!S.trees[flowId]){
++    box.innerHTML = '<div class="tree-item"><span class="tmeta">正在按版本读取调用…</span></div>';
++    try { S.trees[flowId] = await api('/api/flows/'+enc(flowId)+'/calls'); }
++    catch(e){ box.innerHTML = '<div class="tree-item"><span class="tbad">读取调用失败：'+esc(e.message)+'</span></div>'; return; }
++  }
++  const t = S.trees[flowId];
++  if(t.missing){
++    box.innerHTML = '<div class="tree-item"><span class="tbad">'+esc(t.reason||'读不到可解析的版本')+'</span></div>';
++    return;
++  }
++  let html = '<div class="tree-item"><span class="tmeta">按 '
++    + esc(t.scope==='draft' ? ('草稿 v'+(t.version||'—')) : ('已发布 '+t.scope)) + ' 读取</span></div>';
++  html += renderTreeLevel(flowId, t.calls || [], 0);
++  box.innerHTML = html;
++  box.querySelectorAll('[data-drill]').forEach(b=>{
++    b.onclick = (e)=>{ e.stopPropagation(); drillInto(b.dataset.flow, b.dataset.scope, b.dataset.node || ''); };
++  });
++  box.querySelectorAll('[data-treeopen]').forEach(b=>{
++    b.onclick = (e)=>{
++      e.stopPropagation();
++      const k = b.dataset.flow + '|' + b.dataset.node;
++      S.treeOpen[k] = !S.treeOpen[k];
++      fillTree(b.dataset.flow);
++    };
++  });
++}
++function renderTreeLevel(flowId, calls, depth){
++  let html = '';
++  calls.forEach(c=>{
++    const pad = 10 + depth*14;
++    const key = flowId + '|' + c.nodeId;
++    const hasKids = (c.children||[]).length > 0;
++    const open = !!S.treeOpen[key];
++    let line = '<div class="tree-item" style="padding-left:'+pad+'px">';
++    if(hasKids){
++      line += '<button class="rel-toggle" data-treeopen="1" data-flow="'+esc(flowId)+'" data-node="'+esc(c.nodeId)+'">'
++        + (open?'收起':'展开')+'</button>';
++    } else {
++      line += '<span class="tmeta" style="width:34px;display:inline-block"></span>';
++    }
++    line += '<span class="tmeta">'+esc(c.nodeId)+'</span>';
++    if(c.cycle){
++      line += '<span class="tbad">循环引用（已截断）</span>';
++    } else if(c.missing){
++      line += '<span class="tbad">'+esc(c.reason||'引用缺失')+'</span>';
++    } else {
++      line += '<button class="tbtn" data-drill="1" data-flow="'+esc(c.targetFlowId)+'" '
++        + 'data-scope="'+esc(c.targetScope||'')+'" data-node="'+esc(c.nodeId)+'">'
++        + esc(c.targetName || c.targetFlowId)+'</button>'
++        + '<span class="tmeta">锁定 v'+esc(c.targetVersion)+' · '+esc(c.callMode==='detached'?'独立执行':'等待完成')+'</span>';
++    }
++    line += '</div>';
++    html += line;
++    if(hasKids && open) html += renderTreeLevel(flowId, c.children, depth+1);
++  });
++  return html;
++}
++
++/* ---------- 子流程反查（区分草稿引用与正式引用，多调用点可分别定位） ---------- */
++async function fillCallers(flowId){
++  const box = document.querySelector('[data-callers="'+CSS.escape(flowId)+'"]');
++  if(!box) return;
++  const card = cardOf(flowId);
++  const count = card ? (card.callerCount||0) : 0;
++  if(count > 1 && !S.callerOpen[flowId]){ box.hidden = true; box.innerHTML = ''; return; }
++  box.hidden = false;
++  if(!S.callers[flowId]){
++    box.innerHTML = '<div class="caller-item"><span class="tmeta">正在读取引用方…</span></div>';
++    try { S.callers[flowId] = await api('/api/flows/'+enc(flowId)+'/callers'); }
++    catch(e){ box.innerHTML = '<div class="caller-item"><span class="tbad">读取引用失败：'+esc(e.message)+'</span></div>'; return; }
++  }
++  const list = S.callers[flowId] || [];
++  const curPub = card && card.published ? card.published.version : null;
++  // 只有「升级基线里的引用」可升级：升级只生成草稿，绝不改已发布内容。
++  //   · 引用方有有效修改草稿 → 基线是该草稿，只有草稿引用可升级；
++  //   · 引用方没有草稿       → 基线是当前发布版，只有当前发布版的引用可升级（另起新草稿）。
++  // 更早的历史版本引用一律保持原锁定版本，不提供勾选。
++  const inUpgradeBase = (c)=>{
++    const pc = cardOf(c.flowId);
++    if(!pc) return false;
++    if(pc.draft) return c.refKind === 'draft';
++    if(pc.published) return c.refKind === 'published' && c.version === pc.published.version;
++    return false;
++  };
++  const canUpgrade = (c)=> inUpgradeBase(c) && !!curPub
++    && typeof c.targetVersion === 'number' && c.targetVersion < curPub;
++
++  // 按引用方流程分组：升级草稿是写到「引用方」上的，必须逐个引用方分别生成。
++  const groups = [];
++  const gidx = {};
++  list.forEach(c=>{
++    if(gidx[c.flowId] === undefined){ gidx[c.flowId] = groups.length; groups.push({ flowId:c.flowId, name:c.name, items:[] }); }
++    groups[gidx[c.flowId]].items.push(c);
++  });
++
++  let html = '';
++  groups.forEach(g=>{
++    const sel = S.upgradeSel[g.flowId] || {};
++    html += '<div class="caller-group">';
++    g.items.forEach(c=>{
++      const isDraft = c.refKind === 'draft';
++      const upgradable = canUpgrade(c);
++      html += '<div class="caller-item">'
++        + (upgradable
++            ? '<input type="checkbox" data-upchk="'+esc(c.nodeId)+'" data-upflow="'+esc(g.flowId)+'" '
++              + (sel[c.nodeId]?' checked':'')+' aria-label="选择升级 '+esc(g.flowId)+' 的引用 '+esc(c.nodeId)+'">'
++            : '')
++        + '<button class="cname" data-drill="1" data-flow="'+esc(c.flowId)+'" '
++        + (isDraft ? 'data-scope="draft"' : 'data-scope="v'+esc(c.version)+'"')
++        + ' data-node="'+esc(c.nodeId)+'">'
++        + esc(c.name || c.flowId)
++        + '<span class="info-pop"><b>'+esc(c.name || c.flowId)+'</b><br>'
++        + '标识：'+esc(c.flowId)+'<br>'
++        + '版本：'+(isDraft ? '草稿 v'+esc(c.version) : 'v'+esc(c.version))+'<br>'
++        + '状态：'+esc(isDraft ? '草稿引用（未发布）' : '正式引用（已发布）')+'<br>'
++        + '调用节点：'+esc(c.nodeTitle || c.nodeId)+'（'+esc(c.nodeId)+'）<br>'
++        + '锁定版本：v'+esc(c.targetVersion)
++        + (upgradable ? ''
++           : (curPub && typeof c.targetVersion === 'number' && c.targetVersion < curPub
++              ? '<br>保持原锁定版本（升级只在其草稿基线内进行）' : ''))
++        + '</span></button>'
++        + '<span class="chip '+(isDraft?'ver-draft':'ver-pub')+'">'
++        + (isDraft ? '草稿引用' : '正式引用')+'</span>'
++        + '<span class="tmeta">节点 '+esc(c.nodeId)+' → 锁定 v'+esc(c.targetVersion)+'</span>'
++        + '</div>';
++    });
++    const ups = g.items.filter(canUpgrade);
++    if(ups.length){
++      html += '<div class="caller-up">'
++        + '<button class="btn sm" data-upgrade="'+esc(g.flowId)+'"'
++        + (Object.keys(sel).length ? '' : ' disabled')+'>为选中引用生成升级草稿</button>'
++        + '<span class="tmeta">只生成 '+esc(g.name || g.flowId)+' 的草稿，不改已发布内容</span></div>';
++    }
++    html += '</div>';
++  });
++  box.innerHTML = html;
++  box.querySelectorAll('[data-drill]').forEach(b=>{
++    b.onclick = (e)=>{ e.stopPropagation(); drillInto(b.dataset.flow, b.dataset.scope, b.dataset.node || ''); };
++  });
++  box.querySelectorAll('[data-upchk]').forEach(chk=>{
++    chk.onchange = (e)=>{
++      e.stopPropagation();
++      const fid = chk.dataset.upflow, nid = chk.dataset.upchk;
++      S.upgradeSel[fid] = S.upgradeSel[fid] || {};
++      if(chk.checked) S.upgradeSel[fid][nid] = true; else delete S.upgradeSel[fid][nid];
++      const btn = box.querySelector('[data-upgrade="'+CSS.escape(fid)+'"]');
++      if(btn) btn.disabled = !Object.keys(S.upgradeSel[fid]||{}).length;
++    };
++  });
++  box.querySelectorAll('[data-upgrade]').forEach(upBtn=>{
++    upBtn.onclick = (e)=>{
++      e.stopPropagation();
++      const fid = upBtn.dataset.upgrade;
++      const ids = Object.keys(S.upgradeSel[fid]||{});
++      if(!ids.length){ toast('请先勾选要升级的引用','warn'); return; }
++      openUpgrade(fid, ids);
++    };
++  });
++}
++
++/* ---------- 版本历史 / 影响摘要 / 升级草稿 ---------- */
++function openVersionHistory(flowId){
++  const card = cardOf(flowId);
++  if(!card){ toast('读不到该流程','err'); return; }
++  const rows = (card.versions||[]).slice().sort((a,b)=>b.version-a.version).map(v=>
++    '<div class="step-row"><div class="idx">'+esc(v.version)+'</div><div class="body">'
++    + '<div class="intent">v'+esc(v.version)+' · '+esc(v.status||'published')
++    + (v.superseded ? ' · 已被替代' : ' · 当前')+'</div>'
++    + '<div class="meta">发布于 '+esc(fmtTime(v.publishedAt))+' · '+esc(v.nodeCount||0)+' 个节点</div>'
++    + '</div><button class="btn sm" data-openver="'+esc(v.version)+'">精确打开</button></div>').join('');
++  openModal('版本历史', (card.name||card.flowId)+' · 旧版折入此处，读取按版本精确命中',
++    rows || '<div class="note info">该流程没有已发布版本。</div>',
++    '<button class="btn" id="mClose">关闭</button>', true);
++  $('mClose').onclick = closeModal;
++  document.querySelectorAll('[data-openver]').forEach(b=>{
++    b.onclick = ()=>{ closeModal(); openFlowVersion(flowId, 'v'+b.dataset.openver); };
++  });
++}
++async function openImpact(flowId){
++  let res;
++  try { res = await api('/api/flows/'+enc(flowId)+'/impact'); }
++  catch(e){ toast('读取影响摘要失败：'+e.message, 'err'); return; }
++  const refs = res.references || {};
++  const flows = refs.flows || [];
++  let html = '<div class="sec-title">引用方<span class="cnt">'+esc(refs.flowCount||0)+'</span></div>';
++  if(!flows.length){
++    html += '<div class="note info">当前没有流程引用它。</div>';
++  } else {
++    flows.forEach(g=>{
++      html += '<div class="step-row"><div class="body">'
++        + '<div class="intent">'+esc(g.name||g.flowId)+'</div>'
++        + '<div class="meta">'+esc(g.flowId)+' · 正式引用 '+esc(g.publishedRefs)+' 处 · 草稿引用 '+esc(g.draftRefs)+' 处</div>'
++        + '</div></div>';
++    });
++  }
++  html += '<div class="sec-title">外部计划</div>';
++  const sch = res.schedules || {};
++  html += '<div class="note '+(sch.available?'info':'warn')+'">'
++    + (sch.available ? esc(sch.note||'') : '<b>未接入</b>：'+esc(sch.note||'读不到外部计划'))+'</div>';
++  const inf = res.inFlight || {};
++  html += '<div class="sec-title">在途实例</div>'
++    + '<div class="note info">本模块运行记录中未结束的实例：'+esc(inf.count||0)+' 个。'
++    + esc(inf.note||'')+'</div>';
++  openModal('影响摘要', flowId, html, '<button class="btn" id="mClose">关闭</button>', true);
++  $('mClose').onclick = closeModal;
++}
++async function openUpgrade(flowId, nodeIds){
++  // 该引用方草稿若有未保存的修改会话，升级会覆盖它 —— 必须先让用户处理，绝不静默丢弃。
++  const sess = S.sessions[flowId+'@draft'];
++  const hasUnsaved = !!(sess && sess.dirty);
++  if(hasUnsaved){
++    openModal('生成升级草稿', flowId+' · 选中 '+nodeIds.length+' 处引用',
++      '<div class="note err"><b>该流程有未保存的修改</b>：为避免覆盖未保存内容，本次不生成升级草稿。'
++      + '请先打开该草稿保存（或放弃未保存修改）后再试。</div>',
++      '<button class="btn" id="mClose">知道了</button>', true);
++    $('mClose').onclick = closeModal;
++    return;
++  }
++  let res;
++  try {
++    res = await api('/api/flows/'+enc(flowId)+'/upgrade-preview', { method:'POST', body:{ nodeIds } });
++  } catch(e){
++    openModal('生成升级草稿', flowId,
++      '<div class="note err"><b>无法生成升级预览</b><br>'+esc(e.message)+'</div>',
++      '<button class="btn" id="mClose">关闭</button>');
++    $('mClose').onclick = closeModal;
++    return;
++  }
++  const ch = res.changes || [];
++  let html = '';
++  if(res.hasExistingDraft){
++    html += '<div class="note warn"><b>该流程已有修改草稿</b>：本次只在草稿上改选中引用的锁定版本，'
++      + '未涉及的设置原样保留；确认前不会写入任何内容。</div>';
++  } else {
++    html += '<div class="note info">该流程当前没有修改草稿：将以当前发布版本为基线另起新草稿，'
++      + '已发布内容不会被改动。</div>';
++  }
++  html += '<div class="sec-title">差异预览（未落盘）<span class="cnt">'+ch.length+'</span></div><div class="diff-box">';
++  if(!ch.length){
++    html += '<div class="diff-line">选中的引用已是当前发布版本，无需升级</div>';
++  }
++  ch.forEach(c=>{
++    html += '<div class="diff-line chg">~ 节点 '+esc(c.nodeId)+' · '+esc(c.targetFlowId)
++      + '：v'+esc(c.from)+' → v'+esc(c.to)+'</div>';
++  });
++  html += '</div>';
++  html += '<div class="note info">升级只生成草稿：不发布、不改已发布内容、不影响在途实例与调度。取消则保持原状。</div>';
++  openModal('生成升级草稿', flowId+' · 选中 '+nodeIds.length+' 处引用', html,
++    '<button class="btn" id="mCancel">取消</button>'
++    + '<button class="btn accent" id="mOk"'+(ch.length?'':' disabled')+'>确认生成草稿</button>', true);
++  $('mCancel').onclick = ()=>{ closeModal(); toast('已取消，未做任何改动','ok'); };
++  $('mOk').onclick = async ()=>{
++    try {
++      await api('/api/flows', { method:'POST', body: res.flow });
++      closeModal();
++      S.upgradeSel[flowId] = {};
++      delete S.sessions[flowId+'@draft'];
++      S.trees = {}; S.callers = {};
++      await loadFlows();
++      toast('升级草稿已生成（未发布）','ok');
++      openFlowVersion(flowId, 'draft', { force:true });
++    } catch(e){ toast('生成升级草稿失败：'+e.message, 'err'); }
++  };
++}
++
++/* ============================================================
++   视图切换 / 面包屑 / 会话
++   ============================================================ */
++function sessKeyOf(flowId, scope){ return flowId + '@' + scope; }
++function saveSession(){
++  if(!S.sessKey || !S.flow) return;
++  S.sessions[S.sessKey] = {
++    flow: S.flow, layout: S.layout, layoutSnapshot: S.layoutSnapshot,
++    dirty: S.dirty, selectedNode: S.selectedNode, selectedEdge: S.selectedEdge,
++    history: S.history, future: S.future, validation: S.validation,
++    nodeSeq: S.nodeSeq, scale: S.scale, connectFrom: null,
++  };
++}
++function restoreSession(key){
++  const s = S.sessions[key];
++  if(!s) return false;
++  S.flow = s.flow; S.layout = s.layout; S.layoutSnapshot = s.layoutSnapshot;
++  S.dirty = s.dirty; S.selectedNode = s.selectedNode; S.selectedEdge = s.selectedEdge;
++  S.history = s.history; S.future = s.future; S.validation = s.validation;
++  S.nodeSeq = s.nodeSeq; S.scale = s.scale; S.connectFrom = null;
++  return true;
++}
++function snapshotCatalogFrame(){
++  // 只在目录视图下记录；目录帧可能不在栈顶（已下钻到流程），因此向前找最近的目录帧。
++  if(S.view !== 'catalog') return;
++  for(let i=S.nav.length-1;i>=0;i--){
++    const f = S.nav[i];
++    if(f.type === 'catalog'){
++      f.filter = { q:S.filter.q, status:S.filter.status, source:S.filter.source, scrollTop:S.filter.scrollTop };
++      f.expanded = Object.assign({}, S.expanded);
++      f.callerOpen = Object.assign({}, S.callerOpen);
++      f.treeOpen = Object.assign({}, S.treeOpen);
++      return;
++    }
++  }
++}
++function currentFrame(){ return S.nav.length ? S.nav[S.nav.length-1] : null; }
++function navBackTo(index){
++  if(index < 0 || index >= S.nav.length) return;
++  saveSession();
++  snapshotCatalogFrame();
++  S.nav = S.nav.slice(0, index+1);
++  return applyFrame(S.nav[index]);
++}
++function applyFrame(frame){
++  if(frame.type === 'catalog'){
++    S.filter = Object.assign({ q:'', status:'', source:'', scrollTop:0 }, frame.filter||{});
++    S.expanded = Object.assign({}, frame.expanded||{});
++    S.callerOpen = Object.assign({}, frame.callerOpen||{});
++    S.treeOpen = Object.assign({}, frame.treeOpen||{});
++    S.flow = null; S.sessKey = ''; S.readonly = false; S.scope = '';
++    $('catSearch').value = S.filter.q || '';
++    $('catStatus').value = S.filter.status || '';
++    $('catSource').value = S.filter.source || '';
++    switchView('catalog');
++    return loadFlows().then(()=>{ const g = $('catGrid'); if(g) g.scrollTop = S.filter.scrollTop || 0; });
++  }
++  // 返回时不重放首次下钻的定位：选中由该版本会话恢复（未保存修改与选中都在会话里）。
++  return openFlowVersion(frame.flowId, frame.scope, { fromNav:true, focusNode: '' });
++}
++function renderCrumb(){
++  const box = $('crumb');
++  if(!box) return;
++  let html = '';
++  S.nav.forEach((f,i)=>{
++    if(i) html += '<span class="cb-sep">›</span>';
++    const last = (i === S.nav.length-1);
++    const label = f.type === 'catalog' ? '流程目录'
++      : ((f.name || f.flowId) + ' · ' + (f.scope === 'draft' ? ('草稿 v'+(f.version||'—')) : (f.scope||'')) + (f.readonly ? '（只读）' : ''));
++    html += '<button class="cb-item" data-cb="'+i+'"'+(last?' aria-current="page"':'')+'>'+esc(label)+'</button>';
++  });
++  box.innerHTML = html;
++  box.querySelectorAll('[data-cb]').forEach(b=>{
++    b.onclick = ()=>{
++      const i = parseInt(b.dataset.cb,10);
++      if(i === S.nav.length-1) return;
++      navBackTo(i);
++    };
++  });
++}
+ function switchView(v){
+   S.view = v;
+   $('catalogView').hidden = (v !== 'catalog');
+@@ -245,16 +667,12 @@
+   const inDesigner = (v === 'designer');
+   $('wfName').hidden = !inDesigner;
+   $('backCatBtn').hidden = !inDesigner;
+-  $('cobuildBtn').hidden = !inDesigner;
++  $('cobuildBtn').hidden = !inDesigner || S.readonly;
+   $('trialBtn').hidden = !inDesigner;
+-  $('publishBtn').hidden = !inDesigner;
+-  $('crumb').textContent = inDesigner ? '流程设计' : '流程目录';
+-  if(!inDesigner){
+-    $('aiPanel').hidden = true;
+-    renderCatalog();
+-    const g = $('catGrid');
+-    if(g) g.scrollTop = S.filter.scrollTop || 0;
+-  }
++  $('publishBtn').hidden = !inDesigner || S.readonly;
++  $('saveBtn').hidden = !inDesigner || S.readonly;
++  if(!inDesigner){ $('aiPanel').hidden = true; }
++  renderCrumb();
+ }
+ 
+ /* ---------- 新建（仅两入口） ---------- */
+@@ -278,48 +696,145 @@
+   };
+ }
+ function enterNew(creationSource){
++  saveSession();
++  snapshotCatalogFrame();
+   S.flow = blankFlow(creationSource);
+-  S.layout = {};
++  S.layout = {}; S.layoutSnapshot = false;
++  S.scope = 'draft'; S.readonly = false;
+   S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
+   S.history = []; S.future = [];
+   S.validation = null; S.dirty = false;
+   S.ai = null; S.aiDraft = null;
+   S.nodeSeq = 1;
++  S.sessKey = sessKeyOf(S.flow.flowId, 'draft');
+   placeDefaults();
++  S.nav.push({ type:'flow', flowId:S.flow.flowId, scope:'draft', readonly:false,
++               name: S.flow.name || '（未命名流程）', version: S.flow.version });
+   switchView('designer');
+   renderAll();
+   if(creationSource === 'ai_cobuild') openCobuild();
+   else toast('已新建空白流程草稿，可保存后随时关闭重开', 'ok');
+ }
+ 
+-/* ---------- 打开已有流程 ---------- */
+-async function openFlow(flowId){
++/* ---------- 打开指定版本（精确命中，不回落） ---------- */
++function openDefault(flowId){
++  const card = cardOf(flowId);
++  if(!card){ toast('读不到该流程','err'); return; }
++  // 单击卡片默认看当前发布版；只有草稿时直接编辑
++  if(card.published) return openFlowVersion(flowId, 'v'+card.published.version);
++  if(card.draft) return openFlowVersion(flowId, 'draft');
++  toast('该流程没有可打开的版本','warn');
++}
++async function openFlowVersion(flowId, scope, opts){
++  opts = opts || {};
++  const key = sessKeyOf(flowId, scope);
++  const prev = S.sessions[key] || null;
++  // 已有未保存修改的会话：直接恢复，不重新拉取、不覆盖、不静默保存
++  if(!opts.force && prev && prev.dirty){
++    saveSession();
++    restoreSession(key);
++    S.sessKey = key; S.scope = scope; S.readonly = (scope !== 'draft');
++    pushNavFrame(flowId, scope, opts);
++    switchView('designer');
++    renderAll();
++    if(opts.focusNode){ S.selectedNode = opts.focusNode; renderCanvas(); renderProps(); focusNodeOnCanvas(opts.focusNode); }
++    toast('已恢复未保存的修改（未自动保存）','warn');
++    return;
++  }
++  let def;
+   try {
+-    const draft = await api('/api/flows/'+enc(flowId)+'/draft');
+-    S.flow = draft;
++    if(scope === 'draft'){
++      def = await api('/api/flows/'+enc(flowId)+'/draft');
++    } else {
++      const v = String(scope).replace(/^v/, '');
++      def = await api('/api/flows/'+enc(flowId)+'/published/'+enc(v));   // 精确命中，错误不回落
++    }
+   } catch(e){
+-    // 无草稿时回退最新已发布版本（只读查看后另起草稿）
+-    try {
+-      const versions = await api('/api/flows/'+enc(flowId)+'/versions');
+-      if(!versions || !versions.length) throw new Error('该流程没有可读取的版本');
+-      const v = versions[versions.length-1].version;
+-      S.flow = await api('/api/flows/'+enc(flowId)+'/versions/'+v);
+-      toast('当前无草稿，已载入已发布版本 v'+v+'；修改后会另起新草稿，不影响已发布版本', 'warn');
+-    } catch(e2){
+-      toast('打开流程失败：'+e2.message, 'err'); return;
+-    }
+-  }
+-  try { S.layout = (await api('/api/flows/'+enc(flowId)+'/layout')) || {}; }
+-  catch(e){ S.layout = {}; }
+-  if(S.layout && S.layout.nodes) S.layout = S.layout.nodes;
++    toast('打开失败：'+e.message, 'err');
++    return;
++  }
++  let lay = { nodes:{}, edges:[], snapshot:false };
++  try { lay = await api('/api/flows/'+enc(flowId)+'/layout?scope='+enc(scope)); } catch(e){}
++  saveSession();
++  S.flow = def;
++  S.layout = (lay && lay.nodes) || {};
++  S.layoutSnapshot = !!(lay && lay.snapshot);
++  S.scope = scope;
++  S.readonly = (scope !== 'draft');
++  S.sessKey = key;
+   S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
+   S.history = []; S.future = []; S.validation = null; S.dirty = false;
+   S.ai = null; S.aiDraft = null;
+   S.nodeSeq = 1;
+   S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) S.nodeSeq = Math.max(S.nodeSeq, parseInt(m[1],10)+1); });
+   placeDefaults();
++  // 返回时恢复上次选中（节点仍存在才恢复）；显式定位优先
++  if(!opts.focusNode && prev && prev.selectedNode
++     && S.flow.nodes.some(n=>n.id === prev.selectedNode)){
++    S.selectedNode = prev.selectedNode;
++  }
++  pushNavFrame(flowId, scope, opts);
+   switchView('designer');
+   renderAll();
++  if(opts.focusNode){
++    S.selectedNode = opts.focusNode;
++    renderCanvas(); renderProps();
++    focusNodeOnCanvas(opts.focusNode);
++  }
++}
++function pushNavFrame(flowId, scope, opts){
++  // 离开目录前先把筛选 / 展开 / 滚动记录到目录帧，返回时才能恢复。
++  snapshotCatalogFrame();
++  const top = currentFrame();
++  if(top && top.type === 'flow' && top.flowId === flowId && top.scope === scope){
++    top.name = (S.flow && S.flow.name) || flowId;
++    top.version = S.flow && S.flow.version;
++    top.readonly = S.readonly;
++    return;
++  }
++  S.nav.push({ type:'flow', flowId, scope, readonly: S.readonly,
++               name: (S.flow && S.flow.name) || flowId, version: S.flow && S.flow.version,
++               focusNode: (opts && opts.focusNode) || '' });
++}
++function focusNodeOnCanvas(nodeId){
++  const sc = $('canvasScroll');
++  if(!sc) return;
++  const p = nodePos(nodeId);
++  sc.scrollTo({ left: Math.max(0, p.x - 120), top: Math.max(0, p.y - 90), behavior:'smooth' });
++}
++/* 从已发布版本另起新草稿（不改动已发布内容） */
++async function openNewDraftFrom(flowId, version){
++  let def;
++  try { def = await api('/api/flows/'+enc(flowId)+'/published/'+enc(version)); }
++  catch(e){ toast('读取发布版本失败：'+e.message,'err'); return; }
++  const card = cardOf(flowId);
++  const maxPub = (card && card.versions || []).reduce((m,v)=>Math.max(m, v.version), 0);
++  def = JSON.parse(JSON.stringify(def));
++  def.status = 'draft';
++  def.version = maxPub + 1;
++  delete def.publishedAt;
++  saveSession();
++  snapshotCatalogFrame();
++  S.flow = def;
++  S.layout = {}; S.layoutSnapshot = false;
++  S.scope = 'draft'; S.readonly = false;
++  S.sessKey = sessKeyOf(flowId, 'draft');
++  S.selectedNode = null; S.selectedEdge = null; S.connectFrom = null;
++  S.history = []; S.future = []; S.validation = null; S.dirty = true;
++  S.ai = null; S.aiDraft = null;
++  S.nodeSeq = 1;
++  S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) S.nodeSeq = Math.max(S.nodeSeq, parseInt(m[1],10)+1); });
++  placeDefaults();
++  S.nav.push({ type:'flow', flowId, scope:'draft', readonly:false,
++               name: S.flow.name || flowId, version: S.flow.version });
++  switchView('designer');
++  renderAll();
++  toast('已基于 v'+version+' 另起新草稿 v'+S.flow.version+'；已发布版本未被改动','ok');
++}
++/* 下钻：打开目标版本并定位调用节点 */
++function drillInto(flowId, scope, nodeId){
++  if(!scope){ toast('读不到要打开的版本','warn'); return; }
++  openFlowVersion(flowId, scope, { focusNode: nodeId || '' });
+ }
+ 
+ /* ---------- 撤销 / 重做 ---------- */
+@@ -327,6 +842,7 @@
+   return JSON.stringify({ flow: S.flow, layout: S.layout });
+ }
+ function pushHistory(){
++  if(!canEdit()) return;
+   S.history.push(snapshot());
+   if(S.history.length > 60) S.history.shift();
+   S.future = [];
+@@ -334,7 +850,7 @@
+   updateUndoRedo();
+ }
+ function undo(){
+-  if(!S.history.length) return;
++  if(!canEdit() || !S.history.length) return;
+   S.future.push(snapshot());
+   const prev = JSON.parse(S.history.pop());
+   S.flow = prev.flow; S.layout = prev.layout;
+@@ -343,7 +859,7 @@
+   toast('已撤销', 'ok');
+ }
+ function redo(){
+-  if(!S.future.length) return;
++  if(!canEdit() || !S.future.length) return;
+   S.history.push(snapshot());
+   const next = JSON.parse(S.future.pop());
+   S.flow = next.flow; S.layout = next.layout;
+@@ -352,8 +868,8 @@
+   toast('已重做', 'ok');
+ }
+ function updateUndoRedo(){
+-  $('undoBtn').disabled = !S.history.length;
+-  $('redoBtn').disabled = !S.future.length;
++  $('undoBtn').disabled = !canEdit() || !S.history.length;
++  $('redoBtn').disabled = !canEdit() || !S.future.length;
+ }
+ 
+ /* ---------- 布局 ---------- */
+@@ -369,7 +885,7 @@
+ }
+ function nodePos(id){ return S.layout[id] || { x: 40, y: 40 }; }
+ 
+-/* ---------- 节点库（左：编排内置控制 + 能力中心可用能力） ---------- */
++/* ---------- 节点库（左：编排内置控制 / 业务协作 / 能力中心可用能力） ---------- */
+ function libGroups(){
+   const q = ($('libSearch').value || '').trim().toLowerCase();
+   const match = (s)=> !q || String(s||'').toLowerCase().indexOf(q) >= 0;
+@@ -377,8 +893,10 @@
+     { key:'human_gate', ico:'AP', cls:'human', name:'人工审批', hint:'审批', desc:'人做批准/拒绝决定' },
+     { key:'human_task', ico:'HT', cls:'human', name:'人工处理', hint:'处理', desc:'人实际完成业务并提交结果' },
+   ].filter(i=>match(i.name) || match(i.desc));
++  const collab = [
++    { key:'subflow', ico:'SF', cls:'collab', name:'调用子流程', hint:'协作', desc:'调用另一个已发布流程并锁定版本' },
++  ].filter(i=>match(i.name) || match(i.desc));
+   const caps = S.capabilities.filter(c=>{
+-    const usable = (c.visibility || 'enabled') === 'enabled';
+     return match(c.name) || match(c.capabilityId) || match(c.description);
+   }).map(c=>({
+     key:'cap', ico:'CA', cls:'cap',
+@@ -390,12 +908,17 @@
+   }));
+   return [
+     { name:'编排内置控制', count: ctl.length, items: ctl },
++    { name:'业务协作', count: collab.length, items: collab },
+     { name:'能力中心可用能力', count: caps.length, items: caps },
+   ];
+ }
+ function renderLibrary(){
+   const box = $('libScroll');
+   let html = '';
++  if(S.readonly){
++    html += '<div class="lib-note">当前为只读查看，节点库不可用。'
++      + '要修改请从目录「继续编辑」或「另起草稿」。</div>';
++  }
+   if(S.catalogError){
+     html += '<div class="lib-note" style="border-color:#efc9c9;color:#8f2a2a">'
+       + '<b>能力目录不可用</b><br>'+esc(S.catalogError)
+@@ -412,13 +935,13 @@
+       html += '<div class="lib-note">没有匹配项</div>';
+     } else {
+       g.items.forEach((it,ii)=>{
+-        const dis = (it.key==='cap' && !it.usable);
++        const dis = S.readonly || (it.key==='cap' && !it.usable);
+         html += '<div class="lib-item'+(dis?' disabled':'')+'" draggable="'+(dis?'false':'true')+'" '
+           + 'data-kind="'+esc(it.key)+'" data-idx="'+ii+'" data-g="'+gi+'" '
+-          + 'title="'+esc(it.desc||it.name)+(dis?'（该能力当前不可用，不能加入画布）':'')+'">'
++          + 'title="'+esc(it.desc||it.name)+(dis?'（当前不可加入画布）':'')+'">'
+           + '<span class="lib-ico '+esc(it.cls)+'">'+esc(it.ico)+'</span>'
+           + '<span class="n">'+esc(it.name)+'</span>'
+-          + '<span class="hint">'+esc(dis ? '不可用' : it.hint)+'</span></div>';
++          + '<span class="hint">'+esc((it.key==='cap' && !it.usable) ? '不可用' : it.hint)+'</span></div>';
+       });
+     }
+     html += '</div></div>';
+@@ -430,6 +953,7 @@
+   box.querySelectorAll('.lib-item').forEach(el=>{
+     const it = libGroups()[+el.dataset.g].items[+el.dataset.idx];
+     if(!it) return;
++    if(S.readonly){ el.onclick = ()=> toast('只读查看，不能添加节点','warn'); return; }
+     if(it.key==='cap' && !it.usable){
+       el.onclick = ()=> toast('该能力当前不可用，不能加入画布（不支持的节点不会假装可执行）', 'warn');
+       return;
+@@ -451,6 +975,7 @@
+ }
+ function addNode(it, pos){
+   if(!S.flow) return;
++  if(!canEdit()){ toast('只读查看，不能添加节点','warn'); return; }
+   pushHistory();
+   const id = nextNodeId();
+   let node;
+@@ -464,6 +989,10 @@
+   } else if(it.key === 'human_task'){
+     node = { id, type:'human_task', title:'人工处理', paramMap:{}, condition:'', required:true,
+              instruction:'', outputs:[] };
++  } else if(it.key === 'subflow'){
++    // 目标与版本由用户选择；新建引用默认使用目标当前发布版（不预选、不写死）
++    node = { id, type:'subflow', title:'调用子流程', targetFlowId:'', targetVersion:null,
++             callMode:'wait', paramMap:{}, condition:'' };
+   } else { return; }
+   S.flow.nodes.push(node);
+   S.layout[id] = pos || { x: 260 + ((S.flow.nodes.length-3)%3)*230, y: 150 + Math.floor((S.flow.nodes.length-3)/3)*130 };
+@@ -472,6 +1001,7 @@
+   toast('已添加节点：'+(node.title||id), 'ok');
+ }
+ function removeNode(id){
++  if(!canEdit()){ toast('只读查看，不能删除节点','warn'); return; }
+   if(id==='start' || id==='end'){ toast('开始/结束节点不可删除', 'warn'); return; }
+   pushHistory();
+   S.flow.nodes = S.flow.nodes.filter(n=>n.id!==id);
+@@ -482,6 +1012,7 @@
+   toast('已删除节点 '+id, 'ok');
+ }
+ function addEdge(from, to){
++  if(!canEdit()){ toast('只读查看，不能连线','warn'); return; }
+   if(from===to){ toast('不能连到自己', 'warn'); return; }
+   if(S.flow.edges.some(e=>e.from===from && e.to===to)){ toast('连线已存在', 'warn'); return; }
+   pushHistory();
+@@ -491,6 +1022,7 @@
+   toast('已连线 '+from+' → '+to, 'ok');
+ }
+ function removeEdge(idx){
++  if(!canEdit()){ toast('只读查看，不能删除连线','warn'); return; }
+   const e = S.flow.edges[idx];
+   if(!e) return;
+   pushHistory();
+@@ -508,7 +1040,16 @@
+   return { d:'M '+x1+' '+y1+' C '+(x1+dx)+' '+y1+', '+(x2-dx)+' '+y2+', '+x2+' '+y2, x1, y1, x2, y2 };
+ }
+ function typeLabel(t){
+-  return t==='start'?'开始':t==='end'?'结束':t==='human_gate'?'人工审批':t==='human_task'?'人工处理':'能力';
++  return t==='start'?'开始':t==='end'?'结束':t==='human_gate'?'人工审批'
++    :t==='human_task'?'人工处理':t==='subflow'?'调用子流程':'能力';
++}
++function nodeIcon(n){
++  if(n.type==='start') return 'ST';
++  if(n.type==='end') return 'EN';
++  if(n.type==='human_gate') return 'AP';
++  if(n.type==='human_task') return 'HT';
++  if(n.type==='subflow') return 'SF';
++  return 'CA';
+ }
+ function nodeSub(n){
+   if(n.type==='capability'){
+@@ -517,6 +1058,11 @@
+   }
+   if(n.type==='human_gate') return '模式：'+((n.gate&&n.gate.mode)||'approve_reject');
+   if(n.type==='human_task') return (n.outputs||[]).length + ' 个结果字段';
++  if(n.type==='subflow'){
++    if(!n.targetFlowId) return '未选择目标流程';
++    return n.targetFlowId + (n.targetVersion ? (' · 锁定 v'+n.targetVersion) : ' · 未锁定版本')
++      + (n.callMode==='detached' ? ' · 独立执行' : ' · 等待完成');
++  }
+   return '';
+ }
+ function badNodes(){
+@@ -545,54 +1091,53 @@
+     if(S.selectedNode===n.id) cls.push('selected');
+     if(bad.has(n.id)) cls.push('bad');
+     if(isGap) cls.push('gap');
++    if(S.readonly) cls.push('readonly');
+     return '<div class="'+cls.join(' ')+'" data-node="'+esc(n.id)+'" style="left:'+p.x+'px;top:'+p.y+'px">'
+-      + '<div class="n-head"><span class="n-ico '+esc(isGap?'gap':n.type)+'">'+esc(n.type==='start'?'ST':n.type==='end'?'EN':n.type==='human_gate'?'AP':n.type==='human_task'?'HT':'CA')+'</span>'
++      + '<div class="n-head"><span class="n-ico '+esc(isGap?'gap':n.type)+'">'+esc(nodeIcon(n))+'</span>'
+       + '<span class="n-type">'+esc(typeLabel(n.type))+'</span><span class="n-spacer"></span>'
+       + '<span class="n-dot"></span></div>'
+       + '<div class="n-title">'+esc(n.title || n.id)+'</div>'
+       + '<div class="n-sub">'+esc(nodeSub(n))+'</div>'
+-      + (n.type!=='start' ? '<div class="n-port in" data-port="in" data-node="'+esc(n.id)+'" title="输入">+</div>' : '')
+-      + (n.type!=='end' ? '<div class="n-port out" data-port="out" data-node="'+esc(n.id)+'" title="从这里连线">+</div>' : '')
++      + (n.type!=='start' && !S.readonly ? '<div class="n-port in" data-port="in" data-node="'+esc(n.id)+'" title="输入">+</div>' : '')
++      + (n.type!=='end' && !S.readonly ? '<div class="n-port out" data-port="out" data-node="'+esc(n.id)+'" title="从这里连线">+</div>' : '')
+       + '</div>';
+   }).join('');
+ 
+-  const map = {};
+-  nodes.forEach(n=>{ map[n.id] = nodePos(n.id); });
+-  let svg = '<defs>'
+-    + '<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b6c8e1"/></marker>'
+-    + '<marker id="ar-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f6fed"/></marker>'
+-    + '<marker id="ar-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c93b3b"/></marker>'
+-    + '</defs>';
+-  S.flow.edges.forEach((e,i)=>{
+-    const a = map[e.from], b = map[e.to];
+-    if(!a || !b) return;
+-    const p = edgePath(a,b);
+-    const isBad = bad.has(e.from) || bad.has(e.to);
+-    const sel = S.selectedEdge === i;
+-    const cls = 'edge' + (isBad?' bad':'') + (sel?' sel':'');
+-    const mk = isBad ? 'url(#ar-bad)' : (sel ? 'url(#ar-sel)' : 'url(#ar)');
+-    svg += '<path class="'+cls+'" data-edge="'+i+'" d="'+p.d+'" marker-end="'+mk+'"/>';
+-    if(e.condition){
+-      svg += '<text class="edge-label" x="'+(p.x1+(p.x2-p.x1)*0.5)+'" y="'+(p.y1+(p.y2-p.y1)*0.5 - 6)+'" text-anchor="middle">'+esc(e.condition)+'</text>';
+-    }
+-  });
+-  $('edges').innerHTML = svg;
++  renderEdgesOnly();
+ 
+   bindCanvasEvents();
+   $('zoomVal').textContent = Math.round(S.scale*100)+'%';
+   renderFooter();
+ }
++function renderReadonlyBar(){
++  const bar = $('roBar');
++  if(!bar) return;
++  if(S.view !== 'designer' || !S.readonly){ bar.hidden = true; return; }
++  let html = '<span><b>查看已发布版本 '+esc(S.scope)+'（只读）</b>：已发布内容不可原地修改；'
++    + '要修改请返回目录用「继续编辑」或「另起草稿」。';
++  if(!S.layoutSnapshot){
++    html += '<br>该版本没有布局快照：已按该版本节点自动排布，<b>不还原历史坐标</b>。';
++  }
++  html += '</span>';
++  bar.className = 'ro-bar info';
++  bar.innerHTML = html;
++  bar.hidden = false;
++}
+ function renderFooter(){
+   const gaps = S.flow.nodes.filter(n=>n.unresolved && n.type==='capability');
+   const errs = (S.validation && S.validation.errors) || [];
++  const uns = (S.validation && S.validation.executionUnsupported) || [];
+   $('stText').textContent = errs.length ? ('校验未通过：'+errs.length+' 处') : (S.validation ? '校验通过' : '未校验');
+   $('stDot').className = 'st-dot' + (errs.length ? ' err' : (S.validation ? ' ok' : ''));
+   $('stGap').hidden = !gaps.length;
+   if(gaps.length) $('stGapText').textContent = '能力缺口 '+gaps.length+' 个（未解决不得发布）';
+-  $('stRight').textContent = S.flow.nodes.length+' 个节点 · '+S.flow.edges.length+' 条连线';
++  $('stRight').textContent = S.flow.nodes.length+' 个节点 · '+S.flow.edges.length+' 条连线'
++    + (uns.length ? ' · '+uns.length+' 个节点尚无执行支持' : '');
+   $('wfNameText').textContent = S.flow.name || '（未命名流程）';
+-  $('wfVer').textContent = 'v'+(S.flow.version||'—');
+-  $('wfStatus').textContent = S.flow.status==='published' ? '已发布' : '草稿' + (S.dirty ? ' · 未保存' : '');
++  $('wfVer').textContent = S.scope === 'draft' ? ('草稿 v'+(S.flow.version||'—')) : S.scope;
++  $('wfStatus').textContent = S.readonly ? '只读' : ('草稿' + (S.dirty ? ' · 未保存' : ''));
++  $('saveBtn').disabled = !canEdit();
++  renderReadonlyBar();
+ }
+ 
+ /* ---------- 画布交互：拖动 / 选择 / 加号连线 / 删除 ---------- */
+@@ -603,6 +1148,7 @@
+     el.addEventListener('pointerdown', (ev)=>{
+       if(ev.target.dataset && ev.target.dataset.port) return;
+       if(S.connectFrom) return;
++      if(!canEdit()) return;
+       startNodeDrag(ev, id, el);
+     });
+     el.addEventListener('click', (ev)=>{
+@@ -615,12 +1161,14 @@
+     el.addEventListener('dblclick', (ev)=>{
+       if(ev.target.dataset && ev.target.dataset.port) return;
+       S.selectedNode = id; renderCanvas(); renderProps();
+-      $('props').querySelector('.props-body').scrollTop = 0;
++      const pb = $('props').querySelector('.props-body');
++      if(pb) pb.scrollTop = 0;
+     });
+   });
+   box.querySelectorAll('.n-port.out').forEach(p=>{
+     p.addEventListener('click', (ev)=>{
+       ev.stopPropagation();
++      if(!canEdit()){ toast('只读查看，不能连线','warn'); return; }
+       S.connectFrom = p.dataset.node;
+       renderCanvas();
+       $('tbLabel').textContent = '已从 '+p.dataset.node+' 发起连线：点击目标节点完成，或点「取消连线」';
+@@ -659,14 +1207,49 @@
+ function renderEdgesOnly(){
+   const map = {};
+   S.flow.nodes.forEach(n=>{ map[n.id] = nodePos(n.id); });
+-  let svg = $('edges').innerHTML.split('</defs>')[0] + '</defs>';
++  const bad = badNodes();
++  let svg = '<defs>'
++    + '<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b6c8e1"/></marker>'
++    + '<marker id="ar-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f6fed"/></marker>'
++    + '<marker id="ar-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c93b3b"/></marker>'
++    + '</defs>';
+   S.flow.edges.forEach((e,i)=>{
+     const a = map[e.from], b = map[e.to];
+     if(!a||!b) return;
+     const p = edgePath(a,b);
+-    svg += '<path class="edge'+(S.selectedEdge===i?' sel':'')+'" data-edge="'+i+'" d="'+p.d+'" marker-end="'+(S.selectedEdge===i?'url(#ar-sel)':'url(#ar)')+'"/>';
++    const isBad = bad.has(e.from) || bad.has(e.to);
++    const sel = S.selectedEdge === i;
++    const cls = 'edge' + (isBad?' bad':'') + (sel?' sel':'');
++    const mk = isBad ? 'url(#ar-bad)' : (sel ? 'url(#ar-sel)' : 'url(#ar)');
++    svg += '<path class="'+cls+'" data-edge="'+i+'" d="'+p.d+'" marker-end="'+mk+'"/>';
++    if(e.condition){
++      svg += '<text class="edge-label" x="'+(p.x1+(p.x2-p.x1)*0.5)+'" y="'+(p.y1+(p.y2-p.y1)*0.5 - 6)+'" text-anchor="middle">'+esc(e.condition)+'</text>';
++    }
+   });
+   $('edges').innerHTML = svg;
++}
++
++/* 局部更新单个节点 DOM（不重建 #nodes）。
++   属性面板里的输入框在失焦时触发 change；若此时整块重绘画布，
++   正在被点击的端口/节点会被销毁，浏览器就不会派发 click —— 首次点击被吞掉。
++   因此文本类字段一律走局部更新。 */
++function patchNodeDom(id){
++  const n = S.flow.nodes.find(x=>x.id===id);
++  const el = document.querySelector('#nodes .node[data-node="'+CSS.escape(id)+'"]');
++  if(!n || !el) return;
++  const isGap = !!n.unresolved && n.type==='capability';
++  const bad = badNodes();
++  const cls = ['node'];
++  if(S.selectedNode===n.id) cls.push('selected');
++  if(bad.has(n.id)) cls.push('bad');
++  if(isGap) cls.push('gap');
++  if(S.readonly) cls.push('readonly');
++  el.className = cls.join(' ');
++  const ico = el.querySelector('.n-ico');
++  if(ico){ ico.className = 'n-ico ' + (isGap?'gap':n.type); ico.textContent = nodeIcon(n); }
++  const ty = el.querySelector('.n-type'); if(ty) ty.textContent = typeLabel(n.type);
++  const ti = el.querySelector('.n-title'); if(ti) ti.textContent = n.title || n.id;
++  const sb = el.querySelector('.n-sub'); if(sb) sb.textContent = nodeSub(n);
+ }
+ 
+ /* ---------- 拖入画布 ---------- */
+@@ -675,6 +1258,7 @@
+   scroll.addEventListener('dragover', (e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+   scroll.addEventListener('drop', (e)=>{
+     e.preventDefault();
++    if(!canEdit()){ toast('只读查看，不能添加节点','warn'); return; }
+     let data;
+     try { data = JSON.parse(e.dataTransfer.getData('text/plain')); } catch(err){ return; }
+     const g = libGroups()[data.g];
+@@ -690,26 +1274,34 @@
+   });
+ }
+ 
+-/* ---------- 属性面板（按能力契约配置） ---------- */
++/* ---------- 目标版本定义（调用子流程契约映射用） ---------- */
++async function targetDef(flowId, version){
++  if(!flowId || !version) return null;
++  const k = flowId + '@v' + version;
++  if(S.targetDefs[k]) return S.targetDefs[k];
++  try {
++    const d = await api('/api/flows/'+enc(flowId)+'/published/'+enc(version));
++    S.targetDefs[k] = d;
++    return d;
++  } catch(e){ return null; }
++}
++function nodeContract(def, which){
++  // which: 'inputs'（开始节点声明的输入契约）或 'outputs'（结束节点声明的输出契约）
++  if(!def || !def.nodes) return [];
++  const t = which === 'inputs' ? 'start' : 'end';
++  const n = def.nodes.find(x=>x && x.type===t);
++  const arr = n && n[which];
++  return Array.isArray(arr) ? arr.filter(x=>x && x.name) : [];
++}
++
++/* ---------- 属性面板（按能力契约 / 子流程契约配置） ---------- */
+ function capOf(n){
+   if(!n || n.type!=='capability') return null;
+   return S.capabilities.find(c=>c.capabilityId===n.capabilityId) || null;
+ }
+-function capInputs(c){
+-  if(!c) return {};
+-  const ps = c.paramSchema || {};
+-  return ps.properties || {};
+-}
+-function capRequired(c){
+-  if(!c) return [];
+-  const ps = c.paramSchema || {};
+-  return ps.required || [];
+-}
+-function capOutputs(c){
+-  if(!c) return {};
+-  const os = c.outputSchema || {};
+-  return os.properties || {};
+-}
++function capInputs(c){ if(!c) return {}; return (c.paramSchema || {}).properties || {}; }
++function capRequired(c){ if(!c) return []; return (c.paramSchema || {}).required || []; }
++function capOutputs(c){ if(!c) return {}; return (c.outputSchema || {}).properties || {}; }
+ function missingMaps(n){
+   const c = capOf(n);
+   if(!c) return [];
+@@ -718,67 +1310,78 @@
+   return req.filter(k=>!pm[k] || !String(pm[k]).trim());
+ }
+ function upstreamVars(){
+-  // 上游变量：start 节点输入 + 已连入节点的能力输出
+   const out = [];
+   S.flow.nodes.forEach(n=>{
+     if(n.type==='start'){ out.push({ path:'$.start.<参数名>', label:'运行输入（start）' }); return; }
+     if(n.type==='capability'){
+       const c = capOf(n);
+-      const props = capOutputs(c);
+-      Object.keys(props).forEach(k=> out.push({ path:'$.'+n.id+'.'+k, label:(n.title||n.id)+' · '+k }));
++      Object.keys(capOutputs(c)).forEach(k=> out.push({ path:'$.'+n.id+'.'+k, label:(n.title||n.id)+' · '+k }));
+     }
+     if(n.type==='human_task'){
+       (n.outputs||[]).forEach(o=> out.push({ path:'$.'+n.id+'.'+o.name, label:(n.title||n.id)+' · '+o.name }));
+     }
++    if(n.type==='subflow'){
++      const def = n.targetFlowId && n.targetVersion
++        ? S.targetDefs[n.targetFlowId+'@v'+n.targetVersion] : null;
++      nodeContract(def, 'outputs').forEach(o=> out.push({ path:'$.'+n.id+'.'+o.name, label:(n.title||n.id)+' · '+o.name }));
++    }
+   });
+   return out;
++}
++function subflowTargets(){
++  // 可引用：已有当前发布版本、且不是自己
++  return S.flows.filter(f=>f.published && f.flowId !== S.flow.flowId);
+ }
+ function renderProps(){
+   const box = $('props');
+   if(!S.flow){ box.innerHTML=''; return; }
++  const dis = S.readonly ? ' disabled' : '';
+   if(S.selectedEdge !== null && S.selectedEdge !== undefined && S.flow.edges[S.selectedEdge]){
+     const e = S.flow.edges[S.selectedEdge];
+     box.innerHTML = '<div class="props-head"><div class="props-title"><span class="n-ico capability">ED</span>'
+       + '<span class="t">连线</span></div><div class="props-sub">'+esc(e.from)+' → '+esc(e.to)+'</div></div>'
+       + '<div class="props-body">'
+       + '<div class="field"><label>条件（可选）</label>'
+-      + '<input id="edgeCond" class="mono" value="'+esc(e.condition||'')+'" placeholder="留空表示无条件">'
++      + '<input id="edgeCond" class="mono" value="'+esc(e.condition||'')+'" placeholder="留空表示无条件"'+dis+'>'
+       + '<div class="hint">形如 <code>$.n1.total_qty &gt; 0</code>。非法条件在运行期会被阻断，不会默认放行。</div></div>'
+-      + '<button class="btn danger" id="delEdgeBtn">删除这条连线</button>'
++      + (S.readonly ? '' : '<button class="btn danger" id="delEdgeBtn">删除这条连线</button>')
+       + '</div>';
+-    $('edgeCond').onchange = (ev)=>{ pushHistory(); e.condition = ev.target.value.trim(); renderCanvas(); };
+-    $('delEdgeBtn').onclick = ()=> removeEdge(S.selectedEdge);
++    if(!S.readonly){
++      $('edgeCond').onchange = (ev)=>{ pushHistory(); e.condition = ev.target.value.trim(); renderEdgesOnly(); };
++      $('delEdgeBtn').onclick = ()=> removeEdge(S.selectedEdge);
++    }
+     return;
+   }
+   const n = S.flow.nodes.find(x=>x.id===S.selectedNode);
+   if(!n){
+     box.innerHTML = '<div class="props-head"><div class="props-title"><span class="n-ico capability">FL</span>'
+       + '<span class="t">'+esc(S.flow.name || '（未命名流程）')+'</span></div>'
+-      + '<div class="props-sub">'+esc(S.flow.flowId)+' · v'+esc(S.flow.version||'—')+'</div></div>'
++      + '<div class="props-sub">'+esc(S.flow.flowId)+' · '+(S.scope==='draft'?('草稿 v'+esc(S.flow.version||'—')):esc(S.scope))+'</div></div>'
+       + '<div class="props-body">'
+-      + '<div class="field"><label>流程名称</label><input id="fName" value="'+esc(S.flow.name||'')+'" placeholder="例如：库存只读汇总"></div>'
+-      + '<div class="field"><label>用途说明</label><textarea id="fPurpose" placeholder="这个流程用来做什么">'+esc(S.flow.purpose||'')+'</textarea></div>'
+-      + '<div class="field"><label>业务目标（可选）</label><input id="fGoal" value="'+esc(S.flow.goal||'')+'" placeholder="用于区分流程结束与目标完成"></div>'
+-      + '<div class="row2"><div class="field"><label>预算上限</label><input id="fBudget" type="number" min="0" value="'+esc((S.flow.budget||{}).maxAmount||0)+'"></div>'
+-      + '<div class="field"><label>轮次</label><input id="fRounds" type="number" min="1" value="'+esc((S.flow.budget||{}).maxRounds||1)+'"></div></div>'
++      + '<div class="field"><label>流程名称</label><input id="fName" value="'+esc(S.flow.name||'')+'" placeholder="由用户填写"'+dis+'></div>'
++      + '<div class="field"><label>用途说明</label><textarea id="fPurpose" placeholder="这个流程用来做什么"'+dis+'>'+esc(S.flow.purpose||'')+'</textarea></div>'
++      + '<div class="field"><label>业务目标（可选）</label><input id="fGoal" value="'+esc(S.flow.goal||'')+'" placeholder="用于区分流程结束与目标完成"'+dis+'></div>'
++      + '<div class="row2"><div class="field"><label>预算上限</label><input id="fBudget" type="number" min="0" value="'+esc((S.flow.budget||{}).maxAmount||0)+'"'+dis+'></div>'
++      + '<div class="field"><label>轮次</label><input id="fRounds" type="number" min="1" value="'+esc((S.flow.budget||{}).maxRounds||1)+'"'+dis+'></div></div>'
+       + renderSourceContext()
+-      + '<div class="note info">未选中节点时显示流程属性。点击画布节点可按能力契约配置输入、输出与上游变量映射。</div>'
++      + '<div class="note info">未选中节点时显示流程属性。点击画布节点可按契约配置输入、输出与上游变量映射。</div>'
+       + '</div>';
+-    $('fName').onchange = (e)=>{ pushHistory(); S.flow.name = e.target.value.trim(); renderFooter(); };
+-    $('fPurpose').onchange = (e)=>{ pushHistory(); S.flow.purpose = e.target.value.trim(); renderFooter(); };
+-    $('fGoal').onchange = (e)=>{ pushHistory(); S.flow.goal = e.target.value.trim(); };
+-    $('fBudget').onchange = (e)=>{ pushHistory(); S.flow.budget.maxAmount = Number(e.target.value)||0; };
+-    $('fRounds').onchange = (e)=>{ pushHistory(); S.flow.budget.maxRounds = Number(e.target.value)||1; };
+-    bindSourceContext();
++    if(!S.readonly){
++      $('fName').onchange = (e)=>{ pushHistory(); S.flow.name = e.target.value.trim(); renderFooter(); renderCrumb(); };
++      $('fPurpose').onchange = (e)=>{ pushHistory(); S.flow.purpose = e.target.value.trim(); renderFooter(); };
++      $('fGoal').onchange = (e)=>{ pushHistory(); S.flow.goal = e.target.value.trim(); };
++      $('fBudget').onchange = (e)=>{ pushHistory(); S.flow.budget.maxAmount = Number(e.target.value)||0; };
++      $('fRounds').onchange = (e)=>{ pushHistory(); S.flow.budget.maxRounds = Number(e.target.value)||1; };
++      bindSourceContext();
++    }
+     return;
+   }
+ 
+   const c = capOf(n);
+   const isCap = n.type === 'capability';
+-  const miss = isCap ? missingMaps(n) : [];
+   let body = '';
+ 
+-  body += '<div class="field"><label>节点名称</label><input id="nTitle" value="'+esc(n.title||'')+'"></div>';
++  body += '<div class="field"><label>节点名称</label><input id="nTitle" value="'+esc(n.title||'')+'"'+dis+'></div>';
+ 
+   if(isCap){
+     body += '<div class="field"><label>能力 <span class="req">来自已登记目录</span></label>'
+@@ -790,7 +1393,6 @@
+       body += '<div class="note err"><b>能力缺口未解决</b><br>'+esc(n.gapReason||'未匹配到可用能力')
+         + '<br>可选：登记新能力 / 改为人工处理 / 调整目标。未解决前不能发布。</div>';
+     }
+-    // 输入映射
+     const props = capInputs(c);
+     const req = capRequired(c);
+     const pm = n.paramMap || {};
+@@ -800,9 +1402,9 @@
+     if(!c){
+       body += '<div class="note warn">能力卡不可用，无法按契约渲染输入项。可先手工填写映射，或先解决能力缺口。</div>';
+       Object.keys(pm).forEach(k=>{
+-        body += '<div class="map-row"><div class="mk">'+esc(k)+'</div><input data-map="'+esc(k)+'" value="'+esc(pm[k]||'')+'"></div>';
++        body += '<div class="map-row"><div class="mk">'+esc(k)+'</div><input data-map="'+esc(k)+'" value="'+esc(pm[k]||'')+'"'+dis+'></div>';
+       });
+-      body += '<button class="btn sm" id="addMapBtn">+ 手工添加映射项</button>';
++      if(!S.readonly) body += '<button class="btn sm" id="addMapBtn">+ 手工添加映射项</button>';
+     } else if(!keys.length){
+       body += '<div class="note info">该能力契约未声明输入参数。</div>';
+     } else {
+@@ -811,11 +1413,10 @@
+         const val = pm[k] || '';
+         const isMiss = isReq && !String(val).trim();
+         body += '<div class="map-row"><div class="mk" title="'+esc(k)+'">'+esc(k)+(isReq?' <span class="req" title="契约必填">*</span>':'')+'</div>'
+-          + '<input data-map="'+esc(k)+'" class="'+(isMiss?'missing':'')+'" value="'+esc(val)+'" placeholder="$.start.'+esc(k)+'"></div>';
++          + '<input data-map="'+esc(k)+'" class="'+(isMiss?'missing':'')+'" value="'+esc(val)+'" placeholder="$.start.'+esc(k)+'"'+dis+'></div>';
+       });
+     }
+     body += '<div class="field"><div class="hint">可用上游变量：'+upstreamVars().map(v=>'<span class="var-chip" data-var="'+esc(v.path)+'">'+esc(v.label)+'</span>').join('')+'</div></div>';
+-    // 输出
+     const outs = capOutputs(c);
+     const okeys = Object.keys(outs);
+     body += '<div class="sec-title">输出（契约声明）<span class="cnt">'+okeys.length+'</span></div>';
+@@ -826,89 +1427,174 @@
+     }
+   }
+ 
++  if(n.type === 'subflow'){
++    body += '<div class="note warn"><b>本版尚无执行支持</b>：调用子流程节点可以设计、保存、关闭重开；'
++      + '含该节点的流程<b>发布与试运行会被明确阻断</b>，不会跳过节点报成功。</div>';
++    const targets = subflowTargets();
++    body += '<div class="field"><label>目标流程 <span class="req">必填 · 只能选已发布</span></label>'
++      + '<select id="sfTarget"'+dis+'>'
++      + '<option value="">（请选择）</option>'
++      + targets.map(t=>'<option value="'+esc(t.flowId)+'"'+(n.targetFlowId===t.flowId?' selected':'')+'>'
++          + esc((t.name||t.flowId)+'（'+t.flowId+'）· 当前发布 v'+t.published.version)+'</option>').join('')
++      + '</select>';
++    if(!targets.length){
++      body += '<div class="hint">当前没有可引用的已发布流程（不含本流程）。</div>';
++    }
++    body += '</div>';
++    const tcard = n.targetFlowId ? cardOf(n.targetFlowId) : null;
++    const vers = tcard && tcard.versions ? tcard.versions.filter(v=>v.status==='published') : [];
++    body += '<div class="field"><label>锁定版本 <span class="req">必填 · 不自动升级</span></label>'
++      + '<select id="sfVersion"'+(dis || !n.targetFlowId ? ' disabled' : '')+'>'
++      + '<option value="">（请选择）</option>'
++      + vers.map(v=>'<option value="'+esc(v.version)+'"'+(String(n.targetVersion)===String(v.version)?' selected':'')+'>'
++          + 'v'+esc(v.version)+(tcard && tcard.published && tcard.published.version===v.version ? '（当前发布）' : '（已被替代）')+'</option>').join('')
++      + '</select>'
++      + '<div class="hint">新建引用默认使用目标当前发布版；已有引用保持原锁定版本，发布新版不会自动迁移。</div></div>';
++    body += '<div class="field"><label>调用模式</label><select id="sfMode"'+dis+'>'
++      + '<option value="wait"'+(n.callMode!=='detached'?' selected':'')+'>等待完成</option>'
++      + '<option value="detached"'+(n.callMode==='detached'?' selected':'')+'>独立执行</option>'
++      + '</select><div class="hint">等待完成：按子流程终态与输出继续；独立执行：只返回启动回执与实例引用。</div></div>';
++    body += '<div id="sfContract"></div>';
++    if(n.targetFlowId && n.targetVersion){
++      body += '<div style="margin-top:6px"><button class="btn sm" id="sfOpen">打开该版本并查看</button></div>';
++    }
++  }
++
++  if(n.type === 'start' || n.type === 'end'){
++    // 开始/结束节点声明流程契约：调用方据此做「契约映射」，不声明则调用方无可映射字段。
++    const kind = n.type === 'start' ? 'inputs' : 'outputs';
++    const arr = Array.isArray(n[kind]) ? n[kind] : [];
++    body += '<div class="sec-title">'
++      + (kind === 'inputs' ? '输入契约（本流程被调用时的入参）' : '输出契约（供调用方使用）')
++      + '<span class="cnt">'+arr.length+'</span></div>';
++    body += '<div class="note info">'
++      + (kind === 'inputs'
++          ? '声明后，调用本流程的「调用子流程」节点可按这些字段做契约映射。'
++          : '声明后，调用本流程的节点可在下游使用这些输出。')
++      + '不声明也可以保存；未声明时调用方看不到可映射字段。</div>';
++    body += '<div id="cFields">'+ arr.map((f,i)=>
++        '<div class="cf-row">'
++        + '<input data-cf="name" data-ci="'+i+'" value="'+esc(f.name||'')+'" placeholder="字段名"'+dis+'>'
++        + '<select data-cf="type" data-ci="'+i+'"'+dis+'>'
++        + ['string','number','integer','boolean'].map(t=>'<option value="'+t+'"'+(f.type===t?' selected':'')+'>'+t+'</option>').join('')
++        + '</select>'
++        + '<label class="cf-req"><input type="checkbox" data-cf="required" data-ci="'+i+'"'+(f.required?' checked':'')+dis+'>必填</label>'
++        + '</div>').join('') + '</div>';
++    if(!S.readonly) body += '<button class="btn sm" id="addCField">+ 添加字段</button>';
++  }
++
+   if(n.type === 'human_gate'){
+     body += '<div class="note info">人工审批：由人做批准/拒绝决定。与「人工处理」不同，审批不提交业务结果。</div>'
+-      + '<div class="field"><label>审批模式</label><select id="gMode">'
++      + '<div class="field"><label>审批模式</label><select id="gMode"'+dis+'>'
+       + '<option value="approve_reject"'+((n.gate&&n.gate.mode)==='approve_reject'?' selected':'')+'>批准 / 拒绝</option>'
+       + '<option value="acknowledge"'+((n.gate&&n.gate.mode)==='acknowledge'?' selected':'')+'>仅知会</option>'
+       + '</select></div>'
+-      + '<div class="field"><label>绑定字段</label><input id="gBind" class="mono" value="'+esc((n.gate&&n.gate.bindTo)||'candidate.digest')+'"></div>';
++      + '<div class="field"><label>绑定字段</label><input id="gBind" class="mono" value="'+esc((n.gate&&n.gate.bindTo)||'candidate.digest')+'"'+dis+'></div>';
+   }
+   if(n.type === 'human_task'){
+     body += '<div class="note info">人工处理：由人实际完成业务并提交结构化结果。</div>'
+       + '<div class="field"><label>任务说明 <span class="req">必填</span></label>'
+-      + '<textarea id="tInstr" placeholder="说明人工需要完成的具体业务工作">'+esc(n.instruction||'')+'</textarea></div>'
++      + '<textarea id="tInstr" placeholder="说明人工需要完成的具体业务工作"'+dis+'>'+esc(n.instruction||'')+'</textarea></div>'
+       + '<div class="sec-title">结果字段<span class="cnt">'+((n.outputs||[]).length)+'</span></div>'
+       + '<div id="tOutputs">'+ (n.outputs||[]).map((o,i)=>
+           '<div class="map-row"><div class="mk" title="'+esc(o.name)+'">'+esc(o.name)+(o.required?' <span class="req">*</span>':'')+'</div>'
+-          + '<input data-out="'+i+'" value="'+esc(o.description||'')+'" placeholder="字段说明"></div>').join('')
++          + '<input data-out="'+i+'" value="'+esc(o.description||'')+'" placeholder="字段说明"'+dis+'></div>').join('')
+         + '</div>'
+-      + '<button class="btn sm" id="addOutBtn">+ 添加结果字段</button>';
+-  }
+-
+-  // 条件（边条件之外的节点条件）
+-  body += '<div class="field"><label>节点条件（可选）</label><input id="nCond" class="mono" value="'+esc(n.condition||'')+'" placeholder="留空表示无条件"></div>';
+-
+-  // 高级项：按支持情况收起
+-  const c2 = c;
+-  const supportsRetry = !!(c2 && c2.guarantees && c2.guarantees.idempotent);
++      + (S.readonly ? '' : '<button class="btn sm" id="addOutBtn">+ 添加结果字段</button>');
++  }
++
++  body += '<div class="field"><label>节点条件（可选）</label><input id="nCond" class="mono" value="'+esc(n.condition||'')+'" placeholder="留空表示无条件"'+dis+'></div>';
++
++  const supportsRetry = !!(c && c.guarantees && c.guarantees.idempotent);
+   body += '<details class="adv"><summary>高级设置</summary><div class="adv-body">'
+-    + '<div class="field"><label>是否必要步骤</label><select id="nReq">'
++    + '<div class="field"><label>是否必要步骤</label><select id="nReq"'+dis+'>'
+     + '<option value="true"'+(n.required===false?'':' selected')+'>必要</option>'
+     + '<option value="false"'+(n.required===false?' selected':'')+'>可选</option></select>'
+     + (n.required===false ? '<div class="hint">可选步骤被省略时须填写依据。</div>' : '')
+     + '</div>'
+-    + (n.required===false ? '<div class="field"><label>省略依据</label><input id="nOptReason" value="'+esc(n.optionalReason||'')+'"></div>' : '')
++    + (n.required===false ? '<div class="field"><label>省略依据</label><input id="nOptReason" value="'+esc(n.optionalReason||'')+'"'+dis+'></div>' : '')
+     + '<div class="note info">超时与重试：当前能力契约'
+     + (supportsRetry ? '声明幂等，可安全重试' : '未声明幂等，平台不代为设置重试')
+     + '。本版不在此伪造未支持的运行参数。</div>'
+     + '</div></details>';
+ 
+-  body += '<button class="btn danger" id="delNodeBtn">删除节点</button>';
++  if(!S.readonly) body += '<button class="btn danger" id="delNodeBtn">删除节点</button>';
+ 
+   box.innerHTML = '<div class="props-head"><div class="props-title">'
+-    + '<span class="n-ico '+esc(n.unresolved?'gap':n.type)+'">'+esc(n.type==='start'?'ST':n.type==='end'?'EN':n.type==='human_gate'?'AP':n.type==='human_task'?'HT':'CA')+'</span>'
++    + '<span class="n-ico '+esc(n.unresolved?'gap':n.type)+'">'+esc(nodeIcon(n))+'</span>'
+     + '<span class="t">'+esc(n.title || n.id)+'</span></div>'
+     + '<div class="props-sub">'+esc(typeLabel(n.type))+' · 节点 '+esc(n.id)+'</div>'
+     + '<div class="props-tabs"><button class="ptab active">配置</button></div></div>'
+     + '<div class="props-body">'+body+'</div>';
+ 
+-  $('nTitle').onchange = (e)=>{ pushHistory(); n.title = e.target.value.trim(); renderCanvas(); };
+-  $('nCond').onchange = (e)=>{ pushHistory(); n.condition = e.target.value.trim(); renderCanvas(); };
++  const t = $('nTitle'); if(t && !S.readonly) t.onchange = (e)=>{ pushHistory(); n.title = e.target.value.trim(); patchNodeDom(n.id); renderFooter(); };
++  const nc = $('nCond'); if(nc && !S.readonly) nc.onchange = (e)=>{ pushHistory(); n.condition = e.target.value.trim(); patchNodeDom(n.id); renderEdgesOnly(); };
+   const reqSel = $('nReq');
+-  if(reqSel) reqSel.onchange = (e)=>{
++  if(reqSel && !S.readonly) reqSel.onchange = (e)=>{
+     pushHistory();
+     n.required = (e.target.value === 'true');
+-    renderCanvas(); renderProps();
++    patchNodeDom(n.id); renderProps();
+   };
+   const optReason = $('nOptReason');
+-  if(optReason) optReason.onchange = (e)=>{ pushHistory(); n.optionalReason = e.target.value.trim(); };
++  if(optReason && !S.readonly) optReason.onchange = (e)=>{ pushHistory(); n.optionalReason = e.target.value.trim(); };
+   box.querySelectorAll('[data-map]').forEach(inp=>{
++    if(S.readonly) return;
+     inp.onchange = ()=>{
+       pushHistory();
+       const k = inp.dataset.map;
+       const v = inp.value.trim();
+       n.paramMap = n.paramMap || {};
+       if(v) n.paramMap[k] = v; else delete n.paramMap[k];
+-      renderCanvas(); renderProps();
++      // 局部更新：失焦触发的 change 不能重建画布与属性面板，否则会吞掉下一次点击
++      patchNodeDom(n.id); renderFooter();
++      const req = capRequired(c);
++      inp.classList.toggle('missing', req.indexOf(k) >= 0 && !v);
+     };
+   });
+   box.querySelectorAll('[data-var]').forEach(chip=>{
+     chip.onclick = ()=>{
++      if(!canEdit()){ toast('只读查看，不能修改映射','warn'); return; }
+       const cur = document.activeElement;
+       const path = chip.dataset.var.replace('<参数名>', '');
+       if(cur && cur.dataset && cur.dataset.map){
+         pushHistory();
++        const k = cur.dataset.map;
++        const val = cur.value.trim() ? (cur.value.trim() + path.replace('$.start','')) : path;
+         n.paramMap = n.paramMap || {};
+-        n.paramMap[cur.dataset.map] = cur.value.trim() ? (cur.value.trim() + path.replace('$.start','')) : path;
+-        renderCanvas(); renderProps();
++        n.paramMap[k] = val;
++        cur.value = val;
++        const req = capRequired(c);
++        cur.classList.toggle('missing', req.indexOf(k) >= 0 && !val);
++        patchNodeDom(n.id); renderFooter();
+       } else {
+         toast('先点一下要填的映射输入框，再点变量插入', 'warn');
+       }
+     };
+   });
+-  const addMapBtn = $('addMapBtn');
+-  if(addMapBtn) addMapBtn.onclick = ()=>{
++  // 开始 / 结束节点的流程契约字段
++  const cFields = $('cFields');
++  if(cFields && !S.readonly && (n.type === 'start' || n.type === 'end')){
++    const kind = n.type === 'start' ? 'inputs' : 'outputs';
++    cFields.querySelectorAll('[data-cf]').forEach(el=>{
++      el.onchange = ()=>{
++        pushHistory();
++        const i = parseInt(el.dataset.ci, 10);
++        const arr = Array.isArray(n[kind]) ? n[kind] : (n[kind] = []);
++        const f = arr[i] || (arr[i] = { name:'', type:'string', required:false });
++        if(el.dataset.cf === 'name') f.name = el.value.trim();
++        else if(el.dataset.cf === 'type') f.type = el.value;
++        else f.required = !!el.checked;
++      };
++    });
++    const addCF = $('addCField');
++    if(addCF) addCF.onclick = ()=>{
++      pushHistory();
++      const arr = Array.isArray(n[kind]) ? n[kind] : (n[kind] = []);
++      arr.push({ name:'', type:'string', required:false });
++      renderProps();
++    };
++  }
++  const addMapBtn = $('addMapBtn');  if(addMapBtn) addMapBtn.onclick = ()=>{
+     openModal('添加映射项','手工添加一个参数映射（能力卡不可用时使用）',
+       '<div class="field"><label>参数名</label><input id="mkName" class="mono" placeholder="参数名"></div>'
+       + '<div class="field"><label>取值路径</label><input id="mkVal" class="mono" placeholder="$.start.xxx"></div>',
+@@ -923,12 +1609,13 @@
+     };
+   };
+   const gMode = $('gMode');
+-  if(gMode) gMode.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.mode = e.target.value; renderCanvas(); };
++  if(gMode && !S.readonly) gMode.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.mode = e.target.value; patchNodeDom(n.id); };
+   const gBind = $('gBind');
+-  if(gBind) gBind.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.bindTo = e.target.value.trim(); };
++  if(gBind && !S.readonly) gBind.onchange = (e)=>{ pushHistory(); n.gate = n.gate||{}; n.gate.bindTo = e.target.value.trim(); };
+   const tInstr = $('tInstr');
+-  if(tInstr) tInstr.onchange = (e)=>{ pushHistory(); n.instruction = e.target.value; };
++  if(tInstr && !S.readonly) tInstr.onchange = (e)=>{ pushHistory(); n.instruction = e.target.value; };
+   box.querySelectorAll('[data-out]').forEach(inp=>{
++    if(S.readonly) return;
+     inp.onchange = ()=>{
+       pushHistory();
+       const i = parseInt(inp.dataset.out,10);
+@@ -955,29 +1642,136 @@
+       closeModal(); renderCanvas(); renderProps();
+     };
+   };
+-  $('delNodeBtn').onclick = ()=> removeNode(n.id);
++  const delBtn = $('delNodeBtn');
++  if(delBtn) delBtn.onclick = ()=> removeNode(n.id);
++
++  if(n.type === 'subflow') bindSubflowProps(n);
++}
++
++/* 调用子流程：目标 / 锁定版本 / 模式 / 契约映射 */
++async function bindSubflowProps(n){
++  const tSel = $('sfTarget'), vSel = $('sfVersion'), mSel = $('sfMode');
++  if(tSel && !S.readonly){
++    tSel.onchange = ()=>{
++      pushHistory();
++      n.targetFlowId = tSel.value || '';
++      // 新建引用默认使用目标当前发布版
++      const card = n.targetFlowId ? cardOf(n.targetFlowId) : null;
++      n.targetVersion = (card && card.published) ? card.published.version : null;
++      S.targetDefs = {};
++      patchNodeDom(n.id); renderProps();
++    };
++  }
++  if(vSel && !S.readonly){
++    vSel.onchange = ()=>{
++      pushHistory();
++      n.targetVersion = vSel.value ? parseInt(vSel.value,10) : null;
++      S.targetDefs = {};
++      patchNodeDom(n.id); renderProps();
++    };
++  }
++  if(mSel && !S.readonly){
++    mSel.onchange = ()=>{ pushHistory(); n.callMode = mSel.value; patchNodeDom(n.id); };
++  }
++  const openBtn = $('sfOpen');
++  if(openBtn){
++    openBtn.onclick = ()=> drillInto(n.targetFlowId, 'v'+n.targetVersion, '');
++  }
++  const box = $('sfContract');
++  if(!box) return;
++  if(!n.targetFlowId || !n.targetVersion){
++    box.innerHTML = '<div class="note info">选择目标流程并锁定版本后，按该版本声明的契约展示可用映射。</div>';
++    return;
++  }
++  const def = await targetDef(n.targetFlowId, n.targetVersion);
++  if(!def){
++    box.innerHTML = '<div class="note err">读不到 '+esc(n.targetFlowId)+'@v'+esc(n.targetVersion)
++      + '（不自动回退到草稿或其他版本）。请重新选择版本。</div>';
++    return;
++  }
++  const ins = nodeContract(def, 'inputs');
++  const outs = nodeContract(def, 'outputs');
++  const pm = n.paramMap || {};
++  let html = '<div class="sec-title">契约映射（按 '+esc(n.targetFlowId)+'@v'+esc(n.targetVersion)+' 声明）'
++    + '<span class="cnt">'+ins.length+'</span></div>';
++  if(!ins.length){
++    html += '<div class="note info">该版本没有声明输入契约。可手工添加映射项，或在目标流程的开始节点声明输入契约。</div>';
++  } else {
++    ins.forEach(f=>{
++      const isReq = !!f.required;
++      const val = pm[f.name] || '';
++      const isMiss = isReq && !String(val).trim();
++      html += '<div class="map-row"><div class="mk" title="'+esc(f.name)+'">'+esc(f.name)
++        + (isReq?' <span class="req" title="契约必填">*</span>':'')+'</div>'
++        + '<input data-map="'+esc(f.name)+'" class="'+(isMiss?'missing':'')+'" value="'+esc(val)+'" placeholder="$.start.'+esc(f.name)+'"'
++        + (S.readonly?' disabled':'')+'></div>';
++    });
++  }
++  html += '<div class="field"><div class="hint">可用上游变量：'+upstreamVars().map(v=>'<span class="var-chip" data-var="'+esc(v.path)+'">'+esc(v.label)+'</span>').join('')+'</div></div>';
++  html += '<div class="sec-title">下游可用输出<span class="cnt">'+outs.length+'</span></div>';
++  if(!outs.length){
++    html += '<div class="note info">该版本没有声明输出契约；本版无执行支持，暂不提供下游变量。</div>';
++  } else {
++    html += '<div>'+outs.map(o=>'<span class="var-chip">'+esc(o.name)+'</span>').join('')+'</div>';
++  }
++  box.innerHTML = html;
++  box.querySelectorAll('[data-map]').forEach(inp=>{
++    if(S.readonly) return;
++    inp.onchange = ()=>{
++      pushHistory();
++      const k = inp.dataset.map;
++      const v = inp.value.trim();
++      n.paramMap = n.paramMap || {};
++      if(v) n.paramMap[k] = v; else delete n.paramMap[k];
++      // 局部更新：失焦触发的 change 不能重建画布，否则会吞掉下一次点击
++      patchNodeDom(n.id); renderFooter();
++      const f = ins.find(x=>x.name === k);
++      inp.classList.toggle('missing', !!(f && f.required) && !v);
++    };
++  });
++  box.querySelectorAll('[data-var]').forEach(chip=>{
++    chip.onclick = ()=>{
++      if(!canEdit()){ toast('只读查看，不能修改映射','warn'); return; }
++      const cur = document.activeElement;
++      const path = chip.dataset.var.replace('<参数名>', '');
++      if(cur && cur.dataset && cur.dataset.map){
++        pushHistory();
++        const k = cur.dataset.map;
++        const val = cur.value.trim() ? (cur.value.trim() + path.replace('$.start','')) : path;
++        n.paramMap = n.paramMap || {};
++        n.paramMap[k] = val;
++        cur.value = val;
++        const f = ins.find(x=>x.name === k);
++        cur.classList.toggle('missing', !!(f && f.required) && !val);
++        patchNodeDom(n.id); renderFooter();
++      } else {
++        toast('先点一下要填的映射输入框，再点变量插入', 'warn');
++      }
++    };
++  });
+ }
+ 
+ /* ---------- 来源上下文（可选，不要求用户填写） ---------- */
+ function renderSourceContext(){
+   const sc = S.flow.sourceContext || {};
+   const has = Object.keys(sc).length > 0;
++  const dis = S.readonly ? ' disabled' : '';
+   return '<details class="adv"'+(has?' open':'')+'><summary>需求来源上下文（可选）</summary><div class="adv-body">'
+     + '<div class="note info">创建方式与需求来源分开记录。独立创建无需填写本区；'
+     + '从策略措施带入时会自动填充。正向与反向共用同一结构。</div>'
+-    + '<div class="field"><label>方向</label><select id="scDir">'
++    + '<div class="field"><label>方向</label><select id="scDir"'+dis+'>'
+     + '<option value="">（未指定）</option>'
+     + '<option value="forward"'+(sc.direction==='forward'?' selected':'')+'>正向设计</option>'
+     + '<option value="reverse"'+(sc.direction==='reverse'?' selected':'')+'>从目标反向建设</option>'
+     + '</select></div>'
+-    + '<div class="row2"><div class="field"><label>策略版本</label><input id="scVer" value="'+esc(sc.strategyVersion||'')+'"></div>'
+-    + '<div class="field"><label>措施标识</label><input id="scMeasure" value="'+esc(sc.measureId||'')+'"></div></div>'
+-    + '<div class="field"><label>目标</label><input id="scGoal" value="'+esc(sc.goal||'')+'"></div>'
+-    + '<div class="field"><label>范围</label><input id="scScope" value="'+esc(sc.scope||'')+'"></div>'
+-    + '<div class="field"><label>约束</label><input id="scCons" value="'+esc(sc.constraints||'')+'"></div>'
+-    + '<div class="field"><label>输入</label><input id="scIn" value="'+esc(sc.inputs||'')+'"></div>'
+-    + '<div class="field"><label>预期输出</label><input id="scOut" value="'+esc(sc.expectedOutputs||'')+'"></div>'
+-    + '<div class="field"><label>验收依据</label><input id="scAcc" value="'+esc(sc.acceptanceBasis||'')+'"></div>'
++    + '<div class="row2"><div class="field"><label>策略版本</label><input id="scVer" value="'+esc(sc.strategyVersion||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>措施标识</label><input id="scMeasure" value="'+esc(sc.measureId||'')+'"'+dis+'></div></div>'
++    + '<div class="field"><label>目标</label><input id="scGoal" value="'+esc(sc.goal||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>范围</label><input id="scScope" value="'+esc(sc.scope||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>约束</label><input id="scCons" value="'+esc(sc.constraints||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>输入</label><input id="scIn" value="'+esc(sc.inputs||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>预期输出</label><input id="scOut" value="'+esc(sc.expectedOutputs||'')+'"'+dis+'></div>'
++    + '<div class="field"><label>验收依据</label><input id="scAcc" value="'+esc(sc.acceptanceBasis||'')+'"'+dis+'></div>'
+     + '</div></details>';
+ }
+ function bindSourceContext(){
+@@ -1018,6 +1812,14 @@
+     nodes: JSON.parse(JSON.stringify(S.flow.nodes)),
+     edges: JSON.parse(JSON.stringify(S.flow.edges)),
+   };
++  // 契约字段：未填字段名的行不落盘（schema 要求 name + type）
++  def.nodes.forEach(nd=>{
++    ['inputs','outputs'].forEach(k=>{
++      if(!Array.isArray(nd[k])) return;
++      const kept = nd[k].filter(f=>f && String(f.name||'').trim());
++      if(kept.length) nd[k] = kept; else delete nd[k];
++    });
++  });
+   ['name','purpose','goal','goalStatus','requiredSteps','optionalSteps',
+    'missingCapabilities','suggestedGates','warnings','creationSource','sourceContext']
+     .forEach(k=>{ if(S.flow[k] !== undefined && S.flow[k] !== null) def[k] = JSON.parse(JSON.stringify(S.flow[k])); });
+@@ -1028,8 +1830,13 @@
+     const res = await api('/api/flows/'+enc(S.flow.flowId)+'/validate', { method:'POST', body: buildDefinition('draft') });
+     S.validation = res;
+     renderCanvas(); renderProps();
+-    if(res && res.valid) toast('校验通过', 'ok');
+-    else toast('校验未通过，共 '+((res&&res.errors)||[]).length+' 处', 'err');
++    if(res && res.valid){
++      const uns = res.executionUnsupported || [];
++      toast(uns.length ? ('校验通过，但含 '+uns.length+' 个尚无执行支持的节点：发布与试运行会被阻断') : '校验通过',
++            uns.length ? 'warn' : 'ok');
++    } else {
++      toast('校验未通过，共 '+((res&&res.errors)||[]).length+' 处', 'err');
++    }
+     return res;
+   } catch(e){
+     S.validation = { valid:false, errors:[e.message] };
+@@ -1039,19 +1846,25 @@
+   }
+ }
+ async function saveDraft(){
++  if(!canEdit()){ toast('只读查看，不能保存','warn'); return; }
+   try {
+     const d = await api('/api/flows', { method:'POST', body: buildDefinition('draft') });
+     if(d && d.flowId) S.flow.flowId = d.flowId;
+     if(d && d.version) S.flow.version = d.version;
+     S.flow.status = 'draft';
+     S.dirty = false;
+-    try { await api('/api/flows/'+enc(S.flow.flowId)+'/layout', { method:'PUT', body:{ flowId:S.flow.flowId, nodes:S.layout, edges:[] } }); }
+-    catch(e){ /* 布局保存失败不阻断草稿 */ }
++    try {
++      await api('/api/flows/'+enc(S.flow.flowId)+'/layout',
++        { method:'PUT', body:{ scope:'draft', flowId:S.flow.flowId, nodes:S.layout, edges:[] } });
++      S.layoutSnapshot = true;
++    } catch(e){ /* 布局保存失败不阻断草稿 */ }
++    saveSession();
+     renderAll();
+     toast('草稿已保存：'+S.flow.flowId+' · v'+S.flow.version, 'ok');
+   } catch(e){ toast('保存草稿失败：'+e.message, 'err'); }
+ }
+ async function publishFlow(){
++  if(!canEdit()){ toast('只读查看，不能发布','warn'); return; }
+   const gaps = S.flow.nodes.filter(n=>n.unresolved && n.type==='capability');
+   if(gaps.length){
+     toast('存在 '+gaps.length+' 个未解决的能力缺口，不能发布', 'err');
+@@ -1063,26 +1876,38 @@
+     toast('校验未通过，已定位问题节点，请修复后再发布', 'err');
+     return;
+   }
++  const uns = (val && val.executionUnsupported) || [];
++  if(uns.length){
++    toast('含 '+uns.length+' 个尚无执行支持的节点，禁止发布（不跳过节点报成功）', 'err');
++    S.selectedNode = uns[0].nodeId; renderCanvas(); renderProps();
++    return;
++  }
++  const fid = S.flow.flowId;
++  const ver = S.flow.version;
+   confirmModal('人工确认发布',
+-    '将发布流程「'+(S.flow.name||'（未命名）')+'」为版本 v'+S.flow.version+'。发布后该版本不可原地修改；后续修改会另起新草稿，不影响已发布版本。',
++    '将发布流程「'+(S.flow.name||'（未命名）')+'」为版本 v'+ver+'。发布后该版本不可原地修改；后续修改会另起新草稿，不影响已发布版本。',
+     async ()=>{
+       try {
+         await api('/api/flows', { method:'POST', body: buildDefinition('draft') });
+-        const d = await api('/api/flows/'+enc(S.flow.flowId)+'/publish', { method:'POST', body:{} });
+-        S.flow.status = 'published';
++        const d = await api('/api/flows/'+enc(fid)+'/publish', { method:'POST', body:{} });
++        const newV = (d && d.version) ? d.version : ver;
+         S.dirty = false;
+-        try { await api('/api/flows/'+enc(S.flow.flowId)+'/layout', { method:'PUT', body:{ flowId:S.flow.flowId, nodes:S.layout, edges:[] } }); }
+-        catch(e){}
+-        renderAll();
+-        toast('已发布 v'+(d&&d.version ? d.version : S.flow.version)+'，返回目录可核对版本', 'ok');
++        delete S.sessions[sessKeyOf(fid, 'draft')];
++        S.trees = {}; S.callers = {}; S.targetDefs = {};
++        await loadFlows();
++        toast('已发布 v'+newV+'，现为只读查看；继续修改会另起新草稿', 'ok');
++        openFlowVersion(fid, 'v'+newV, { force:true });
+       } catch(e){ toast('发布失败：'+e.message, 'err'); }
+     }, '确认发布');
+ }
+ 
+ /* ---------- 试运行（隔离、只读/模拟） ---------- */
+ function openTrial(){
++  const uns = (S.validation && S.validation.executionUnsupported) || [];
+   openModal('试运行', '仅在隔离环境以只读或模拟动作执行；不会发布、不会调度、不会外发',
+-    '<div class="field"><label>运行参数 JSON</label>'
++    (uns.length ? '<div class="note err"><b>含 '+uns.length+' 个尚无执行支持的节点</b>：'
++        + '试运行会被明确阻断，不会跳过节点报成功。</div>' : '')
++    + '<div class="field"><label>运行参数 JSON</label>'
+     + '<textarea id="trialInput" class="mono" style="min-height:120px">{}</textarea>'
+     + '<div class="hint">运行输入根为 <code>$.start.*</code>，映射里引用的字段需在此提供。</div></div>'
+     + '<div class="field"><label>模式</label><select id="trialMode">'
+@@ -1094,17 +1919,22 @@
+     let input;
+     try { input = JSON.parse($('trialInput').value || '{}'); }
+     catch(e){ toast('运行参数不是合法 JSON：'+e.message, 'err'); return; }
+-    const mode = $('trialMode').value;
+     closeModal();
+     try {
+-      // 草稿试运行：直接用当前草稿定义，不发布、不写入正式运行历史
+-      const run = await api('/api/runs/draft-trial', { method:'POST', body:{ flow: buildDefinition('draft'), input } });
++      let run;
++      if(S.readonly){
++        // 查看已发布版本：走既有正式入口（只认已发布版本），模式为试算
++        const v = parseInt(String(S.scope).replace(/^v/, ''), 10);
++        run = await api('/api/runs', { method:'POST', body:{ flowId:S.flow.flowId, version:v, mode:'trial', input } });
++      } else {
++        // 草稿试运行：直接用当前草稿定义，不发布、不写入正式运行历史
++        run = await api('/api/runs/draft-trial', { method:'POST', body:{ flow: buildDefinition('draft'), input } });
++      }
+       showRunResult(run);
+     } catch(e){ toast('试运行失败：'+e.message, 'err'); }
+   };
+ }
+ function outcomeText(bo){
+-  // 业务目标完成四态（goal_completed / partial / not_completed / flow_ended_only）
+   if(!bo || typeof bo !== 'object') return '—';
+   const MAP = {
+     goal_completed: '业务目标已完成',
+@@ -1196,7 +2026,7 @@
+     + '<div class="ai-body" id="aiBody">'
+     + modelNote()
+     + '<div class="ai-ask"><label style="font-size:11px;color:var(--t3);font-weight:500">目标说明</label>'
+-    + '<textarea id="aiText" placeholder="用自然语言说明要达成的目标，例如：把巡检异常整理后交人工确认"></textarea>'
++    + '<textarea id="aiText" placeholder="用自然语言说明要达成的目标"></textarea>'
+     + '<div style="display:flex;gap:8px">'
+     + '<button class="btn accent" id="aiGoBtn">生成建议</button>'
+     + '<button class="btn" id="aiEditBtn"'+(hasDraft?'':' disabled')+'>按指令修改当前草稿</button>'
+@@ -1245,7 +2075,6 @@
+       html += '<div class="note warn">能力目录为空：没有已登记能力可匹配。建议中不会编造能力标识。</div>';
+     }
+   }
+-  // 复用推荐
+   const reuse = r.reusableFlows || [];
+   html += '<div class="sec-title">可复用流程<span class="cnt">'+reuse.length+'</span></div>';
+   if(!reuse.length){
+@@ -1261,7 +2090,6 @@
+         + '</div>';
+     });
+   }
+-  // 拟建步骤
+   const steps = r.proposedSteps || [];
+   html += '<div class="sec-title">拟建步骤<span class="cnt">'+steps.length+'</span></div>';
+   if(!steps.length){
+@@ -1274,7 +2102,6 @@
+         + '</div></div>';
+     });
+   }
+-  // 能力缺口
+   const gaps = r.capabilityGaps || [];
+   if(gaps.length){
+     html += '<div class="sec-title">能力缺口<span class="cnt">'+gaps.length+'</span></div>';
+@@ -1284,7 +2111,6 @@
+         + '<br>'+esc(g.reason||'')+'</div>';
+     });
+   }
+-  // 待确认项
+   const qs = r.openQuestions || [];
+   if(qs.length){
+     html += '<div class="sec-title">待确认项<span class="cnt">'+qs.length+'</span></div>';
+@@ -1302,7 +2128,7 @@
+   box.innerHTML = html;
+ 
+   box.querySelectorAll('[data-reuse]').forEach(b=>{
+-    b.onclick = ()=>{ if(S.dirty){ toast('当前草稿有未保存修改，请先保存或放弃','warn'); return; } openFlow(b.dataset.reuse); };
++    b.onclick = ()=> openDefault(b.dataset.reuse);
+   });
+   const adopt = $('aiAdoptBtn');
+   if(adopt) adopt.onclick = ()=> adoptDraft(r.flowDraft);
+@@ -1311,7 +2137,7 @@
+ }
+ function adoptDraft(draft){
+   if(!draft){ toast('没有可带入的草稿','warn'); return; }
+-  // 带入同一画布：保留当前流程标识与人工已填的流程属性
++  if(!canEdit()){ toast('只读查看，不能带入建议','warn'); return; }
+   const keepId = S.flow.flowId;
+   const keepName = S.flow.name, keepPurpose = S.flow.purpose;
+   pushHistory();
+@@ -1352,7 +2178,6 @@
+   const d = res.diff || {};
+   let html = '';
+   if(res.modelConnected === false || !res.flow){
+-    // 未连接模型：不给差异、不给采纳按钮，画布保持原状，保留人工路径
+     box.innerHTML = '<div class="note err"><b>未连接模型</b>：本次无法给出修改建议，画布保持原状。'
+       + '可继续手工修改流程。'+(res.modelError ? '<br>原因：'+esc(res.modelError) : '')+'</div>'
+       + ((res.warnings||[]).map(w=>'<div class="note warn">'+esc(w)+'</div>').join(''))
+@@ -1387,6 +2212,7 @@
+     toast('已取消，画布保持原状', 'ok');
+   };
+   $('diffApply').onclick = async ()=>{
++    if(!canEdit()){ toast('只读查看，不能采纳','warn'); return; }
+     try {
+       const merged = await api('/api/cobuild/merge', { method:'POST', body:{ currentFlow: buildDefinition('draft'), aiFlow: res.flow } });
+       pushHistory();
+@@ -1419,8 +2245,8 @@
+ function bindEvents(){
+   $('probeBtn').onclick = probe;
+   $('catSearch').oninput = (e)=>{ S.filter.q = e.target.value; S.filter.scrollTop = 0; renderCatalog(); };
+-  $('catStatus').onchange = (e)=>{ S.filter.status = e.target.value; renderCatalog(); };
+-  $('catSource').onchange = (e)=>{ S.filter.source = e.target.value; renderCatalog(); };
++  $('catStatus').onchange = (e)=>{ S.filter.status = e.target.value; S.filter.scrollTop = 0; renderCatalog(); };
++  $('catSource').onchange = (e)=>{ S.filter.source = e.target.value; S.filter.scrollTop = 0; renderCatalog(); };
+   $('catGrid').addEventListener('scroll', (e)=>{ S.filter.scrollTop = e.target.scrollTop; });
+   $('newManualBtn').onclick = ()=> enterNew('manual');
+   $('emptyManualBtn').onclick = ()=> enterNew('manual');
+@@ -1428,13 +2254,11 @@
+   $('emptyAiBtn').onclick = ()=> enterNew('ai_cobuild');
+ 
+   $('backCatBtn').onclick = ()=>{
+-    if(S.dirty){
+-      confirmModal('返回目录', '当前草稿有未保存的修改，返回将丢失这些修改。', ()=>{
+-        S.dirty = false; S.flow = null; switchView('catalog'); loadFlows();
+-      }, '放弃修改并返回');
+-      return;
+-    }
+-    S.flow = null; switchView('catalog'); loadFlows();
++    // 不静默保存、不覆盖、不丢弃：未保存修改保留在会话里，重新打开可继续
++    if(S.dirty) toast('未保存的修改已保留在当前会话，重新打开该草稿可继续','warn');
++    snapshotCatalogFrame();
++    saveSession();
++    navBackTo(0);
+   };
+   $('cobuildBtn').onclick = ()=>{
+     if($('aiPanel').hidden) openCobuild(); else closeCobuild();
+@@ -1460,6 +2284,7 @@
+       e.preventDefault();
+       if(e.shiftKey) redo(); else undo();
+     } else if(e.key==='Delete' || e.key==='Backspace'){
++      if(!canEdit()) return;
+       if(S.selectedEdge !== null && S.selectedEdge !== undefined) removeEdge(S.selectedEdge);
+       else if(S.selectedNode) removeNode(S.selectedNode);
+     } else if(e.key==='Escape'){
+@@ -1473,6 +2298,7 @@
+   S.base = location.origin && location.origin !== 'null' ? location.origin : 'http://127.0.0.1:8766';
+   $('baseInput').value = S.base;
+   bindEvents();
++  S.nav = [{ type:'catalog', filter:{ q:'', status:'', source:'', scrollTop:0 }, expanded:{}, callerOpen:{}, treeOpen:{} }];
+   switchView('catalog');
+   probe();
+ })();

@@ -1,0 +1,9 @@
+--- 00-基线/site/brain/数据对象管理.html
++++ 运行副本/site/brain/数据对象管理.html
+@@ -83,5 +83,5 @@
+ 
+   <script src="/assets/platform-nav.js"></script>
+-  <script src="/assets/dataobject.js"></script>
++  <script src="/assets/dataobject.js?v=card2"></script>
+ <link rel="stylesheet" href="/assets/style9.css"><link rel="stylesheet" href="/assets/nav8.css?v=2"><script src="/assets/nav8.js?v=2"></script></body>
+ </html>

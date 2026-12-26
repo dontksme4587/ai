@@ -1,0 +1,9 @@
+--- 00-基线/site/flow/app.js
++++ 运行副本/site/flow/app.js
+@@ -2440,5 +2440,5 @@
+ /* ---------- 启动 ---------- */
+ (function init(){
+-  S.base = location.origin && location.origin !== 'null' ? location.origin : 'http://127.0.0.1:8766';
++  S.base = location.origin && location.origin !== 'null' ? location.origin : '';
+   $('baseInput').value = S.base;
+   bindEvents();

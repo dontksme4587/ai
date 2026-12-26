@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<!-- offline-demo adapter (auto-injected by build_offline.py) --><link rel="stylesheet" href="./shared.css"><script src="./shared.js"></script><script src="./offline/offline-data.js"></script><script src="./offline/offline-core.js"></script><script src="./offline/offline-api.js"></script><script src="./offline/offline-boot.js"></script>
+<title>演示控制台 · 企业 AI 平台</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="./shared.css">
+<style>
+body{margin:0;background:#f4f7fc;color:#132943;font:14px "Microsoft YaHei UI","Microsoft Yahei UI",system-ui,sans-serif;padding:22px}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:20px;margin:0 0 6px;color:#132943} .sub{color:#5c6f88;margin-bottom:18px;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+.card{background:#fff;border:1px solid #d9e3f1;border-radius:14px;padding:18px 20px}
+.card h2{font-size:15px;margin:0 0 6px;color:#144fbd} .desc{font-size:13px;color:#5c6f88;margin:0 0 12px;line-height:1.6}
+.sceneRow{display:flex;gap:12px;flex-wrap:wrap}
+.sceneBtn{flex:1;min-width:250px;text-align:left;padding:14px 16px;border:1px solid #cdd9ec;background:#fafcff;border-radius:12px;cursor:pointer;font:inherit;color:#132943}
+.sceneBtn.active{border:2px solid #205bdd;background:#eef4ff;padding:13px 15px}
+.sceneBtn b{display:block;font-size:15px;margin-bottom:4px}.sceneBtn small{font-size:12px;color:#5c6f88;line-height:1.6}
+.btn{display:inline-flex;align-items:center;padding:8px 15px;border:1px solid #cdd9ec;background:#fff;border-radius:9px;cursor:pointer;font:inherit;color:#1d4fc4}
+.btn.primary{background:#205bdd;border-color:#205bdd;color:#fff}.btn.danger{border-color:#e8b6b6;color:#b42318;background:#fff8f8}
+input[type=datetime-local]{padding:8px 10px;border:1px solid #cdd9ec;border-radius:8px;font:inherit;width:280px}
+.kv{display:grid;grid-template-columns:130px 1fr;row-gap:7px;font-size:13px}.kv div:nth-child(odd){color:#5c6f88}
+#msg{margin-top:12px;font-size:13px;line-height:1.6;min-height:20px}
+.okText{color:#157347}.errText{color:#b42318}
+pre{white-space:pre-wrap;word-break:break-all;background:#f6f8fc;border:1px solid #e3eaf5;border-radius:8px;padding:10px;font-size:12px;line-height:1.55;max-height:240px;overflow:auto}
+code{font-family:Consolas,monospace;font-size:12px}
+</style></head><body>
+<div class="wrap">
+<h1>演示控制台 <span style="font-size:12px;color:#1c57c8;background:#eaf2ff;border-radius:999px;padding:3px 9px;vertical-align:middle">原型</span></h1>
+<div class="sub">统一管理演示场景、模拟时钟与演示数据重置。场景切换只在本控制台操作；策略库（PG）历史修订不因重置而清除。</div>
+<div class="grid">
+ <section class="card"><h2>场景切换</h2><p class="desc">切换后各业务页自动同步当前场景口径与联动单号，两个场景的预测、计划与订单数据互不串用。</p>
+  <div class="sceneRow">
+   <button type="button" class="sceneBtn" id="btnPromo"><b>双十一备料（ZERO 18）</b><small>物料 10000003 · 工厂 1200 · 默认口径：W40–W43 启动、W42–W45 入库、W45 末备齐 200 台</small></button>
+   <button type="button" class="sceneBtn" id="btnTrial"><b>新品试产（ZERO Air 15）</b><small>物料 10000005 · 工厂 1100 · 按试产确认订单排产，不命中 W46 促销增量</small></button>
+  </div>
+ </section>
+ <section class="card"><h2>演示时间设置</h2><p class="desc">设置模拟当前时间（影响启动周是否已错过等时间敏感计算）。默认演示时点为 2026-09-28 10:00（W40 周一）。</p>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+   <input type="datetime-local" id="clockInput" value="2026-09-28T10:00">
+   <button type="button" class="btn primary" id="applyClockBtn">应用演示时间</button>
+   <button type="button" class="btn" id="resetClockBtn">恢复默认演示时间</button>
+  </div>
+ </section>
+ <section class="card"><h2>重置演示数据</h2><p class="desc">重置模拟状态、策略共建草稿、链路运行与调用记录回初始状态，<b>不会清除 PostgreSQL 策略库中的任何历史修订或当前启用版本</b>。</p>
+  <button type="button" class="btn danger" id="resetDemoBtn">重置演示数据（不清策略库）</button>
+ </section>
+ <section class="card"><h2>当前演示状态与策略库只读状态</h2><p class="desc">以下为后端实时状态与 PG 独立只读回查结果（只读查看不会写入策略库）。</p>
+  <div class="kv" id="stateBox"><div>加载中</div><div>请稍候…</div></div>
+  <div style="margin-top:10px;display:flex;gap:10px">
+   <button type="button" class="btn" id="refreshBtn">刷新状态</button>
+   <button type="button" class="btn" id="pgQueryBtn">回查当前有效策略正文</button>
+  </div>
+  <pre id="pgPreview" style="margin-top:10px" hidden></pre>
+ </section>
+</div>
+<div id="msg" role="status"></div>
+</div>
+<script src="./shared.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+function showMsg(t,ok){const m=$('#msg');m.textContent=t;m.className=ok===false?'errText':(ok?'okText':'')}
+function notifyParent(d){try{window.parent.postMessage(Object.assign({type:'demo-scene-changed'},d||{}),'*')}catch(_){}} /* 离线版：file:// 无固定源，目标源用 '*' */
+function offlineHint(){try{return document.documentElement.getAttribute('data-offline-demo')==='1'||location.protocol==='file:'}catch(_){return false}}
+async function api(path,body){const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{method:'GET'};const r=await fetch(path,opt);const j=await r.json();if(!r.ok||j.ok===false)throw new Error((j.error&&j.error.message)||j.message||('HTTP '+r.status));return j}
+function localInput(v){try{const d=new Date(v);const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}catch(_){return '2026-09-28T10:00'}}
+async function refresh(){
+ try{
+  const b=await api('/demo/v1/bootstrap');
+  $('#btnPromo').classList.toggle('active',b.scene==='promo');
+  $('#btnTrial').classList.toggle('active',b.scene==='trial');
+  if(document.activeElement!==$('#clockInput'))$('#clockInput').value=localInput(b.clock);
+  let pgLine='未查询';
+  try{const pg=await api('/demo/v1/pg-status');pgLine=pg.reachable?('PG 已连接 · 当前启用(active=1)记录 '+pg.active_count+' 条 · 演示库 '+pg.database):((offlineHint()?'原型不直连 PG（只读说明）：':'PG 连接异常：')+pg.error)}catch(e){pgLine='PG 状态读取失败：'+e.message}
+  $('#stateBox').innerHTML='<div>当前场景</div><div>'+b.scene_label+'</div><div>模拟时间</div><div>'+b.clock+'（'+b.clock_week+'）</div><div>当前链路单号</div><div><code>trace_id='+b.linkage.trace_id+'</code><br><code>operation_id='+b.linkage.operation_id+' · job_id='+b.linkage.job_id+'</code><br><code>flow_run_id='+b.linkage.flow_run_id+' · call_id='+b.linkage.call_id+'</code></div><div>业务口径</div><div>'+b.linkage.weeks_summary+'</div><div>策略库（PG）</div><div>'+pgLine+'</div>';
+ }catch(e){showMsg('状态刷新失败：'+e.message,false)}
+}
+async function setScene(scene){
+ try{const r=await api('/demo/v1/state',{action:'set_scene',scene});await refresh();notifyParent({scene:scene,action:'set_scene',scene_label:r.bootstrap.scene_label});showMsg('已切换到「'+r.bootstrap.scene_label+'」，正在同步刷新各业务页面。',true)}catch(e){showMsg('场景切换失败：'+e.message,false)}
+}
+$('#btnPromo').onclick=()=>setScene('promo');
+$('#btnTrial').onclick=()=>setScene('trial');
+$('#applyClockBtn').onclick=async()=>{
+ try{const v=$('#clockInput').value;if(!v)throw new Error('请选择演示时间');const r=await api('/demo/v1/state',{action:'set_clock',clock:v});await refresh();notifyParent({action:'set_clock',scene:r.bootstrap.scene});showMsg('演示时间已更新为 '+r.bootstrap.clock+'（'+r.bootstrap.clock_week+'）。',true)}catch(e){showMsg('时间设置失败：'+e.message,false)
+}};
+$('#resetClockBtn').onclick=async()=>{
+ try{await api('/demo/v1/state',{action:'set_clock',clock:'2026-09-28T10:00:00+08:00'});await refresh();notifyParent({action:'set_clock',scene:'promo'});showMsg('已恢复默认演示时间 2026-09-28 10:00。',true)}catch(e){showMsg('恢复失败：'+e.message,false)}
+};
+$('#resetDemoBtn').onclick=async()=>{
+ if(!confirm('确认重置演示数据？策略库（PG）历史修订与已启用版本不会被清除。'))return;
+ try{const r=await api('/demo/v1/state',{action:'reset_demo'});await refresh();notifyParent({action:'reset_demo',scene:'promo'});showMsg('演示数据已重置；PG 策略库未清除（仍保留原有与后续发布的历史修订）。',true)}catch(e){showMsg('重置失败：'+e.message,false)}
+};
+$('#refreshBtn').onclick=refresh;
+$('#pgQueryBtn').onclick=async()=>{
+ try{const j=await api('/demo/v1/strategy/pg-lookup');const box=$('#pgPreview');box.hidden=false;
+  if(!j.ok){box.textContent='查询失败：'+j.error;box.className='errText';return}
+  box.textContent=(j.rows&&j.rows.length?j.rows.map(r=>'【命中】'+r.strategy_id+' 修订 v'+r.revision_no+' · 角色 '+r.role+' · 场景 '+r.scene+' · 启用时间/更新时间 '+r.updated_at+'\n'+r.strategy+'\n').join('\n'):'未查询到 active=1 的有效策略记录（请先在策略共建页点击发布/定版启用）。');
+ }catch(e){showMsg('PG 回查失败：'+e.message,false)}
+};
+refresh();
+</script></body></html>

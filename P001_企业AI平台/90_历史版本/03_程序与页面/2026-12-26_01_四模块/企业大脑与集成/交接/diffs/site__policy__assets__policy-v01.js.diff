@@ -1,0 +1,9 @@
+--- 00-基线/site/policy/assets/policy-v01.js
++++ 运行副本/site/policy/assets/policy-v01.js
+@@ -430,5 +430,5 @@
+     $('plv01OpenBtn').onclick = openPanel;
+     $('plv01CloseBtn').onclick = closePanel;
+-    $('plv01FillGoal').onclick = () => { $('plv01Goal').value = '帮我制定一个提高供应商供货及时率的策略，只给建议，不联系供应商。'; $('plv01Goal').focus(); };
++    $('plv01FillGoal').onclick = () => { $('plv01Goal').value = 'ZERO 18 双十一备料：W40–W43 启动、W42–W45 入库，W45 末备齐 200 台，周产能上限 150 台/周（额外 50 台/周）'; $('plv01Goal').focus(); };
+     $('plv01RunBtn').onclick = startRun;
+     $('plv01ResetBtn').onclick = resetRun;

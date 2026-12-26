@@ -1,0 +1,10 @@
+{
+  "simulated": true,
+  "as_of": "2026-09-28",
+  "marketing_events_ztt": [
+    {"app_scope":"thunderobot_supply_balance_ztt","event_id":"DEMO-2026-1111","event_name":"2026 双十一大促及延续周","start_date":"2026-11-09","end_date":"2026-11-22","grade":"S","status":"已批准"}
+  ],
+  "event_materials_ztt": [
+    {"app_scope":"thunderobot_supply_balance_ztt","event_id":"DEMO-2026-1111","material":"10000003","description":"ZERO 18","plant":"1200","vendor":"20000003","position":"核心主推","channel":"电商","discount_pct":null,"target_qty":null}
+  ]
+}

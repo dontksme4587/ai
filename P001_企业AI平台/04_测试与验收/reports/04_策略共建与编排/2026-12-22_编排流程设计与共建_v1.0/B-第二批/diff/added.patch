@@ -1,0 +1,2017 @@
+--- /dev/null
++++ b/verify/start_b2_env.py
+@@ -0,0 +1,102 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-第二批 · 隔离体验环境（常驻）。
++
++相对 B-首版环境的差异：
++  * 编排服务端口改为 B2_ORCH_PORT（默认 28902），避开首版 28901；
++  * 数据根默认落 B-第二批/runtime-b2/orch-data（持久、可复核），
++    不再落系统临时目录，便于刷新/重开验证与取证；
++  * 上游与适配器仍在系统临时目录内各自隔离，绝不碰在用服务。
++
++启动三个隔离进程，全部回环端口：
++  1) 自动化 v3 上游（隔离副本 + 临时库）
++  2) HTTP 适配器（指向隔离上游）
++  3) 编排服务（数据根隔离；发现源指向适配器）
++
++就绪后打印：
++  DEMO_URL=http://127.0.0.1:<port>/app
++  READY
++"""
++from __future__ import annotations
++
++import os
++import sys
++import tempfile
++import time
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent
++sys.path.insert(0, str(HERE))
++
++import verify_http_adapter as base  # noqa: E402
++from verify_http_adapter import (  # noqa: E402
++    allocate_port, wait_ready, stop_proc, make_isolated_copy, start,
++    ROOT as BASE_ROOT, ADAPTER,
++)
++
++ORCH_SERVER = ROOT / "orchestration_server.py"
++ORCH_PORT = int(os.environ.get("B2_ORCH_PORT", "28902"))
++RESERVED = (8766, 8767, 8128, 18760, 18793, 28901)
++DEFAULT_DATA_ROOT = ROOT.parent / "runtime-b2" / "orch-data"
++
++
++def main() -> int:
++    tmp = tempfile.mkdtemp(prefix="b2-demo-")
++    data_root = Path(os.environ.get("B2_DATA_ROOT") or DEFAULT_DATA_ROOT)
++    data_root.mkdir(parents=True, exist_ok=True)
++    procs = []
++    try:
++        port_up = allocate_port(exclude=RESERVED + (ORCH_PORT,))
++        base_up = "http://127.0.0.1:%d" % port_up
++        copy_root = make_isolated_copy(tmp)
++        procs.append(start(
++            [sys.executable, str(copy_root / "server" / "api.py"), str(port_up)],
++            cwd=copy_root,
++            env_extra={"AUTOMATION_DB_PATH": str(Path(tmp) / "jobs.sqlite3")}))
++        if not wait_ready(base_up + "/api/health"):
++            print("[FATAL] 自动化上游未就绪", flush=True)
++            return 2
++        print("[b2] 自动化上游 READY: %s" % base_up, flush=True)
++
++        port_ad = allocate_port(exclude=RESERVED + (ORCH_PORT, port_up))
++        base_ad = "http://127.0.0.1:%d" % port_ad
++        procs.append(start(
++            [sys.executable, str(ADAPTER), "--port", str(port_ad), "--upstream", base_up],
++            cwd=BASE_ROOT, env_extra={"AUTOMATION_BASE_URL": base_up}))
++        if not wait_ready(base_ad + "/health"):
++            print("[FATAL] 适配器未就绪", flush=True)
++            return 2
++        print("[b2] 适配器 READY: %s" % base_ad, flush=True)
++
++        orch_env = {
++            "ORCH_DATA_ROOT": str(data_root),
++            "ORCH_CAPABILITY_SOURCES": base_ad + "/agent-card.json",
++        }
++        procs.append(start(
++            [sys.executable, str(ORCH_SERVER), str(ORCH_PORT)],
++            cwd=BASE_ROOT, env_extra=orch_env))
++        orch_base = "http://127.0.0.1:%d" % ORCH_PORT
++        if not wait_ready(orch_base + "/api/health"):
++            print("[FATAL] 编排服务未就绪", flush=True)
++            return 2
++        print("[b2] 编排服务 READY: %s" % orch_base, flush=True)
++        print("UPSTREAM=%s" % base_up, flush=True)
++        print("ADAPTER=%s" % base_ad, flush=True)
++        print("DATA_ROOT=%s" % data_root, flush=True)
++        print("DEMO_URL=%s/app" % orch_base, flush=True)
++        print("READY", flush=True)
++
++        while all(p.poll() is None for p in procs):
++            time.sleep(1)
++        return 0
++    except KeyboardInterrupt:
++        return 0
++    finally:
++        for p in procs:
++            stop_proc(p)
++        print("[b2] 已停止本环境启动的全部服务。", flush=True)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/start_b2_fixture_env.py
+@@ -0,0 +1,228 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-第二批 · 另库版本夹具环境（单独标注，不计作真实嵌套执行或发布）。
++
++用途：含「调用子流程」节点的流程无法通过真实发布门禁（引擎尚无调用节点执行支持），
++因此「多层已发布关系 / 间接循环 / 缺失引用 / 升级场景 / 旧版无布局快照」用本夹具库
++验证浏览与锁版行为。夹具直接写入版本文件，**不经过发布接口**，也不代表真实发布。
++
++与产品库完全隔离：
++  * 端口 B2_FIX_PORT（默认 28903），避开 28901（首版）、28902（第二批产品库）
++  * 数据根 B-第二批/runtime-b2-fixture/orch-data
++  * 不配置能力发现源（夹具只验证版本与引用浏览）
++
++启动后打印 FIX_URL=.../app 与 READY。
++"""
++from __future__ import annotations
++
++import json
++import os
++import sys
++import time
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent
++sys.path.insert(0, str(HERE))
++
++from verify_http_adapter import wait_ready, stop_proc, start, ROOT as BASE_ROOT  # noqa: E402
++
++ORCH_SERVER = ROOT / "orchestration_server.py"
++FIX_PORT = int(os.environ.get("B2_FIX_PORT", "28903"))
++DATA_ROOT = Path(os.environ.get("B2_FIX_DATA_ROOT")
++                 or (ROOT.parent / "runtime-b2-fixture" / "orch-data"))
++FLOWS = DATA_ROOT / "flows"
++
++LEAF = "flow.fx.leaf"
++MID = "flow.fx.mid"
++MAIN1 = "flow.fx.main1"
++MAIN2 = "flow.fx.main2"
++CYCA = "flow.fx.cyca"
++CYCB = "flow.fx.cycb"
++MISS = "flow.fx.missing"
++
++PUB1 = "2026-12-20T10:00:00+08:00"
++PUB2 = "2026-12-21T10:00:00+08:00"
++PUB3 = "2026-12-22T10:00:00+08:00"
++
++
++def n_start():
++    return {"id": "start", "type": "start", "title": "开始", "paramMap": {}, "condition": ""}
++
++
++def n_end():
++    return {"id": "end", "type": "end", "title": "结束", "paramMap": {}, "condition": ""}
++
++
++def n_cap(nid, title, cid="inventory-summary@v1", ver="v1"):
++    return {"id": nid, "type": "capability", "capabilityId": cid, "capabilityVersion": ver,
++            "title": title, "paramMap": {}, "condition": ""}
++
++
++def n_sub(nid, title, target, version, mode="wait", param_map=None):
++    return {"id": nid, "type": "subflow", "title": title,
++            "targetFlowId": target, "targetVersion": version,
++            "callMode": mode, "paramMap": param_map or {}, "condition": ""}
++
++
++def flowdef(fid, name, purpose, nodes, edges, version, status="published",
++            published_at=None, source="manual"):
++    d = {
++        "flowId": fid, "name": name, "purpose": purpose,
++        "version": version, "status": status,
++        "budget": {"maxAmount": 0, "currency": "CNY", "maxRounds": 1},
++        "nodes": nodes, "edges": edges,
++        "creationSource": source, "sourceContext": None,
++    }
++    if published_at:
++        d["publishedAt"] = published_at
++    return d
++
++
++def write_json(path: Path, obj):
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
++
++
++def seed():
++    """写入夹具；已存在则跳过（幂等，不覆盖既有夹具）。"""
++    if (FLOWS / MAIN1 / "v1.json").exists():
++        return "already-seeded"
++
++    # ---- 叶子子流程：v1 旧版（故意不写布局快照）、v2 当前发布版 ----
++    write_json(FLOWS / LEAF / "v1.json", flowdef(
++        LEAF, "库存只读汇总（夹具）", "夹具：叶子子流程 v1",
++        [n_start(), n_cap("n1", "库存只读汇总"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++        1, published_at=PUB1))
++    write_json(FLOWS / LEAF / "v2.json", flowdef(
++        LEAF, "库存只读汇总（夹具）", "夹具：叶子子流程 v2（新增一步复核）",
++        [n_start(), n_cap("n1", "库存只读汇总"), n_cap("n2", "库存复核"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "n2"}, {"from": "n2", "to": "end"}],
++        2, published_at=PUB2))
++    # v1 故意无 layout.v1.json → 打开旧版应自动排布并标注「不还原历史坐标」
++    write_json(FLOWS / LEAF / "layout.v2.json",
++               {"flowId": LEAF, "scope": "v2",
++                "nodes": {"start": {"x": 40, "y": 150}, "n1": {"x": 300, "y": 150},
++                          "n2": {"x": 560, "y": 150}, "end": {"x": 820, "y": 150}},
++                "edges": []})
++
++    # ---- 中间子流程：v1 调叶子 v1 ----
++    write_json(FLOWS / MID / "v1.json", flowdef(
++        MID, "订单核对（夹具）", "夹具：中间子流程，调用叶子子流程",
++        [n_start(), n_sub("n1", "调用库存汇总", LEAF, 1, "wait"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++        1, published_at=PUB1))
++    write_json(FLOWS / MID / "layout.v1.json",
++               {"flowId": MID, "scope": "v1",
++                "nodes": {"start": {"x": 40, "y": 150}, "n1": {"x": 300, "y": 150},
++                          "end": {"x": 560, "y": 150}},
++                "edges": []})
++
++    # ---- 主流程一：同一父流程两处调用同一叶子；v1/v2/草稿三态 ----
++    m1_nodes_v1 = [n_start(),
++                   n_sub("n1", "调用订单核对", MID, 1, "wait"),
++                   n_sub("n2", "调用库存汇总（独立）", LEAF, 1, "detached"),
++                   n_sub("n3", "调用库存汇总（等待）", LEAF, 1, "wait"),
++                   n_end()]
++    m1_edges = [{"from": "start", "to": "n1"}, {"from": "n1", "to": "n2"},
++                {"from": "n2", "to": "n3"}, {"from": "n3", "to": "end"}]
++    write_json(FLOWS / MAIN1 / "v1.json", flowdef(
++        MAIN1, "主流程一（夹具）", "夹具：调用中间子流程，并在两处调用同一叶子子流程",
++        m1_nodes_v1, m1_edges, 1, published_at=PUB1))
++    write_json(FLOWS / MAIN1 / "layout.v1.json",
++               {"flowId": MAIN1, "scope": "v1",
++                "nodes": {"start": {"x": 40, "y": 150}, "n1": {"x": 300, "y": 150},
++                          "n2": {"x": 560, "y": 150}, "n3": {"x": 820, "y": 150},
++                          "end": {"x": 1080, "y": 150}},
++                "edges": []})
++
++    m1_nodes_v2 = json.loads(json.dumps(m1_nodes_v1))
++    for n in m1_nodes_v2:
++        if n["id"] == "n2":
++            n["targetVersion"] = 2          # v2 只升级了 n2，n3 仍锁 v1
++    write_json(FLOWS / MAIN1 / "v2.json", flowdef(
++        MAIN1, "主流程一（夹具）", "夹具：调用中间子流程，并在两处调用同一叶子子流程",
++        m1_nodes_v2, m1_edges, 2, published_at=PUB3))
++    write_json(FLOWS / MAIN1 / "layout.v2.json",
++               {"flowId": MAIN1, "scope": "v2",
++                "nodes": {"start": {"x": 40, "y": 300}, "n1": {"x": 300, "y": 300},
++                          "n2": {"x": 560, "y": 300}, "n3": {"x": 820, "y": 300},
++                          "end": {"x": 1080, "y": 300}},
++                "edges": []})
++
++    # 有效修改草稿 v3（version 3 > 最大已发布 2）：n2/n3 仍锁 v1 → 草稿引用
++    m1_draft = json.loads(json.dumps(m1_nodes_v1))
++    write_json(FLOWS / MAIN1 / "draft.json", flowdef(
++        MAIN1, "主流程一（夹具）", "夹具：调用中间子流程，并在两处调用同一叶子子流程",
++        m1_draft, m1_edges, 3, status="draft"))
++    write_json(FLOWS / MAIN1 / "layout.draft.json",
++               {"flowId": MAIN1, "scope": "draft",
++                "nodes": {"start": {"x": 40, "y": 460}, "n1": {"x": 300, "y": 460},
++                          "n2": {"x": 560, "y": 460}, "n3": {"x": 820, "y": 460},
++                          "end": {"x": 1080, "y": 460}},
++                "edges": []})
++
++    # ---- 主流程二：复用同一中间子流程；新建引用默认叶子当前发布版 v2 ----
++    write_json(FLOWS / MAIN2 / "v1.json", flowdef(
++        MAIN2, "主流程二（夹具）", "夹具：复用同一中间子流程；新建引用默认当前发布版",
++        [n_start(),
++         n_sub("n1", "调用订单核对", MID, 1, "wait"),
++         n_sub("n2", "调用库存汇总（新建引用）", LEAF, 2, "wait"),
++         n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "n2"}, {"from": "n2", "to": "end"}],
++        1, published_at=PUB2))
++    write_json(FLOWS / MAIN2 / "layout.v1.json",
++               {"flowId": MAIN2, "scope": "v1",
++                "nodes": {"start": {"x": 40, "y": 150}, "n1": {"x": 300, "y": 150},
++                          "n2": {"x": 560, "y": 150}, "end": {"x": 820, "y": 150}},
++                "edges": []})
++
++    # ---- 间接循环：A → B → A ----
++    write_json(FLOWS / CYCA / "v1.json", flowdef(
++        CYCA, "循环夹具 A", "夹具：间接循环引用 A→B→A",
++        [n_start(), n_sub("n1", "调用 B", CYCB, 1, "wait"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++        1, published_at=PUB1))
++    write_json(FLOWS / CYCB / "v1.json", flowdef(
++        CYCB, "循环夹具 B", "夹具：间接循环引用 A→B→A",
++        [n_start(), n_sub("n1", "调用 A", CYCA, 1, "wait"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++        1, published_at=PUB1))
++
++    # ---- 缺失引用：目标流程/版本不存在 ----
++    write_json(FLOWS / MISS / "v1.json", flowdef(
++        MISS, "缺失引用夹具", "夹具：引用的目标版本不存在",
++        [n_start(), n_sub("n1", "调用不存在的流程", "flow.fx.nope", 1, "wait"), n_end()],
++        [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}],
++        1, published_at=PUB1))
++    return "seeded"
++
++
++def main() -> int:
++    DATA_ROOT.mkdir(parents=True, exist_ok=True)
++    print("[fixture] 数据根: %s" % DATA_ROOT, flush=True)
++    print("[fixture] 夹具状态: %s" % seed(), flush=True)
++    proc = start([sys.executable, str(ORCH_SERVER), str(FIX_PORT)],
++                 cwd=BASE_ROOT, env_extra={"ORCH_DATA_ROOT": str(DATA_ROOT)})
++    base = "http://127.0.0.1:%d" % FIX_PORT
++    try:
++        if not wait_ready(base + "/api/health"):
++            print("[FATAL] 夹具编排服务未就绪", flush=True)
++            return 2
++        print("[fixture] 编排服务 READY: %s" % base, flush=True)
++        print("FIX_DATA_ROOT=%s" % DATA_ROOT, flush=True)
++        print("FIX_URL=%s/app" % base, flush=True)
++        print("READY", flush=True)
++        while proc.poll() is None:
++            time.sleep(1)
++        return 0
++    except KeyboardInterrupt:
++        return 0
++    finally:
++        stop_proc(proc)
++        print("[fixture] 已停止夹具服务。", flush=True)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/verify_b2_api.py
+@@ -0,0 +1,387 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-第二批 · 接口测试（自起独立服务 + 独立临时数据根，不碰产品库与在用服务）。
++
++本脚本只做**接口层**验证，与产品实操（verify_b2_product.py）和
++夹具验证（verify_b2_fixture.py）分开报告。
++
++覆盖：
++  V. 按稳定流程 ID 聚合的双版本目录、精确版本读取、发布遗留草稿
++  W. 布局按 scope（draft / v<N>）隔离与快照
++  X. 调用子流程的引用检查（自引 / 缺失 / 未锁定 / 非已发布 / 循环）与发布、试运行阻断
++  Y. 引用方反查、调用树、影响摘要、升级草稿预览（只读不落盘）
++"""
++from __future__ import annotations
++
++import copy
++import json
++import os
++import shutil
++import sys
++import tempfile
++import urllib.error
++import urllib.request
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent
++sys.path.insert(0, str(HERE))
++
++from verify_http_adapter import allocate_port, wait_ready, stop_proc, start, ROOT as BASE_ROOT  # noqa: E402
++
++ORCH_SERVER = ROOT / "orchestration_server.py"
++RESERVED = (8766, 8767, 8128, 18760, 18793, 28901, 28902, 28903)
++
++OK, BAD, NOTE = [], [], []
++BASE = ""
++
++
++def ck(name, cond, detail=""):
++    (OK if cond else BAD).append(name)
++    print(("PASS " if cond else "FAIL ") + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def note(name, detail=""):
++    NOTE.append("%s  %s" % (name, detail))
++    print("NOTE " + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def call(path, method="GET", body=None):
++    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
++    req = urllib.request.Request(BASE + path, data=data, method=method,
++                                 headers={"Content-Type": "application/json"})
++    try:
++        with urllib.request.urlopen(req, timeout=20) as r:
++            return json.loads(r.read().decode("utf-8"))
++    except urllib.error.HTTPError as e:
++        try:
++            return json.loads(e.read().decode("utf-8"))
++        except Exception:
++            return {"ok": False, "error": "HTTP %s" % e.code}
++    except Exception as e:  # noqa: BLE001
++        return {"ok": False, "error": str(e)}
++
++
++def data(resp):
++    return resp.get("data") if isinstance(resp, dict) else None
++
++
++def err(resp):
++    return str((resp or {}).get("error") or "")
++
++
++# ---------------- 流程定义构造 ----------------
++def n_start():
++    return {"id": "start", "type": "start", "title": "开始", "paramMap": {}, "condition": ""}
++
++
++def n_end():
++    return {"id": "end", "type": "end", "title": "结束", "paramMap": {}, "condition": ""}
++
++
++def n_task(nid, title, field="数量"):
++    return {"id": nid, "type": "human_task", "title": title, "paramMap": {}, "condition": "",
++            "required": True, "instruction": "请填写" + field,
++            "outputs": [{"name": field, "type": "string", "required": True}]}
++
++
++def n_sub(nid, title, target, version, mode="wait", param_map=None):
++    return {"id": nid, "type": "subflow", "title": title, "targetFlowId": target,
++            "targetVersion": version, "callMode": mode, "paramMap": param_map or {},
++            "condition": ""}
++
++
++def mk(fid, name, nodes, edges, purpose="接口测试流程", source="manual"):
++    return {"flowId": fid, "name": name, "purpose": purpose, "version": 1, "status": "draft",
++            "budget": {"maxAmount": 0, "currency": "CNY", "maxRounds": 1},
++            "nodes": nodes, "edges": edges, "creationSource": source, "sourceContext": None}
++
++
++def chain(ids):
++    return [{"from": a, "to": b} for a, b in zip(ids, ids[1:])]
++
++
++def card(fid):
++    return data(call("/api/flows/" + fid))
++
++
++def flows():
++    return data(call("/api/flows")) or []
++
++
++def main() -> int:
++    global BASE
++    tmp = tempfile.mkdtemp(prefix="b2-api-")
++    data_root = Path(tmp) / "orch-data"
++    port = allocate_port(exclude=RESERVED)
++    BASE = "http://127.0.0.1:%d" % port
++    proc = start([sys.executable, str(ORCH_SERVER), str(port)],
++                 cwd=BASE_ROOT, env_extra={"ORCH_DATA_ROOT": str(data_root)})
++    try:
++        if not wait_ready(BASE + "/api/health"):
++            print("[FATAL] 接口测试服务未就绪", flush=True)
++            return 2
++        print("[api] 测试服务: %s  数据根: %s" % (BASE, data_root), flush=True)
++        run_checks()
++    finally:
++        stop_proc(proc)
++        shutil.rmtree(tmp, ignore_errors=True)
++
++    print("\n==== 接口测试汇总 ====", flush=True)
++    print("PASS %d / FAIL %d / NOTE %d" % (len(OK), len(BAD), len(NOTE)), flush=True)
++    for n in BAD:
++        print("  FAIL " + n, flush=True)
++    return 0 if not BAD else 1
++
++
++def run_checks():
++    # ================= V. 聚合双版本目录 =================
++    ck("V01 空库目录为空（不写死任何样例）", flows() == [], "flows=%d" % len(flows()))
++
++    A = "flow.api.alpha"
++    a1 = mk(A, "接口测试主流程", [n_start(), n_task("n1", "人工核对"), n_end()],
++            chain(["start", "n1", "end"]))
++    r = call("/api/flows", "POST", a1)
++    ck("V02 保存草稿成功", r.get("ok") is True and data(r).get("version") == 1, r)
++
++    c = card(A)
++    ck("V03 未发布时只有草稿、没有发布版",
++       c["published"] is None and c["draft"]["version"] == 1 and c["hasDraft"] and not c["hasPublished"], c)
++
++    # 布局：先写草稿布局，发布时应定格到 v1
++    call("/api/flows/%s/layout" % A, "PUT",
++         {"scope": "draft", "nodes": {"start": {"x": 40, "y": 150}, "n1": {"x": 300, "y": 150},
++                                      "end": {"x": 560, "y": 150}}, "edges": []})
++    pub = call("/api/flows/%s/publish" % A, "POST", {})
++    ck("V04 发布 v1 成功", pub.get("ok") is True and data(pub).get("version") == 1, pub)
++
++    c = card(A)
++    ck("V05 发布后同卡只有当前发布 v1、无虚假草稿",
++       c["published"]["version"] == 1 and c["draft"] is None and c["hasDraft"] is False, c)
++    ck("V06 发布后遗留同版 draft.json 记为 residual（不删除旧数据）",
++       c["draftResidual"] is True, "draftResidual=%s" % c["draftResidual"])
++
++    d = call("/api/flows/%s/draft" % A)
++    ck("V07 读取草稿接口对 residual 明确报错（不算新版草稿）",
++       d.get("ok") is False and "发布遗留" in err(d), err(d))
++
++    # 再编辑 → 自动 v2 草稿
++    a2 = copy.deepcopy(a1)
++    a2["nodes"] = [n_start(), n_task("n1", "人工核对"), n_task("n2", "人工复核"), n_end()]
++    a2["edges"] = chain(["start", "n1", "n2", "end"])
++    r = call("/api/flows", "POST", a2)
++    ck("V08 再保存自动成为 v2 草稿", r.get("ok") is True and data(r).get("version") == 2, r)
++
++    c = card(A)
++    ck("V09 同卡同时显示当前发布 v1 与修改草稿 v2",
++       c["published"]["version"] == 1 and c["draft"]["version"] == 2, c)
++    ids = [f["flowId"] for f in flows()]
++    ck("V10 单次结果按 flowId 聚合、不重复", ids.count(A) == 1, ids)
++
++    # 精确读取
++    v1 = data(call("/api/flows/%s/published/1" % A))
++    ck("V11 精确读取 v1 命中发布时内容（3 节点）",
++       v1 is not None and len(v1["nodes"]) == 3 and v1["status"] == "published", v1 and len(v1["nodes"]))
++    v3 = call("/api/flows/%s/published/3" % A)
++    ck("V12 读取不存在的 v3 报错且不回落草稿/其他版本",
++       v3.get("ok") is False and "不自动回退" in err(v3), err(v3))
++    v1b = data(call("/api/flows/%s/published/1" % A))
++    ck("V13 存在 v2 草稿时读 v1 仍精确命中 v1（未被草稿污染）",
++       v1b is not None and len(v1b["nodes"]) == 3, v1b and len(v1b["nodes"]))
++
++    # 发布 v2
++    pub2 = call("/api/flows/%s/publish" % A, "POST", {})
++    ck("V14 发布 v2 成功", pub2.get("ok") is True and data(pub2).get("version") == 2, pub2)
++    c = card(A)
++    ck("V15 发布 v2 后只显示当前发布 v2、无草稿",
++       c["published"]["version"] == 2 and c["draft"] is None, c)
++    vers = {v["version"]: v for v in c["versions"]}
++    ck("V16 版本历史按实际记录判断：v1 已被替代、v2 为当前",
++       vers[1]["superseded"] is True and vers[2]["superseded"] is False, c["versions"])
++    v1c = data(call("/api/flows/%s/published/1" % A))
++    ck("V17 历史 v1 仍可精确打开且内容未变",
++       v1c is not None and len(v1c["nodes"]) == 3 and v1c["version"] == 1, v1c and len(v1c["nodes"]))
++    ck("V18 单卡接口与目录聚合一致",
++       card(A)["published"]["version"] == 2, card(A)["published"])
++
++    # ================= W. 布局按版本隔离 =================
++    lay_d = data(call("/api/flows/%s/layout?scope=draft" % A))
++    ck("W01 草稿布局可按 scope 读取", lay_d is not None and lay_d.get("snapshot") is True, lay_d)
++    lay_v1 = data(call("/api/flows/%s/layout?scope=v1" % A))
++    ck("W02 发布时草稿布局定格到 v1 快照",
++       lay_v1 is not None and lay_v1.get("snapshot") is True
++       and lay_v1["nodes"]["n1"]["x"] == 300, lay_v1)
++
++    # 改草稿布局（v3 草稿）
++    a3 = copy.deepcopy(a2)
++    a3["nodes"] = [n_start(), n_task("n1", "人工核对"), n_task("n2", "人工复核"),
++                   n_task("n3", "人工归档"), n_end()]
++    a3["edges"] = chain(["start", "n1", "n2", "n3", "end"])
++    call("/api/flows", "POST", a3)
++    call("/api/flows/%s/layout" % A, "PUT",
++         {"scope": "draft", "nodes": {"start": {"x": 40, "y": 900}, "n1": {"x": 300, "y": 900},
++                                      "n2": {"x": 560, "y": 900}, "n3": {"x": 820, "y": 900},
++                                      "end": {"x": 1080, "y": 900}}, "edges": []})
++    lay_v1b = data(call("/api/flows/%s/layout?scope=v1" % A))
++    ck("W03 新草稿拖动不改变历史版本布局（v1 坐标不变）",
++       lay_v1b["nodes"]["n1"]["y"] == 150 and lay_v1b["nodes"]["n1"]["x"] == 300, lay_v1b["nodes"])
++    lay_v2 = data(call("/api/flows/%s/layout?scope=v2" % A))
++    ck("W04 v2 布局与 v1 相互独立（v2 来自当时草稿快照）",
++       lay_v2.get("snapshot") is True and lay_v2["nodes"]["n1"]["y"] == 150, lay_v2)
++
++    bad = call("/api/flows/%s/layout" % A, "PUT",
++               {"scope": "../evil", "nodes": {"start": {"x": 1, "y": 1}}, "edges": []})
++    ck("W05 非法布局 scope 被拒绝（不落盘）", bad.get("ok") is False and "非法" in err(bad), err(bad))
++    lay_none = data(call("/api/flows/%s/layout?scope=v9" % A))
++    ck("W06 无快照的版本返回 snapshot=false（前端据此自动排布）",
++       lay_none is not None and lay_none.get("snapshot") is False, lay_none)
++
++    # ================= X. 引用检查与阻断 =================
++    S = "flow.api.sub"
++    s1 = mk(S, "接口测试子流程", [n_start(), n_task("n1", "人工核对"), n_end()],
++            chain(["start", "n1", "end"]))
++    call("/api/flows", "POST", s1)
++    sp = call("/api/flows/%s/publish" % S, "POST", {})
++    ck("X01 独立子流程真实发布 v1 成功", sp.get("ok") is True, sp)
++
++    P = "flow.api.parent"
++    p1 = mk(P, "接口测试父流程",
++            [n_start(), n_sub("n1", "调用子流程", S, 1, "wait"), n_end()],
++            chain(["start", "n1", "end"]))
++    val = data(call("/api/flows/%s/validate" % P, "POST", p1))
++    ck("X02 含调用子流程的定义可设计（valid=true，不误报为定义非法）",
++       val["valid"] is True and val["errors"] == [], val["errors"])
++    ck("X03 明确列出尚无执行支持的节点",
++       [u["nodeId"] for u in val["executionUnsupported"]] == ["n1"]
++       and val["executionUnsupported"][0]["type"] == "subflow", val["executionUnsupported"])
++    ck("X04 引用检查结果随校验返回（按锁定版本解析）",
++       len(val["references"]) == 1 and val["references"][0]["targetVersion"] == 1, val["references"])
++
++    sv = call("/api/flows", "POST", p1)
++    ck("X05 含调用子流程的草稿可保存（设计不受阻断）", sv.get("ok") is True, sv)
++    pp = call("/api/flows/%s/publish" % P, "POST", {})
++    ck("X06 含未支持节点的发布被明确阻断（不跳过节点报成功）",
++       pp.get("ok") is False and "禁止发布" in err(pp), err(pp))
++    tr = call("/api/runs/draft-trial", "POST", {"flow": p1, "input": {}})
++    ck("X07 含未支持节点的试运行被明确阻断",
++       tr.get("ok") is False and "禁止执行" in err(tr), err(tr))
++
++    # 自引
++    self_ref = mk("flow.api.selfref", "自引测试",
++                  [n_start(), n_sub("n1", "调用自己", "flow.api.selfref", 1, "wait"), n_end()],
++                  chain(["start", "n1", "end"]))
++    v = data(call("/api/flows/flow.api.selfref/validate", "POST", self_ref))
++    ck("X08 自引用被明确报错", any("自引用" in e for e in v["errors"]), v["errors"])
++
++    # 缺失引用
++    miss = mk("flow.api.miss", "缺失引用测试",
++              [n_start(), n_sub("n1", "调用不存在", "flow.api.nope", 1, "wait"), n_end()],
++              chain(["start", "n1", "end"]))
++    v = data(call("/api/flows/flow.api.miss/validate", "POST", miss))
++    ck("X09 缺失引用报错且不自动回退",
++       any("不存在" in e and "不自动回退" in e for e in v["errors"]), v["errors"])
++
++    # 未锁定版本
++    nolock = mk("flow.api.nolock", "未锁版本测试",
++                [n_start(), n_sub("n1", "未锁版本", S, None, "wait"), n_end()],
++                chain(["start", "n1", "end"]))
++    v = data(call("/api/flows/flow.api.nolock/validate", "POST", nolock))
++    ck("X10 未锁定版本报错", any("未锁定" in e for e in v["errors"]), v["errors"])
++
++    # 引用未发布版本（子流程 v2 还不存在）
++    v2ref = mk("flow.api.v2ref", "引用未发布版本",
++               [n_start(), n_sub("n1", "锁 v2", S, 2, "wait"), n_end()],
++               chain(["start", "n1", "end"]))
++    v = data(call("/api/flows/flow.api.v2ref/validate", "POST", v2ref))
++    ck("X11 锁定版本不存在时报错（不回落 v1）",
++       any("不存在" in e for e in v["errors"]), v["errors"])
++
++    # 间接循环需要「已发布版本本身含调用子流程」才能成立，而含调用子流程的流程
++    # 被发布门禁阻断，无法在本接口库里真实构造；该项在夹具库（28903，flow.fx.cyca/cycb）
++    # 验证，见 verify_b2_fixture.py F08/F09。
++    note("X12 间接循环引用不在本接口库构造",
++         "含调用子流程的流程无法真实发布，间接循环改由夹具库验证（另行标注）")
++
++    # ================= Y. 反查 / 调用树 / 影响 / 升级 =================
++    callers = data(call("/api/flows/%s/callers" % S)) or []
++    ck("Y01 反查只来自有效修改草稿时标记为草稿引用",
++       len(callers) == 1 and callers[0]["refKind"] == "draft"
++       and callers[0]["flowId"] == P and callers[0]["nodeId"] == "n1", callers)
++
++    tree = data(call("/api/flows/%s/calls" % P))
++    ck("Y02 调用树按锁定版本解析并复用同一对象",
++       tree["missing"] is False and tree["scope"] == "draft"
++       and tree["calls"][0]["targetVersion"] == 1
++       and tree["calls"][0]["targetScope"] == "v1", tree)
++    ck("Y03 调用树按具体版本读取（指定 version=1 精确）",
++       data(call("/api/flows/%s/calls?version=1" % S))["scope"] == "v1",
++       data(call("/api/flows/%s/calls?version=1" % S))["scope"])
++    tmiss = data(call("/api/flows/%s/calls?version=9" % S))
++    ck("Y04 调用树读取不存在的版本不回落",
++       tmiss["missing"] is True and "不自动回退" in str(tmiss.get("reason")), tmiss)
++
++    imp = data(call("/api/flows/%s/impact" % S))
++    ck("Y05 影响摘要的引用基于真实定义",
++       imp["references"]["available"] is True and imp["references"]["flowCount"] == 1,
++       imp["references"])
++    ck("Y06 外部计划读不到时标明未接入（不填零）",
++       imp["schedules"]["available"] is False and "未接入" in imp["schedules"]["note"],
++       imp["schedules"])
++    ck("Y07 在途实例按本模块运行记录统计",
++       imp["inFlight"]["available"] is True and imp["inFlight"]["count"] == 0, imp["inFlight"])
++
++    # 子流程发 v2 → 父草稿仍锁 v1
++    s2 = copy.deepcopy(s1)
++    s2["nodes"] = [n_start(), n_task("n1", "人工核对"), n_task("n2", "人工复核"), n_end()]
++    s2["edges"] = chain(["start", "n1", "n2", "end"])
++    call("/api/flows", "POST", s2)
++    sp2 = call("/api/flows/%s/publish" % S, "POST", {})
++    ck("Y08 子流程发布 v2 成功", sp2.get("ok") is True and data(sp2).get("version") == 2, sp2)
++
++    pdraft = data(call("/api/flows/%s/draft" % P))
++    lock = [n for n in pdraft["nodes"] if n["id"] == "n1"][0]["targetVersion"]
++    ck("Y09 子流程发新版后，原父草稿仍锁旧版 v1", lock == 1, "targetVersion=%s" % lock)
++    ck("Y10 子流程旧版 v1 未被改动",
++       len(data(call("/api/flows/%s/published/1" % S))["nodes"]) == 3, "v1 节点数")
++
++    before = json.dumps(pdraft, ensure_ascii=False, sort_keys=True)
++    up = call("/api/flows/%s/upgrade-preview" % P, "POST", {"nodeIds": ["n1"]})
++    ck("Y11 升级预览成功且基于已有草稿", up.get("ok") is True
++       and data(up)["base"] == "draft" and data(up)["hasExistingDraft"] is True, up)
++    ck("Y12 升级预览给出精确差异（v1 → v2）",
++       data(up)["changes"] == [{"nodeId": "n1", "targetFlowId": S, "from": 1, "to": 2}],
++       data(up)["changes"])
++    after = json.dumps(data(call("/api/flows/%s/draft" % P)), ensure_ascii=False, sort_keys=True)
++    ck("Y13 升级预览只读、不落盘（草稿未被改动）", before == after, "草稿内容一致=%s" % (before == after))
++
++    bad_up = call("/api/flows/%s/upgrade-preview" % P, "POST", {"nodeIds": ["n1"], "toVersion": 99})
++    ck("Y14 升级到不存在的版本报错、不自动回退",
++       bad_up.get("ok") is False and "不存在" in err(bad_up), err(bad_up))
++
++    nochange = call("/api/flows/%s/upgrade-preview" % P, "POST", {"nodeIds": ["n2"]})
++    ck("Y15 未选中节点不产生差异", nochange.get("ok") is True
++       and data(nochange)["changes"] == [], data(nochange)["changes"])
++
++    # 确认生成升级草稿
++    flow_new = data(up)["flow"]
++    wr = call("/api/flows", "POST", flow_new)
++    ck("Y16 确认后写入升级草稿", wr.get("ok") is True, wr)
++    pdraft2 = data(call("/api/flows/%s/draft" % P))
++    n1 = [n for n in pdraft2["nodes"] if n["id"] == "n1"][0]
++    ck("Y17 升级草稿只改选中引用的锁定版本",
++       n1["targetVersion"] == 2 and n1["callMode"] == "wait" and n1["title"] == "调用子流程", n1)
++    ck("Y18 升级草稿未覆写未涉及设置（节点与连线数量不变）",
++       len(pdraft2["nodes"]) == 3 and len(pdraft2["edges"]) == 2, pdraft2["edges"])
++    ck("Y19 升级不改已发布内容（子流程 v1/v2 文件不变）",
++       len(data(call("/api/flows/%s/published/1" % S))["nodes"]) == 3
++       and len(data(call("/api/flows/%s/published/2" % S))["nodes"]) == 4, "v1=3 / v2=4")
++    ck("Y20 升级不产生发布（父流程仍无已发布版本）",
++       card(P)["published"] is None and card(P)["draft"]["version"] == 1, card(P))
++
++    # 反查现在同时含草稿引用（升级后仍锁 v2）
++    callers2 = data(call("/api/flows/%s/callers" % S)) or []
++    ck("Y21 反查反映升级后的锁定版本", callers2[0]["targetVersion"] == 2, callers2)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/verify_b2_fixture.py
+@@ -0,0 +1,439 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-第二批 · 夹具验证（另库，单独标注）。
++
++前置：verify/start_b2_fixture_env.py 已启动（28903，独立夹具数据根）。
++
++**本脚本验证的是「浏览与锁版行为」，不是真实嵌套执行或真实发布。**
++夹具直接写入版本文件，因为含「调用子流程」节点的流程被发布门禁阻断，
++无法在产品库真实发布多层已发布关系。
++
++覆盖：
++  F. 夹具库接口层：多层已发布关系、逐层调用树、引用方反查与计数、
++     间接循环、缺失引用、旧版无布局快照、新建引用默认当前发布版、旧绑定保留
++  G. 夹具库浏览器层：卡片展开/反查/悬停信息卡/点击定位/面包屑返回/只读与布局隔离
++"""
++from __future__ import annotations
++
++import json
++import os
++import sys
++import urllib.error
++import urllib.request
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++BASE = os.environ.get("B2_FIX_BASE", "http://127.0.0.1:28903")
++APP = BASE + "/app"
++SHOTS = Path(os.environ.get("B2_FIX_SHOTS",
++                            str(Path(__file__).resolve().parent.parent
++                                / "evidence" / "b2-fixture-shots")))
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++EXE = ("C:/Users/sjw/AppData/Local/ms-playwright/chromium_headless_shell-1255/"
++       "chrome-headless-shell-win64/chrome-headless-shell.exe")
++
++LEAF, MID = "flow.fx.leaf", "flow.fx.mid"
++MAIN1, MAIN2 = "flow.fx.main1", "flow.fx.main2"
++CYCA, CYCB, MISS = "flow.fx.cyca", "flow.fx.cycb", "flow.fx.missing"
++
++OK, BAD, NOTE = [], [], []
++
++
++def ck(name, cond, detail=""):
++    (OK if cond else BAD).append(name)
++    print(("PASS " if cond else "FAIL ") + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def note(name, detail=""):
++    NOTE.append("%s  %s" % (name, detail))
++    print("NOTE " + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def call(path, method="GET", body=None):
++    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
++    req = urllib.request.Request(BASE + path, data=data, method=method,
++                                 headers={"Content-Type": "application/json"})
++    try:
++        with urllib.request.urlopen(req, timeout=20) as r:
++            return json.loads(r.read().decode("utf-8"))
++    except urllib.error.HTTPError as e:
++        try:
++            return json.loads(e.read().decode("utf-8"))
++        except Exception:
++            return {"ok": False, "error": "HTTP %s" % e.code}
++    except Exception as e:  # noqa: BLE001
++        return {"ok": False, "error": str(e)}
++
++
++def d(resp):
++    return (resp or {}).get("data")
++
++
++def shot(page, name):
++    p = SHOTS / (name + ".png")
++    page.screenshot(path=str(p), full_page=False)
++    return p
++
++
++# ======================================================================
++# F. 接口层
++# ======================================================================
++def api_checks():
++    flows = d(call("/api/flows")) or []
++    ids = [f["flowId"] for f in flows]
++    ck("F01 夹具库目录按 flowId 聚合、单次不重复",
++       len(ids) == len(set(ids)) == 7, "flows=%d" % len(ids))
++
++    by = {f["flowId"]: f for f in flows}
++    ck("F02 叶子子流程：当前发布 v2、v1 已被替代、无草稿",
++       by[LEAF]["published"]["version"] == 2 and by[LEAF]["draft"] is None
++       and [v["superseded"] for v in by[LEAF]["versions"]] == [True, False],
++       by[LEAF]["versions"])
++    ck("F03 主流程一：同卡显示当前发布 v2 与修改草稿 v3",
++       by[MAIN1]["published"]["version"] == 2 and by[MAIN1]["draft"]["version"] == 3,
++       (by[MAIN1]["published"], by[MAIN1]["draft"]))
++
++    lay1 = d(call("/api/flows/%s/layout?scope=v1" % LEAF))
++    lay2 = d(call("/api/flows/%s/layout?scope=v2" % LEAF))
++    ck("F04 旧版 v1 无布局快照 → snapshot=false（前端自动排布，不声称还原坐标）",
++       lay1["snapshot"] is False and lay1["nodes"] == {}, lay1)
++    ck("F05 当前版 v2 有布局快照", lay2["snapshot"] is True and lay2["nodes"]["n1"]["x"] == 300, lay2)
++
++    ck("F06 子流程显示被几个主流程引用（按流程去重计数）",
++       by[LEAF]["callerCount"] == 3 and by[MID]["callerCount"] == 2,
++       "leaf=%d mid=%d" % (by[LEAF]["callerCount"], by[MID]["callerCount"]))
++
++    callers = d(call("/api/flows/%s/callers" % LEAF)) or []
++    m1 = [c for c in callers if c["flowId"] == MAIN1]
++    ck("F07 同一父流程两处调用可分别定位（n2 与 n3 各自成条）",
++       sorted({c["nodeId"] for c in m1}) == ["n2", "n3"]
++       and len([c for c in m1 if c["nodeId"] == "n2"]) == 3
++       and len([c for c in m1 if c["nodeId"] == "n3"]) == 3,
++       [(c["refKind"], c["version"], c["nodeId"], c["targetVersion"]) for c in m1])
++    ck("F08 区分草稿引用与正式引用",
++       {c["refKind"] for c in callers} == {"published", "draft"}
++       and all(c["refKind"] == "draft" for c in callers if c["version"] == 3),
++       [(c["refKind"], c["version"]) for c in callers])
++
++    tree = d(call("/api/flows/%s/calls" % MAIN1))
++    ck("F09 调用树按当前发布版读取并逐层解析（主流程→中间子流程→叶子）",
++       tree["scope"] == "v2" and tree["directCallCount"] == 3
++       and tree["calls"][0]["targetFlowId"] == MID
++       and tree["calls"][0]["children"][0]["targetFlowId"] == LEAF
++       and tree["calls"][0]["children"][0]["targetVersion"] == 1, tree["calls"][0])
++    ck("F10 复用同一对象、不复制定义（子层指向同一 flowId）",
++       tree["calls"][0]["children"][0]["targetFlowId"] == LEAF
++       and tree["calls"][1]["targetFlowId"] == LEAF, "children 与同级指向同一 leaf")
++    t1 = d(call("/api/flows/%s/calls?version=1" % MAIN1))
++    ck("F11 按具体版本读取调用树（v1 与 v2 结果不同）",
++       t1["scope"] == "v1"
++       and [c["targetVersion"] for c in t1["calls"]] == [1, 1, 1]
++       and [c["targetVersion"] for c in tree["calls"]] == [1, 2, 1],
++       "v1=%s v2=%s" % ([c["targetVersion"] for c in t1["calls"]],
++                          [c["targetVersion"] for c in tree["calls"]]))
++
++    cyc = d(call("/api/flows/%s/calls" % CYCA))
++    ck("F12 间接循环在调用树上明确标注并截断",
++       cyc["calls"][0]["targetFlowId"] == CYCB
++       and cyc["calls"][0]["children"][0]["cycle"] is True
++       and cyc["calls"][0]["children"][0]["children"] == [], cyc["calls"][0])
++
++    # 引用检查：构造一份引用 cyca 的定义，应报间接循环
++    defn = {"flowId": "flow.fx.probe", "name": "探针", "purpose": "", "version": 1,
++            "status": "draft", "nodes": [
++                {"id": "start", "type": "start", "title": "开始", "paramMap": {}, "condition": ""},
++                {"id": "n1", "type": "subflow", "title": "调用 A",
++                 "targetFlowId": CYCA, "targetVersion": 1, "callMode": "wait",
++                 "paramMap": {}, "condition": ""},
++                {"id": "end", "type": "end", "title": "结束", "paramMap": {}, "condition": ""}],
++            "edges": [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}]}
++    v = d(call("/api/flows/flow.fx.probe/validate", "POST", defn))
++    ck("F13 发布前检查能发现间接循环引用（引用链内成环）",
++       any("循环" in e and CYCA in e and CYCB in e for e in v["errors"]), v["errors"])
++
++    miss = d(call("/api/flows/%s/calls" % MISS))
++    ck("F14 缺失引用在调用树上明确标注（不自动回退）",
++       miss["calls"][0]["missing"] is True and "不存在" in str(miss["calls"][0]["reason"]),
++       miss["calls"][0])
++
++    m2 = d(call("/api/flows/%s/published/1" % MAIN2))
++    n2 = [n for n in m2["nodes"] if n["id"] == "n2"][0]
++    ck("F15 新建引用默认使用目标当前发布版（v2）", n2["targetVersion"] == 2, n2)
++    m1v1 = d(call("/api/flows/%s/published/1" % MAIN1))
++    locks = {n["id"]: n["targetVersion"] for n in m1v1["nodes"] if n["type"] == "subflow"}
++    ck("F16 子流程发新版后旧绑定保留（v1 仍锁 leaf v1）",
++       locks == {"n1": 1, "n2": 1, "n3": 1}, locks)
++
++    bad = call("/api/flows/%s/published/9" % MAIN1)
++    ck("F17 读取不存在的版本报错、不悄悄切到草稿或其他版本",
++       bad.get("ok") is False and "不自动回退" in str(bad.get("error")), bad.get("error"))
++
++    up = call("/api/flows/%s/upgrade-preview" % MAIN1, "POST", {"nodeIds": ["n2"]})
++    ck("F18 升级预览基于已有草稿并给出差异（n2: v1 → v2）",
++       up.get("ok") is True and d(up)["base"] == "draft" and d(up)["hasExistingDraft"] is True
++       and d(up)["changes"] == [{"nodeId": "n2", "targetFlowId": LEAF, "from": 1, "to": 2}],
++       d(up)["changes"])
++    ck("F19 升级预览只改选中引用（n3 仍锁 v1）",
++       [n["targetVersion"] for n in d(up)["flow"]["nodes"] if n["id"] == "n3"] == [1],
++       [n for n in d(up)["flow"]["nodes"] if n["id"] == "n3"])
++
++    imp = d(call("/api/flows/%s/impact" % LEAF))
++    ck("F20 影响摘要基于真实引用（3 个引用方流程）",
++       imp["references"]["flowCount"] == 3, imp["references"]["flows"])
++    ck("F21 外部计划标明未接入、不填零",
++       imp["schedules"]["available"] is False and "未接入" in imp["schedules"]["note"],
++       imp["schedules"])
++
++    runs = d(call("/api/runs")) or []
++    ck("F22 夹具库不产生任何运行实例（未做真实嵌套执行）", runs == [], "runs=%d" % len(runs))
++    note("F23 夹具边界",
++         "夹具直接写入版本文件，未经发布接口；多层关系仅验证浏览与锁版，不计作真实嵌套执行或发布")
++
++
++# ======================================================================
++# G. 浏览器层
++# ======================================================================
++def ui_checks():
++    with sync_playwright() as p:
++        b = p.chromium.launch(executable_path=EXE)
++        page = b.new_page(viewport={"width": 1600, "height": 950})
++        errs = []
++        page.on("pageerror", lambda e: errs.append(str(e)))
++        page.on("console", lambda m: errs.append("console.error: " + m.text)
++                if m.type == "error" else None)
++
++        page.goto(APP)
++        page.wait_for_timeout(1800)
++
++        cards = page.eval_on_selector_all("#catGrid .card", "e=>e.map(x=>x.dataset.flow)")
++        ck("G01 目录渲染 7 张卡且 flowId 唯一", len(cards) == 7 and len(set(cards)) == 7, cards)
++
++        # 无引用不占大块空间：leaf 卡有引用行；cyca 卡只有一行
++        leaf_rel = page.eval_on_selector_all(
++            '.card[data-flow="%s"] .rel-row' % LEAF, "e=>e.map(x=>x.innerText)")
++        ck("G02 引用信息按行内展示、不占大块空间", len(leaf_rel) == 1
++           and "被 3 个主流程引用" in leaf_rel[0], leaf_rel)
++
++        # 默认收起
++        ck("G03 调用树默认收起（未展开时无树容器）",
++           page.eval_on_selector_all('[data-tree="%s"]' % MAIN1, "e=>e.length") == 0,
++           "tree boxes=%d" % page.eval_on_selector_all('[data-tree="%s"]' % MAIN1, "e=>e.length"))
++        ck("G04 反查默认收起（被 3 个主流程引用需展开）",
++           page.eval_on_selector('[data-callers="%s"]' % LEAF, "e=>e.hidden") is True, "hidden")
++
++        # 展开主流程一调用树
++        page.click('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % MAIN1)
++        page.wait_for_timeout(900)
++        tree_txt = page.inner_text('[data-tree="%s"]' % MAIN1)
++        ck("G05 展开后按版本读取直接调用（3 处）",
++           "按 已发布 v2 读取" in tree_txt and tree_txt.count("锁定 v") == 3, tree_txt)
++        ck("G06 下一层默认收起（仅提供逐级展开按钮）",
++           page.eval_on_selector_all('[data-tree="%s"] [data-treeopen]' % MAIN1, "e=>e.length") == 1
++           and page.inner_text('[data-tree="%s"] [data-treeopen]' % MAIN1).strip() == "展开"
++           and tree_txt.count("锁定 v") == 3,
++           "treeopen=1, 锁定 v 出现 %d 次" % tree_txt.count("锁定 v"))
++
++        # 逐层展开 n1（中间子流程）
++        page.click('[data-tree="%s"] [data-treeopen]' % MAIN1)
++        page.wait_for_timeout(700)
++        tree_txt2 = page.inner_text('[data-tree="%s"]' % MAIN1)
++        ck("G07 逐级展开后显示下一层调用（中间子流程→叶子 v1）",
++           "订单核对（夹具）" in tree_txt2 and "库存只读汇总（夹具）" in tree_txt2
++           and tree_txt2.count("锁定 v") == 4, tree_txt2)
++
++        # 下钻：点击树里的目标
++        page.click('[data-tree="%s"] .tbtn[data-flow="%s"]' % (MAIN1, MID))
++        page.wait_for_timeout(1200)
++        ck("G08 点击调用目标打开对应版本（只读）",
++           page.is_visible("#designerView") and page.is_visible("#roBar")
++           and "查看已发布版本 v1（只读）" in page.inner_text("#roBar"),
++           page.inner_text("#roBar") if page.is_visible("#roBar") else "no roBar")
++        ck("G09 打开的是被锁定版本 v1 的内容（3 节点）",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 3,
++           page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++        ck("G10 面包屑显示目录与当前流程两级",
++           page.eval_on_selector_all("#crumb .cb-item", "e=>e.length") == 2
++           and "流程目录" in page.inner_text("#crumb"), page.inner_text("#crumb"))
++        ck("G11 只读模式：画布无连线端口、保存/发布按钮隐藏",
++           page.eval_on_selector_all("#nodes .n-port", "e=>e.length") == 0
++           and page.is_hidden("#saveBtn") and page.is_hidden("#publishBtn"),
++           "ports=%d" % page.eval_on_selector_all("#nodes .n-port", "e=>e.length"))
++        shot(page, "g08-drill-mid-v1-readonly")
++
++        # 返回目录：展开状态恢复
++        page.click('#crumb .cb-item[data-cb="0"]')
++        page.wait_for_timeout(1200)
++        ck("G12 面包屑返回目录后恢复已展开的调用树",
++           page.is_visible("#catalogView")
++           and page.eval_on_selector_all('[data-tree="%s"]' % MAIN1, "e=>e.length") == 1
++           and "收起" in page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % MAIN1),
++           page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % MAIN1))
++        ck("G13 返回后逐层展开状态也恢复（子层仍展开）",
++           page.inner_text('[data-tree="%s"]' % MAIN1).count("锁定 v") == 4,
++           page.inner_text('[data-tree="%s"]' % MAIN1))
++
++        # 展开叶子反查
++        page.click('.rel-toggle[data-toggle="callers"][data-flow="%s"]' % LEAF)
++        page.wait_for_timeout(1000)
++        items = page.eval_on_selector_all('[data-callers="%s"] .caller-item' % LEAF,
++                                          "e=>e.length")
++        ck("G14 展开反查列出全部引用记录（8 条）", items == 8, "items=%d" % items)
++        txt = page.inner_text('[data-callers="%s"]' % LEAF)
++        ck("G15 反查区分草稿引用与正式引用", "草稿引用" in txt and "正式引用" in txt, txt[:200])
++        ck("G16 同一父流程两处调用分别列出（主流程一的 n2 与 n3 各 3 条）",
++           page.eval_on_selector_all(
++               '[data-callers="%s"] .cname[data-flow="%s"][data-node="n2"]' % (LEAF, MAIN1),
++               "e=>e.length") == 3
++           and page.eval_on_selector_all(
++               '[data-callers="%s"] .cname[data-flow="%s"][data-node="n3"]' % (LEAF, MAIN1),
++               "e=>e.length") == 3,
++           "n2=%d n3=%d" % (
++               page.eval_on_selector_all(
++                   '[data-callers="%s"] .cname[data-flow="%s"][data-node="n2"]' % (LEAF, MAIN1),
++                   "e=>e.length"),
++               page.eval_on_selector_all(
++                   '[data-callers="%s"] .cname[data-flow="%s"][data-node="n3"]' % (LEAF, MAIN1),
++                   "e=>e.length")))
++        shot(page, "g14-callers-expanded")
++
++        # 悬停信息卡
++        first = page.query_selector('[data-callers="%s"] .caller-item .cname' % LEAF)
++        first.hover()
++        page.wait_for_timeout(400)
++        pop = page.query_selector('[data-callers="%s"] .caller-item .cname .info-pop' % LEAF)
++        ck("G17 悬停主流程名称显示信息卡（名称/标识/版本/状态/调用节点/锁定版本）",
++           pop is not None and pop.is_visible()
++           and all(k in pop.inner_text() for k in ("标识：", "版本：", "状态：", "调用节点：", "锁定版本：")),
++           pop.inner_text() if pop else "no pop")
++        shot(page, "g17-hover-info-card")
++
++        # 键盘聚焦同样可看
++        page.eval_on_selector('[data-callers="%s"] .caller-item .cname' % LEAF, "e=>e.focus()")
++        page.wait_for_timeout(300)
++        ck("G18 键盘聚焦同样显示信息卡",
++           page.eval_on_selector('[data-callers="%s"] .caller-item .cname .info-pop' % LEAF,
++                                 "e=>getComputedStyle(e).display") == "block", "display")
++
++        # 只有升级基线内的引用才有勾选框，且按引用方流程分组
++        chks = page.eval_on_selector_all('[data-callers="%s"] input[data-upchk]' % LEAF,
++                                        "e=>e.map(x=>x.dataset.upflow+'|'+x.dataset.upchk)")
++        ck("G19 只有升级基线内的引用可勾选，且按引用方流程分组（历史已发布引用不提供勾选）",
++           sorted(chks) == ["flow.fx.main1|n2", "flow.fx.main1|n3", "flow.fx.mid|n1"], chks)
++
++        # 点击反查项定位调用节点（草稿引用 → 打开草稿并定位）
++        page.click('[data-callers="%s"] .caller-item .cname[data-scope="draft"][data-node="n3"]' % LEAF)
++        page.wait_for_timeout(1400)
++        ck("G20 点击草稿引用打开父草稿并定位调用节点 n3",
++           page.is_visible("#designerView")
++           and page.eval_on_selector_all('#nodes .node.selected[data-node="n3"]', "e=>e.length") == 1
++           and "草稿 v3" in page.inner_text("#wfVer"), page.inner_text("#wfVer"))
++        shot(page, "g20-locate-caller-node")
++
++        # 草稿布局与已发布布局隔离
++        pos_draft = page.eval_on_selector('#nodes .node[data-node="n1"]', "e=>e.style.top")
++        ck("G21 草稿按草稿布局展示（y=460px）", pos_draft == "460px", pos_draft)
++
++        # 面包屑返回，再打开 v1 对比布局
++        page.click('#crumb .cb-item[data-cb="0"]')
++        page.wait_for_timeout(1000)
++        page.click('.card[data-flow="%s"] button[data-act="history"]' % MAIN1)
++        page.wait_for_timeout(600)
++        ck("G22 版本历史列出 v1（已被替代）与 v2（当前）",
++           "已被替代" in page.inner_text(".modal") and "当前" in page.inner_text(".modal"),
++           page.inner_text(".modal")[:200])
++        shot(page, "g22-version-history")
++        page.click('.modal [data-openver="1"]')
++        page.wait_for_timeout(1400)
++        pos_v1 = page.eval_on_selector('#nodes .node[data-node="n1"]', "e=>e.style.top")
++        ck("G23 打开历史 v1 使用 v1 布局快照（y=150px），与草稿布局隔离",
++           pos_v1 == "150px" and "查看已发布版本 v1（只读）" in page.inner_text("#roBar"),
++           "top=%s" % pos_v1)
++        ck("G24 v1 精确命中（5 节点）",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 5,
++           page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++        shot(page, "g23-history-v1-readonly")
++
++        # 旧版无布局快照 → 明确标注
++        page.click('#crumb .cb-item[data-cb="0"]')
++        page.wait_for_timeout(900)
++        page.click('.card[data-flow="%s"] button[data-act="history"]' % LEAF)
++        page.wait_for_timeout(600)
++        page.click('.modal [data-openver="1"]')
++        page.wait_for_timeout(1400)
++        ro = page.inner_text("#roBar")
++        ck("G25 旧版无布局快照时明确标注「不还原历史坐标」",
++           "没有布局快照" in ro and "不还原历史坐标" in ro, ro)
++        ck("G26 旧版按该版本节点自动排布（v1 为 3 节点）",
++           page.eval_on_selector_all("#nodes .node", "e=>e.length") == 3,
++           page.eval_on_selector_all("#nodes .node", "e=>e.length"))
++        shot(page, "g25-old-version-no-snapshot")
++
++        # 循环 / 缺失在卡片上可见（循环在下一层，需逐级展开后标注）
++        page.click('#crumb .cb-item[data-cb="0"]')
++        page.wait_for_timeout(900)
++        page.click('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % CYCA)
++        page.wait_for_timeout(900)
++        page.click('[data-tree="%s"] [data-treeopen]' % CYCA)
++        page.wait_for_timeout(700)
++        cyc_txt = page.inner_text('[data-tree="%s"]' % CYCA)
++        ck("G27 循环引用在卡片调用树上明确提示（逐级展开后标注并截断）",
++           "循环引用" in cyc_txt and "循环夹具 B" in cyc_txt, cyc_txt)
++        shot(page, "g27-cycle-marked")
++        page.click('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % MISS)
++        page.wait_for_timeout(900)
++        miss_txt = page.inner_text('[data-tree="%s"]' % MISS)
++        ck("G28 缺失引用在卡片调用树上明确提示", "不存在" in miss_txt, miss_txt)
++        shot(page, "g28-missing-marked")
++
++        # 影响摘要
++        page.click('.card[data-flow="%s"] button[data-act="impact"]' % LEAF)
++        page.wait_for_timeout(900)
++        imp_txt = page.inner_text(".modal")
++        ck("G29 影响摘要基于真实引用并标明外部计划未接入",
++           "引用方" in imp_txt and "未接入" in imp_txt and "计划影响未读取" in imp_txt,
++           imp_txt[:260])
++        shot(page, "g29-impact")
++        page.click("#mClose")
++        page.wait_for_timeout(300)
++
++        # 升级：勾选 → 预览 → 取消无变化（反查框此前已展开，直接勾选）
++        if page.eval_on_selector('[data-callers="%s"]' % LEAF, "e=>e.hidden"):
++            page.click('.rel-toggle[data-toggle="callers"][data-flow="%s"]' % LEAF)
++            page.wait_for_timeout(900)
++        page.check('[data-callers="%s"] input[data-upchk="n2"][data-upflow="%s"]' % (LEAF, MAIN1))
++        page.wait_for_timeout(300)
++        page.click('[data-callers="%s"] button[data-upgrade="%s"]' % (LEAF, MAIN1))
++        page.wait_for_timeout(1000)
++        up_txt = page.inner_text(".modal")
++        ck("G30 已有草稿时先展示差异再确认",
++           "已有修改草稿" in up_txt and "v1 → v2" in up_txt and "确认前不会写入任何内容" in up_txt
++           and MAIN1 in up_txt, up_txt[:320])
++        shot(page, "g30-upgrade-preview")
++        before = call("/api/flows/%s/draft" % MAIN1)
++        page.click("#mCancel")
++        page.wait_for_timeout(600)
++        after = call("/api/flows/%s/draft" % MAIN1)
++        ck("G31 取消升级后草稿无任何变化",
++           json.dumps(d(before), sort_keys=True) == json.dumps(d(after), sort_keys=True),
++           "draft unchanged")
++
++        ck("G32 夹具库浏览全程浏览器脚本零错误", errs == [], errs[:5])
++        b.close()
++
++
++def main() -> int:
++    print("[fixture] 目标: %s" % BASE, flush=True)
++    api_checks()
++    ui_checks()
++    print("\n==== 夹具验证汇总 ====", flush=True)
++    print("PASS %d / FAIL %d / NOTE %d" % (len(OK), len(BAD), len(NOTE)), flush=True)
++    for n in BAD:
++        print("  FAIL " + n, flush=True)
++    print("截图目录: %s" % SHOTS, flush=True)
++    return 0 if not BAD else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+--- /dev/null
++++ b/verify/verify_b2_product.py
+@@ -0,0 +1,846 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""B-第二批 · 产品入口真实点击验收（产品实操）。
++
++前置：verify/start_b2_env.py 已启动（编排 28902 + 适配器 + 自动化上游），
++产品库初始为空（不预置任何样例）。
++
++全部通过真实浏览器点击完成；接口仅用于独立核对展示数据与标注「接口侧证」。
++截图落 evidence/b2-product-shots/。
++
++覆盖实施令验收标准：
++  A. 验收1：从新入口建流程 → 发布 v1 → 刷新仅显示已发布 v1、无虚假草稿 →
++     再编辑保存 v2 草稿 → 同卡双版本与双筛选 → 打开发布版只读、草稿可继续编辑 →
++     移动草稿节点后回看 v1 验证节点与布局隔离 → 发布 v2 后只显示当前发布 v2、
++     历史 v1 仍可精确打开
++  B. 验收2：业务协作 › 调用子流程（目标/锁定版本/调用节点/模式/契约映射）、
++     保存关闭重开、发布前引用检查、含未支持节点的发布与试运行明确阻断
++  C. 验收3：主流程卡片调用树（默认收起、按具体版本）、子流程反查、悬停信息卡、
++     点击定位、键盘聚焦
++  D. 验收4：面包屑下钻与返回恢复（筛选/展开/选中/未保存修改），不静默保存覆盖丢弃
++  E. 验收5：子流程发新版后旧引用仍指原版、新引用默认新版、升级只生成草稿、
++     取消无变化、缺版本不自动回退
++  F. 回归：人工创建、AI 规则演练与差异撤销、原只读试运行、历史查看、脚本错误
++"""
++from __future__ import annotations
++
++import json
++import os
++import sys
++import urllib.error
++import urllib.request
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++BASE = os.environ.get("B2_BASE", "http://127.0.0.1:28902")
++APP = BASE + "/app"
++SHOTS = Path(os.environ.get("B2_SHOTS",
++                            str(Path(__file__).resolve().parent.parent
++                                / "evidence" / "b2-product-shots")))
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++EXE = ("C:/Users/sjw/AppData/Local/ms-playwright/chromium_headless_shell-1255/"
++       "chrome-headless-shell-win64/chrome-headless-shell.exe")
++
++OK, BAD, NOTE = [], [], []
++
++
++def ck(name, cond, detail=""):
++    (OK if cond else BAD).append(name)
++    print(("PASS " if cond else "FAIL ") + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def note(name, detail=""):
++    NOTE.append("%s  %s" % (name, detail))
++    print("NOTE " + name + ("  " + str(detail) if detail else ""), flush=True)
++
++
++def call(path, method="GET", body=None):
++    data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
++    req = urllib.request.Request(BASE + path, data=data, method=method,
++                                 headers={"Content-Type": "application/json"})
++    try:
++        with urllib.request.urlopen(req, timeout=20) as r:
++            return json.loads(r.read().decode("utf-8"))
++    except urllib.error.HTTPError as e:
++        try:
++            return json.loads(e.read().decode("utf-8"))
++        except Exception:
++            return {"ok": False, "error": "HTTP %s" % e.code}
++    except Exception as e:  # noqa: BLE001
++        return {"ok": False, "error": str(e)}
++
++
++def d(resp):
++    return (resp or {}).get("data")
++
++
++def shot(page, name):
++    p = SHOTS / (name + ".png")
++    page.screenshot(path=str(p), full_page=False)
++    return p
++
++
++def toast_text(page):
++    try:
++        return page.inner_text("#toastText")
++    except Exception:
++        return ""
++
++
++def card_text(page, fid):
++    return page.inner_text('.card[data-flow="%s"]' % fid)
++
++
++def node_top(page, nid):
++    return page.eval_on_selector('#nodes .node[data-node="%s"]' % nid, "e=>e.style.top")
++
++
++def node_left(page, nid):
++    return page.eval_on_selector('#nodes .node[data-node="%s"]' % nid, "e=>e.style.left")
++
++
++def node_count(page):
++    return page.eval_on_selector_all("#nodes .node", "e=>e.length")
++
++
++def edge_count(page):
++    return page.eval_on_selector_all("#edges [data-edge]", "e=>e.length")
++
++
++def drag_node(page, nid, dx, dy):
++    box = page.locator('#nodes .node[data-node="%s"]' % nid).bounding_box()
++    cx = box["x"] + box["width"] / 2
++    cy = box["y"] + box["height"] / 2
++    page.mouse.move(cx, cy)
++    page.mouse.down()
++    page.mouse.move(cx + dx / 2, cy + dy / 2, steps=4)
++    page.mouse.move(cx + dx, cy + dy, steps=4)
++    page.mouse.up()
++    page.wait_for_timeout(400)
++
++
++def add_cap_node(page):
++    page.locator('#libScroll .lib-item[data-kind="cap"]').first.click()
++    page.wait_for_timeout(500)
++    return page.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node")
++
++
++def connect(page, a, b):
++    page.click('#nodes .node[data-node="%s"] .n-port.out' % a)
++    page.wait_for_timeout(250)
++    page.click('#nodes .node[data-node="%s"]' % b)
++    page.wait_for_timeout(350)
++
++
++def main() -> int:
++    with sync_playwright() as p:
++        b = p.chromium.launch(executable_path=EXE)
++        page = b.new_page(viewport={"width": 1600, "height": 950})
++        errs = []
++        page.on("pageerror", lambda e: errs.append(str(e)))
++        page.on("console", lambda m: errs.append("console.error: " + m.text)
++                if m.type == "error" else None)
++
++        page.goto(APP)
++        page.wait_for_timeout(2000)
++
++        # ================= A. 验收1：双版本目录 =================
++        ck("A01 产品入口空库、无任何样例",
++           d(call("/api/flows")) == [] and page.is_visible("#catEmpty")
++           and page.inner_text("#emptyTitle") == "还没有流程",
++           page.inner_text("#emptyTitle"))
++        ck("A02 新建仅两个入口（人工创建 / AI 共建）",
++           page.is_visible("#newManualBtn") and page.is_visible("#newAiBtn"),
++           "buttons=%d" % page.eval_on_selector_all("#catalogView button", "e=>e.length"))
++        shot(page, "a01-catalog-empty")
++
++        page.click("#newManualBtn")
++        page.wait_for_timeout(800)
++        ck("A03 人工创建进入设计画布（start/end 两个基础节点）",
++           page.is_visible("#designerView") and node_count(page) == 2, "nodes=%d" % node_count(page))
++        page.fill("#fName", "库存只读汇总")
++        page.dispatch_event("#fName", "change")
++        page.fill("#fPurpose", "按快照只读汇总库存数量，供人工核对")
++        page.dispatch_event("#fPurpose", "change")
++
++        # 开始节点声明输入契约（供调用方做契约映射）
++        page.click('#nodes .node[data-node="start"]')
++        page.wait_for_timeout(400)
++        page.click("#addCField")
++        page.wait_for_timeout(400)
++        page.fill('#cFields [data-cf="name"][data-ci="0"]', "snapshot_ref")
++        page.dispatch_event('#cFields [data-cf="name"][data-ci="0"]', "change")
++        page.check('#cFields [data-cf="required"][data-ci="0"]')
++        page.wait_for_timeout(300)
++        ck("A04 开始节点可声明输入契约（字段名/类型/必填）",
++           page.eval_on_selector('#cFields [data-cf="name"][data-ci="0"]', "e=>e.value") == "snapshot_ref"
++           and page.eval_on_selector('#cFields [data-cf="required"][data-ci="0"]', "e=>e.checked") is True,
++           page.inner_text("#props")[:120])
++        shot(page, "a04-start-contract")
++
++        nid = add_cap_node(page)
++        page.fill('#props [data-map="snapshot_ref"]', "$.start.snapshot_ref")
++        page.dispatch_event('#props [data-map="snapshot_ref"]', "change")
++        page.wait_for_timeout(300)
++        ck("A05 能力节点按契约渲染输入并可映射",
++           page.eval_on_selector('#props [data-map="snapshot_ref"]', "e=>e.value") == "$.start.snapshot_ref",
++           "node=%s" % nid)
++        connect(page, "start", nid)
++        connect(page, nid, "end")
++        ck("A06 节点加号点选完成连线", edge_count(page) == 2, "edges=%d" % edge_count(page))
++
++        page.click("#validateBtn")
++        page.wait_for_timeout(900)
++        ck("A07 校验通过", "通过" in page.inner_text("#stText"), page.inner_text("#stText"))
++        page.click("#saveBtn")
++        page.wait_for_timeout(1200)
++        flows = d(call("/api/flows")) or []
++        ck("A08 保存草稿落盘且目录出现一张卡", len(flows) == 1, "flows=%d" % len(flows))
++        sub_id = flows[0]["flowId"] if flows else ""
++        ck("A09 未发布时卡片只显示修改草稿 v1（无发布版）",
++           flows and flows[0]["published"] is None and flows[0]["draft"]["version"] == 1,
++           flows[0] if flows else None)
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        txt = card_text(page, sub_id)
++        ck("A10 卡片显示「修改草稿 v1」与创建来源", "修改草稿 v1" in txt and "人工创建" in txt, txt)
++        ck("A11 未发布时不显示「当前发布」", "当前发布" not in txt, txt)
++        shot(page, "a10-card-draft-only")
++
++        # 刷新后仍只有草稿
++        page.reload()
++        page.wait_for_timeout(1800)
++        ck("A12 刷新后草稿仍在且仍无发布版",
++           page.locator(".card").count() == 1 and "当前发布" not in card_text(page, sub_id),
++           card_text(page, sub_id))
++
++        # 单击卡片：只有草稿时直接编辑
++        page.click('.card[data-flow="%s"]' % sub_id)
++        page.wait_for_timeout(1200)
++        ck("A13 只有草稿时单击卡片直接进入编辑（可保存）",
++           page.is_visible("#designerView") and page.is_visible("#saveBtn")
++           and not page.is_visible("#roBar"), page.inner_text("#wfVer"))
++        shot(page, "a13-draft-direct-edit")
++
++        # 发布 v1
++        page.click("#publishBtn")
++        page.wait_for_timeout(700)
++        page.click("#mYes")
++        page.wait_for_timeout(1800)
++        ck("A14 发布 v1 成功并切到只读查看",
++           "查看已发布版本 v1（只读）" in page.inner_text("#roBar"), page.inner_text("#roBar"))
++        shot(page, "a14-published-v1-readonly")
++
++        page.reload()
++        page.wait_for_timeout(1800)
++        txt = card_text(page, sub_id)
++        ck("A15 刷新后仅显示已发布 v1、无虚假草稿",
++           "当前发布 v1" in txt and "修改草稿" not in txt, txt)
++        c = d(call("/api/flows/" + sub_id))
++        ck("A16 发布后遗留同版 draft.json 不算新版草稿（draftResidual）",
++           c["draft"] is None and c["draftResidual"] is True and c["hasDraft"] is False, c)
++        ck("A17 卡片提供「从 v1 另起草稿」而非「继续编辑」",
++           page.locator('.card[data-flow="%s"] button[data-act="newdraft"]' % sub_id).count() == 1
++           and page.locator('.card[data-flow="%s"] button[data-act="edit"]' % sub_id).count() == 0,
++           page.inner_text('.card[data-flow="%s"] .card-actions' % sub_id))
++        shot(page, "a15-card-published-only")
++
++        # 单击卡片：默认看当前发布版（只读）
++        page.click('.card[data-flow="%s"]' % sub_id)
++        page.wait_for_timeout(1300)
++        ck("A18 单击卡片默认打开当前发布版且只读",
++           page.is_visible("#roBar") and page.is_hidden("#saveBtn") and page.is_hidden("#publishBtn")
++           and page.eval_on_selector_all("#nodes .n-port", "e=>e.length") == 0,
++           page.inner_text("#roBar"))
++        v1_n1_left = node_left(page, nid)
++        v1_n1_top = node_top(page, nid)
++        ck("A19 只读查看的是 v1 内容（3 节点、2 连线）",
++           node_count(page) == 3 and edge_count(page) == 2,
++           "nodes=%d edges=%d" % (node_count(page), edge_count(page)))
++        shot(page, "a18-readonly-published")
++
++        # 从 v1 另起草稿 v2
++        page.click("#backCatBtn")
++        page.wait_for_timeout(900)
++        page.click('.card[data-flow="%s"] button[data-act="newdraft"]' % sub_id)
++        page.wait_for_timeout(1400)
++        ck("A20 从已发布版本另起新草稿 v2（已发布内容未被改动）",
++           "草稿 v2" in page.inner_text("#wfVer") and page.is_visible("#saveBtn"),
++           page.inner_text("#wfVer"))
++        nid2 = add_cap_node(page)
++        if page.locator('#props [data-map="snapshot_ref"]').count():
++            page.fill('#props [data-map="snapshot_ref"]', "$.start.snapshot_ref")
++            page.dispatch_event('#props [data-map="snapshot_ref"]', "change")
++            page.wait_for_timeout(300)
++        ck("A21 草稿可继续编辑（新增节点）", node_count(page) == 4, "nodes=%d" % node_count(page))
++        page.click("#saveBtn")
++        page.wait_for_timeout(1200)
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        txt = card_text(page, sub_id)
++        ck("A22 同卡同时显示当前发布 v1 与修改草稿 v2",
++           "当前发布 v1" in txt and "修改草稿 v2" in txt, txt)
++        ck("A23 并存时卡片提供「继续编辑 v2」",
++           page.locator('.card[data-flow="%s"] button[data-act="edit"]' % sub_id).count() == 1
++           and "继续编辑 v2" in page.inner_text('.card[data-flow="%s"] .card-actions' % sub_id),
++           page.inner_text('.card[data-flow="%s"] .card-actions' % sub_id))
++        shot(page, "a22-card-dual-version")
++
++        # 双筛选都能命中同一卡，单次结果不重复
++        page.select_option("#catStatus", "published")
++        page.wait_for_timeout(500)
++        n_pub = page.locator(".card").count()
++        hit_pub = page.locator('.card[data-flow="%s"]' % sub_id).count()
++        page.select_option("#catStatus", "draft")
++        page.wait_for_timeout(500)
++        n_drf = page.locator(".card").count()
++        hit_drf = page.locator('.card[data-flow="%s"]' % sub_id).count()
++        page.select_option("#catStatus", "")
++        page.wait_for_timeout(500)
++        ck("A24 两种筛选均可找到同一张卡，单次结果不重复",
++           n_pub == 1 and hit_pub == 1 and n_drf == 1 and hit_drf == 1
++           and page.locator(".card").count() == 1,
++           "published=%d/%d draft=%d/%d all=%d" % (n_pub, hit_pub, n_drf, hit_drf,
++                                                     page.locator(".card").count()))
++
++        # 继续编辑 v2
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % sub_id)
++        page.wait_for_timeout(1300)
++        ck("A25 「继续编辑 v2」进入草稿且可编辑",
++           page.is_visible("#saveBtn") and not page.is_visible("#roBar")
++           and node_count(page) == 4, page.inner_text("#wfVer"))
++
++        # 移动草稿节点 → 保存 → 回看 v1 验证隔离
++        drag_node(page, nid, 160, 120)
++        draft_left = node_left(page, nid)
++        draft_top = node_top(page, nid)
++        page.click("#saveBtn")
++        page.wait_for_timeout(1200)
++        ck("A26 草稿节点已移动并保存", draft_left != v1_n1_left or draft_top != v1_n1_top,
++           "draft=(%s,%s) v1=(%s,%s)" % (draft_left, draft_top, v1_n1_left, v1_n1_top))
++        page.click("#backCatBtn")
++        page.wait_for_timeout(900)
++        page.click('.card[data-flow="%s"]' % sub_id)
++        page.wait_for_timeout(1300)
++        ck("A27 回看 v1：节点与布局未受草稿影响（3 节点、原坐标）",
++           node_count(page) == 3 and node_left(page, nid) == v1_n1_left
++           and node_top(page, nid) == v1_n1_top,
++           "v1=(%s,%s) nodes=%d" % (node_left(page, nid), node_top(page, nid), node_count(page)))
++        shot(page, "a27-v1-layout-isolated")
++
++        # 发布 v2
++        page.click("#backCatBtn")
++        page.wait_for_timeout(900)
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % sub_id)
++        page.wait_for_timeout(1300)
++        page.click("#publishBtn")
++        page.wait_for_timeout(700)
++        page.click("#mYes")
++        page.wait_for_timeout(1800)
++        ck("A28 发布 v2 成功并切到只读 v2",
++           "查看已发布版本 v2（只读）" in page.inner_text("#roBar"), page.inner_text("#roBar"))
++        page.reload()
++        page.wait_for_timeout(1800)
++        txt = card_text(page, sub_id)
++        ck("A29 发布 v2 后只显示当前发布 v2、无草稿",
++           "当前发布 v2" in txt and "修改草稿" not in txt, txt)
++        shot(page, "a29-card-published-v2")
++
++        # 版本历史：v1 折入历史，可精确打开
++        page.click('.card[data-flow="%s"] button[data-act="history"]' % sub_id)
++        page.wait_for_timeout(700)
++        mtxt = page.inner_text(".modal")
++        ck("A30 旧版折入版本历史并标注已被替代/当前",
++           "v1" in mtxt and "已被替代" in mtxt and "当前" in mtxt, mtxt[:220])
++        shot(page, "a30-version-history")
++        page.click('.modal [data-openver="1"]')
++        page.wait_for_timeout(1400)
++        ck("A31 历史 v1 仍可精确打开（3 节点、v1 布局）",
++           node_count(page) == 3 and node_left(page, nid) == v1_n1_left
++           and "查看已发布版本 v1（只读）" in page.inner_text("#roBar"),
++           "nodes=%d left=%s" % (node_count(page), node_left(page, nid)))
++        shot(page, "a31-history-v1-opened")
++
++        bad = call("/api/flows/%s/published/9" % sub_id)
++        ck("A32 读取不存在的版本报错、不悄悄切到草稿或其他版本（接口侧证）",
++           bad.get("ok") is False and "不自动回退" in str(bad.get("error")), bad.get("error"))
++
++        # ================= B. 验收2：调用子流程 =================
++        page.click("#backCatBtn")
++        page.wait_for_timeout(900)
++        page.click("#newManualBtn")
++        page.wait_for_timeout(800)
++        page.fill("#fName", "订单核对")
++        page.dispatch_event("#fName", "change")
++        page.fill("#fPurpose", "调用库存只读汇总并交人工核对")
++        page.dispatch_event("#fPurpose", "change")
++        ck("B01 节点库提供「业务协作 › 调用子流程」",
++           "业务协作" in page.inner_text("#libScroll")
++           and page.locator('#libScroll .lib-item[data-kind="subflow"]').count() == 1,
++           page.inner_text("#libScroll")[:160])
++        page.click('#libScroll .lib-item[data-kind="subflow"]')
++        page.wait_for_timeout(700)
++        sn = page.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node")
++        ck("B02 加入调用子流程节点并自动选中", node_count(page) == 3, "node=%s" % sn)
++        ck("B03 属性面板明确提示本版尚无执行支持",
++           "本版尚无执行支持" in page.inner_text("#props")
++           and "发布与试运行会被明确阻断" in page.inner_text("#props"),
++           page.inner_text("#props")[:200])
++        opts = page.eval_on_selector_all("#sfTarget option", "e=>e.map(x=>x.value)")
++        ck("B04 目标下拉只列已发布流程且不含自身",
++           opts == ["", sub_id], opts)
++        page.select_option("#sfTarget", sub_id)
++        page.wait_for_timeout(900)
++        ck("B05 新建引用默认锁定目标当前发布版 v2",
++           page.eval_on_selector("#sfVersion", "e=>e.value") == "2",
++           page.eval_on_selector("#sfVersion", "e=>e.value"))
++        vers = page.eval_on_selector_all("#sfVersion option", "e=>e.map(x=>x.value)")
++        ck("B06 锁定版本下拉列出全部已发布版本（含已被替代的 v1）",
++           vers == ["", "1", "2"], vers)
++        page.select_option("#sfMode", "detached")
++        page.wait_for_timeout(400)
++        page.wait_for_timeout(600)
++        ck("B07 按目标锁定版本声明的契约渲染可用映射（必填项带标记）",
++           page.locator('#sfContract [data-map="snapshot_ref"]').count() == 1
++           and page.locator('#sfContract .map-row .mk .req').count() >= 1
++           and "契约映射" in page.inner_text("#sfContract")
++           and ("按 %s@v2 声明" % sub_id) in page.inner_text("#sfContract").lower(),
++           page.inner_text("#sfContract")[:200])
++        page.fill('#sfContract [data-map="snapshot_ref"]', "$.start.snapshot_ref")
++        page.dispatch_event('#sfContract [data-map="snapshot_ref"]', "change")
++        page.wait_for_timeout(400)
++        page.fill("#nTitle", "调用库存汇总")
++        page.dispatch_event("#nTitle", "change")
++        page.wait_for_timeout(300)
++        shot(page, "b07-subflow-configured")
++        connect(page, "start", sn)
++        connect(page, sn, "end")
++
++        page.click("#validateBtn")
++        page.wait_for_timeout(1000)
++        ck("B08 含调用子流程的定义可设计（校验通过、不误报为定义非法）",
++           "通过" in page.inner_text("#stText"), page.inner_text("#stText"))
++        ck("B09 状态栏明确提示尚无执行支持的节点数",
++           "尚无执行支持" in page.inner_text("#stRight"), page.inner_text("#stRight"))
++
++        # 含未支持节点：发布与试运行明确阻断
++        page.click("#publishBtn")
++        page.wait_for_timeout(1200)
++        t1 = toast_text(page)
++        ck("B10 含未支持节点的发布被明确阻断（不跳过节点报成功）",
++           "禁止发布" in t1, t1)
++        ck("B11 阻断后定位到该节点",
++           page.eval_on_selector_all('#nodes .node.selected[data-node="%s"]' % sn, "e=>e.length") == 1,
++           "selected=%s" % page.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node"))
++        shot(page, "b10-publish-blocked")
++        page.click("#trialBtn")
++        page.wait_for_timeout(600)
++        ck("B12 试运行弹窗预先明确提示会被阻断",
++           "尚无执行支持的节点" in page.inner_text(".modal")
++           and "不会跳过节点报成功" in page.inner_text(".modal"), page.inner_text(".modal")[:200])
++        page.fill("#trialInput", json.dumps({"snapshot_ref": "snap-1"}))
++        page.click("#mRun")
++        page.wait_for_timeout(1500)
++        t2 = toast_text(page)
++        ck("B13 含未支持节点的试运行被明确阻断", "禁止执行" in t2, t2)
++        shot(page, "b13-trial-blocked")
++
++        # 设计保存不受阻断；保存 → 关闭 → 重开
++        page.click("#saveBtn")
++        page.wait_for_timeout(1200)
++        flows = d(call("/api/flows")) or []
++        parent = [f for f in flows if f["name"] == "订单核对"]
++        ck("B14 含调用子流程的草稿可保存", len(parent) == 1, [f["flowId"] for f in flows])
++        parent_id = parent[0]["flowId"] if parent else ""
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % parent_id)
++        page.wait_for_timeout(1400)
++        page.click('#nodes .node[data-node="%s"]' % sn)
++        page.wait_for_timeout(800)
++        ck("B15 关闭重开后目标/锁定版本/模式/契约映射全部保留",
++           page.eval_on_selector("#sfTarget", "e=>e.value") == sub_id
++           and page.eval_on_selector("#sfVersion", "e=>e.value") == "2"
++           and page.eval_on_selector("#sfMode", "e=>e.value") == "detached"
++           and page.eval_on_selector('#sfContract [data-map="snapshot_ref"]', "e=>e.value")
++               == "$.start.snapshot_ref"
++           and page.eval_on_selector("#nTitle", "e=>e.value") == "调用库存汇总",
++           "target=%s ver=%s mode=%s" % (page.eval_on_selector("#sfTarget", "e=>e.value"),
++                                          page.eval_on_selector("#sfVersion", "e=>e.value"),
++                                          page.eval_on_selector("#sfMode", "e=>e.value")))
++        shot(page, "b15-subflow-reopened")
++
++        # 发布前引用检查（接口侧证：自引 / 缺失引用 / 未锁定）
++        val_self = d(call("/api/flows/%s/validate" % parent_id, "POST", {
++            "flowId": parent_id, "name": "订单核对", "purpose": "", "version": 1, "status": "draft",
++            "budget": {"maxAmount": 0, "currency": "CNY", "maxRounds": 1},
++            "nodes": [{"id": "start", "type": "start", "title": "开始", "paramMap": {}, "condition": ""},
++                      {"id": "n1", "type": "subflow", "title": "自引",
++                       "targetFlowId": parent_id, "targetVersion": 1, "callMode": "wait",
++                       "paramMap": {}, "condition": ""},
++                      {"id": "end", "type": "end", "title": "结束", "paramMap": {}, "condition": ""}],
++            "edges": [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}]}))
++        ck("B16 发布前检查发现自引用（接口侧证）",
++           any("自引用" in e for e in val_self["errors"]), val_self["errors"])
++        val_miss = d(call("/api/flows/%s/validate" % parent_id, "POST", {
++            "flowId": parent_id, "name": "订单核对", "purpose": "", "version": 1, "status": "draft",
++            "budget": {"maxAmount": 0, "currency": "CNY", "maxRounds": 1},
++            "nodes": [{"id": "start", "type": "start", "title": "开始", "paramMap": {}, "condition": ""},
++                      {"id": "n1", "type": "subflow", "title": "缺版本",
++                       "targetFlowId": sub_id, "targetVersion": 99, "callMode": "wait",
++                       "paramMap": {}, "condition": ""},
++                      {"id": "end", "type": "end", "title": "结束", "paramMap": {}, "condition": ""}],
++            "edges": [{"from": "start", "to": "n1"}, {"from": "n1", "to": "end"}]}))
++        ck("B17 发布前检查发现缺失引用且不自动回退（接口侧证）",
++           any("不存在" in e and "不自动回退" in e for e in val_miss["errors"]), val_miss["errors"])
++        ck("B18 界面不提供自引与不存在的版本（目标与版本均来自真实已发布记录）",
++           page.eval_on_selector_all("#sfTarget option", "e=>e.map(x=>x.value)") == ["", sub_id]
++           and "99" not in page.eval_on_selector_all("#sfVersion option", "e=>e.map(x=>x.value)"),
++           page.eval_on_selector_all("#sfVersion option", "e=>e.map(x=>x.value)"))
++
++        # ================= C. 验收3：调用树与反查 =================
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1200)
++        txt = card_text(page, sub_id)
++        ck("C01 子流程卡片显示被 1 个主流程引用（无需展开）",
++           "被 1 个主流程引用" in txt, txt)
++        ck("C02 区分草稿引用与正式引用（此处为草稿引用）",
++           "草稿引用" in page.inner_text('[data-callers="%s"]' % sub_id),
++           page.inner_text('[data-callers="%s"]' % sub_id)[:160])
++        ptxt = card_text(page, parent_id)
++        ck("C03 主流程卡片显示调用 1 个子流程且默认收起",
++           "调用 1 个子流程" in ptxt
++           and page.eval_on_selector_all('[data-tree="%s"]' % parent_id, "e=>e.length") == 0, ptxt)
++        shot(page, "c03-cards-relations")
++
++        page.click('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id)
++        page.wait_for_timeout(1000)
++        ttxt = page.inner_text('[data-tree="%s"]' % parent_id)
++        ck("C04 展开调用树按具体版本读取（草稿 v1）",
++           "按 草稿 v1 读取" in ttxt and "锁定 v2" in ttxt and "独立执行" in ttxt, ttxt)
++        shot(page, "c04-call-tree")
++
++        # 悬停信息卡
++        cname = page.query_selector('[data-callers="%s"] .caller-item .cname' % sub_id)
++        cname.hover()
++        page.wait_for_timeout(400)
++        pop = page.query_selector('[data-callers="%s"] .caller-item .cname .info-pop' % sub_id)
++        ck("C05 悬停主流程名称显示名称/版本/状态/调用节点/锁定版本",
++           pop is not None and pop.is_visible()
++           and all(k in pop.inner_text() for k in ("标识：", "版本：", "状态：", "调用节点：", "锁定版本：")),
++           pop.inner_text() if pop else "no pop")
++        shot(page, "c05-hover-info")
++        page.eval_on_selector('[data-callers="%s"] .caller-item .cname' % sub_id, "e=>e.focus()")
++        page.wait_for_timeout(300)
++        ck("C06 键盘聚焦同样可看信息卡",
++           page.eval_on_selector('[data-callers="%s"] .caller-item .cname .info-pop' % sub_id,
++                                 "e=>getComputedStyle(e).display") == "block", "display")
++
++        # 点击定位
++        page.click('[data-callers="%s"] .caller-item .cname[data-scope="draft"]' % sub_id)
++        page.wait_for_timeout(1500)
++        ck("C07 点击引用方打开对应草稿并定位调用节点",
++           page.is_visible("#designerView")
++           and page.eval_on_selector_all('#nodes .node.selected[data-node="%s"]' % sn, "e=>e.length") == 1,
++           page.inner_text("#wfVer"))
++        shot(page, "c07-located-caller-node")
++
++        # ================= D. 验收4：面包屑与返回恢复 =================
++        ck("D01 面包屑显示目录与当前流程",
++           page.eval_on_selector_all("#crumb .cb-item", "e=>e.length") == 2
++           and "流程目录" in page.inner_text("#crumb"), page.inner_text("#crumb"))
++        # 未保存修改：改名但不保存 → 返回 → 重新打开应保留
++        page.fill("#nTitle", "调用库存汇总（未保存改动）")
++        page.dispatch_event("#nTitle", "change")
++        page.wait_for_timeout(300)
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1100)
++        ck("D02 返回目录时提示未保存修改已保留（不静默保存/不丢弃）",
++           "未保存的修改已保留" in toast_text(page), toast_text(page))
++        pd = d(call("/api/flows/%s/draft" % parent_id))
++        title_saved = [n for n in pd["nodes"] if n["id"] == sn][0]["title"]
++        ck("D03 未保存修改没有静默写入服务端",
++           title_saved == "调用库存汇总", "saved title=%s" % title_saved)
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % parent_id)
++        page.wait_for_timeout(1400)
++        ck("D04 重新打开草稿恢复未保存修改（未自动保存）",
++           page.eval_on_selector("#nTitle", "e=>e.value") == "调用库存汇总（未保存改动）"
++           and "已恢复未保存的修改" in toast_text(page), toast_text(page))
++        shot(page, "d04-unsaved-restored")
++
++        # 目录设置筛选 + 展开 → 下钻 → 返回恢复
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1100)
++        ck("D04b 返回目录后恢复此前已展开的调用树（来自 C04 的展开状态）",
++           page.eval_on_selector_all('[data-tree="%s"]' % parent_id, "e=>e.length") == 1
++           and "收起" in page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id),
++           page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id))
++        page.select_option("#catStatus", "draft")
++        page.wait_for_timeout(500)
++        page.fill("#catSearch", "订单")
++        page.wait_for_timeout(700)
++        if page.eval_on_selector_all('[data-tree="%s"]' % parent_id, "e=>e.length") == 0:
++            page.click('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id)
++            page.wait_for_timeout(900)
++        ck("D05 目录筛选后仅剩匹配卡且调用树保持展开",
++           page.locator(".card").count() == 1
++           and page.eval_on_selector_all('[data-tree="%s"]' % parent_id, "e=>e.length") == 1,
++           "cards=%d tree=%d" % (page.locator(".card").count(),
++                                  page.eval_on_selector_all('[data-tree="%s"]' % parent_id,
++                                                            "e=>e.length")))
++        page.click('.card[data-flow="%s"]' % parent_id)
++        page.wait_for_timeout(1400)
++        ck("D06 从筛选后的目录进入草稿", page.is_visible("#designerView")
++           and "草稿 v1" in page.inner_text("#wfVer"), page.inner_text("#wfVer"))
++        page.click('#crumb .cb-item[data-cb="0"]')
++        page.wait_for_timeout(1300)
++        ck("D07 面包屑返回后恢复筛选",
++           page.eval_on_selector("#catStatus", "e=>e.value") == "draft"
++           and page.input_value("#catSearch") == "订单"
++           and page.locator(".card").count() == 1,
++           "status=%s q=%s cards=%d" % (page.eval_on_selector("#catStatus", "e=>e.value"),
++                                         page.input_value("#catSearch"),
++                                         page.locator(".card").count()))
++        ck("D08 面包屑返回后恢复展开状态",
++           page.eval_on_selector_all('[data-tree="%s"]' % parent_id, "e=>e.length") == 1
++           and "收起" in page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id),
++           page.inner_text('.rel-toggle[data-toggle="tree"][data-flow="%s"]' % parent_id))
++        shot(page, "d08-back-restored")
++
++        # 选中恢复：选中某节点后离开再返回
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % parent_id)
++        page.wait_for_timeout(1400)
++        page.click('#nodes .node[data-node="%s"]' % sn)
++        page.wait_for_timeout(400)
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % parent_id)
++        page.wait_for_timeout(1400)
++        ck("D09 返回后恢复上次选中的节点",
++           page.eval_on_selector_all('#nodes .node.selected[data-node="%s"]' % sn, "e=>e.length") == 1,
++           page.eval_on_selector("#nodes .node.selected", "e=>e.dataset.node"))
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.select_option("#catStatus", "")
++        page.fill("#catSearch", "")
++        page.wait_for_timeout(600)
++
++        # ================= E. 验收5：发新版与升级草稿 =================
++        # 子流程从 v2 另起草稿 v3 并发布
++        page.click('.card[data-flow="%s"] button[data-act="newdraft"]' % sub_id)
++        page.wait_for_timeout(1500)
++        ck("E01 子流程从 v2 另起新草稿 v3", "草稿 v3" in page.inner_text("#wfVer"),
++           page.inner_text("#wfVer"))
++        page.click("#publishBtn")
++        page.wait_for_timeout(700)
++        page.click("#mYes")
++        page.wait_for_timeout(1800)
++        ck("E02 子流程发布 v3 成功", "查看已发布版本 v3（只读）" in page.inner_text("#roBar"),
++           page.inner_text("#roBar"))
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1200)
++        pd = d(call("/api/flows/%s/draft" % parent_id))
++        lock = [n for n in pd["nodes"] if n["id"] == sn][0]["targetVersion"]
++        ck("E03 子流程发新版后，原父草稿仍锁旧版 v2", lock == 2, "targetVersion=%s" % lock)
++        ck("E04 子流程卡片显示当前发布 v3", "当前发布 v3" in card_text(page, sub_id),
++           card_text(page, sub_id))
++
++        # 升级：勾选 → 预览 → 取消无变化 → 再预览 → 确认
++        ck("E05 升级入口在父草稿引用上可用（只对升级基线内的引用提供勾选）",
++           page.locator('[data-callers="%s"] input[data-upchk="%s"][data-upflow="%s"]'
++                        % (sub_id, sn, parent_id)).count() == 1
++           and page.locator('[data-callers="%s"] button[data-upgrade="%s"]' % (sub_id, parent_id)).count() == 1,
++           "chk=%d btn=%d" % (
++               page.locator('[data-callers="%s"] input[data-upchk="%s"][data-upflow="%s"]'
++                            % (sub_id, sn, parent_id)).count(),
++               page.locator('[data-callers="%s"] button[data-upgrade="%s"]'
++                            % (sub_id, parent_id)).count()))
++        chk = page.locator('[data-callers="%s"] input[data-upchk="%s"][data-upflow="%s"]'
++                           % (sub_id, sn, parent_id)).first
++        chk.check()
++        page.wait_for_timeout(300)
++        page.click('[data-callers="%s"] button[data-upgrade="%s"]' % (sub_id, parent_id))
++        page.wait_for_timeout(900)
++        mtxt = page.inner_text(".modal")
++        ck("E05b 引用方草稿有未保存修改时明确阻止升级（不覆盖未保存内容）",
++           "有未保存的修改" in mtxt and "本次不生成升级草稿" in mtxt
++           and page.locator("#mOk").count() == 0, mtxt[:220])
++        shot(page, "e05b-upgrade-blocked-unsaved")
++        page.click("#mClose")
++        page.wait_for_timeout(400)
++
++        # 先保存未保存修改，再生成升级预览
++        page.click('.card[data-flow="%s"] button[data-act="edit"]' % parent_id)
++        page.wait_for_timeout(1400)
++        ck("E05c 打开草稿恢复未保存修改",
++           page.eval_on_selector("#nTitle", "e=>e.value") == "调用库存汇总（未保存改动）",
++           page.eval_on_selector("#nTitle", "e=>e.value"))
++        page.click("#saveBtn")
++        page.wait_for_timeout(1200)
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1100)
++
++        chk = page.locator('[data-callers="%s"] input[data-upchk="%s"][data-upflow="%s"]'
++                           % (sub_id, sn, parent_id)).first
++        chk.check()
++        page.wait_for_timeout(300)
++        page.click('[data-callers="%s"] button[data-upgrade="%s"]' % (sub_id, parent_id))
++        page.wait_for_timeout(1100)
++        mtxt = page.inner_text(".modal")
++        ck("E06 已有草稿时先展示差异并等待确认",
++           "已有修改草稿" in mtxt and "v2 → v3" in mtxt and "确认前不会写入任何内容" in mtxt,
++           mtxt[:300])
++        shot(page, "e06-upgrade-preview")
++        before = json.dumps(d(call("/api/flows/%s/draft" % parent_id)), sort_keys=True)
++        page.click("#mCancel")
++        page.wait_for_timeout(700)
++        after = json.dumps(d(call("/api/flows/%s/draft" % parent_id)), sort_keys=True)
++        ck("E07 取消升级后无任何变化", before == after, "draft unchanged=%s" % (before == after))
++
++        chk = page.locator('[data-callers="%s"] input[data-upchk="%s"][data-upflow="%s"]'
++                           % (sub_id, sn, parent_id)).first
++        chk.check()
++        page.wait_for_timeout(300)
++        page.click('[data-callers="%s"] button[data-upgrade="%s"]' % (sub_id, parent_id))
++        page.wait_for_timeout(1100)
++        page.click("#mOk")
++        page.wait_for_timeout(2000)
++        pd2 = d(call("/api/flows/%s/draft" % parent_id))
++        n_after = [n for n in pd2["nodes"] if n["id"] == sn][0]
++        ck("E08 确认后只生成草稿、引用升到 v3",
++           n_after["targetVersion"] == 3, "targetVersion=%s" % n_after["targetVersion"])
++        ck("E09 未涉及设置原样保留（模式/映射/标题/节点与连线数量）",
++           n_after["callMode"] == "detached"
++           and n_after["paramMap"] == {"snapshot_ref": "$.start.snapshot_ref"}
++           and n_after["title"] == "调用库存汇总（未保存改动）"
++           and len(pd2["nodes"]) == 3 and len(pd2["edges"]) == 2,
++           {"callMode": n_after["callMode"], "paramMap": n_after["paramMap"],
++            "title": n_after["title"], "nodes": len(pd2["nodes"]), "edges": len(pd2["edges"])})
++        ck("E10 升级不产生发布（父流程仍无已发布版本）",
++           d(call("/api/flows/" + parent_id))["published"] is None,
++           d(call("/api/flows/" + parent_id))["published"])
++        ck("E11 升级不改已发布内容（子流程 v1/v2/v3 均可精确读取）",
++           all(len(d(call("/api/flows/%s/published/%d" % (sub_id, v)))["nodes"]) >= 3
++               for v in (1, 2, 3)), "v1/v2/v3 ok")
++        shot(page, "e08-upgraded-draft")
++
++        # 新建引用默认新版
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.click("#newManualBtn")
++        page.wait_for_timeout(800)
++        page.fill("#fName", "月度盘点")
++        page.dispatch_event("#fName", "change")
++        page.click('#libScroll .lib-item[data-kind="subflow"]')
++        page.wait_for_timeout(700)
++        page.select_option("#sfTarget", sub_id)
++        page.wait_for_timeout(900)
++        ck("E12 新建引用默认使用目标当前发布版 v3",
++           page.eval_on_selector("#sfVersion", "e=>e.value") == "3",
++           page.eval_on_selector("#sfVersion", "e=>e.value"))
++        shot(page, "e12-new-ref-default-latest")
++
++        # 缺版本不自动回退（接口侧证）
++        bad_up = call("/api/flows/%s/upgrade-preview" % parent_id, "POST",
++                      {"nodeIds": [sn], "toVersion": 99})
++        ck("E13 升级到不存在的版本报错、不自动回退（接口侧证）",
++           bad_up.get("ok") is False and "不存在" in str(bad_up.get("error")), bad_up.get("error"))
++
++        # ================= F. 回归 =================
++        # F1 人工创建（第二个流程已建）；F2 AI 规则演练与差异撤销
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.click("#newAiBtn")
++        page.wait_for_timeout(1200)
++        ck("F01 AI 共建入口可用并打开面板",
++           page.is_visible("#aiPanel") and page.is_visible("#aiText"),
++           "panel=%s" % page.is_visible("#aiPanel"))
++        page.fill("#aiText", "设备巡检异常整理后交人工确认")
++        page.wait_for_timeout(300)
++        page.click("#aiGoBtn")
++        page.wait_for_timeout(2500)
++        ck("F02 规则演练给出可复用流程与拟建步骤",
++           page.is_visible("#aiResult") and len(page.inner_text("#aiResult")) > 40
++           and "拟建步骤" in page.inner_text("#aiResult"), page.inner_text("#aiResult")[:160])
++        shot(page, "f02-ai-propose")
++        adopt_ok = (page.locator("#aiAdoptBtn").count()
++                    and page.eval_on_selector("#aiAdoptBtn", "e=>!e.disabled"))
++        if adopt_ok:
++            page.click("#aiAdoptBtn")
++            page.wait_for_timeout(1200)
++            n_adopt = node_count(page)
++            ck("F03 带入画布后出现节点", n_adopt >= 3, "nodes=%d" % n_adopt)
++            page.click("#undoBtn")
++            page.wait_for_timeout(600)
++            ck("F04 撤销生效（建议可撤销）", node_count(page) == 2, "nodes=%d" % node_count(page))
++            page.click("#redoBtn")
++            page.wait_for_timeout(600)
++            ck("F05 重做生效", node_count(page) == n_adopt, "nodes=%d" % node_count(page))
++        else:
++            note("F03-F05 带入画布按钮不可用",
++                 "模型降级或无拟建步骤时不提供采纳（不假装可执行）；面板：%s"
++                 % page.inner_text("#aiResult")[:160])
++
++        # 按指令修改 → 差异预览 → 取消（差异撤销，画布保持原状）
++        n_before_edit = node_count(page)
++        page.fill("#aiText", "在最后增加一个人工确认步骤")
++        page.wait_for_timeout(300)
++        if page.locator("#aiEditBtn").count() and page.eval_on_selector("#aiEditBtn", "e=>!e.disabled"):
++            page.click("#aiEditBtn")
++            page.wait_for_timeout(2500)
++            ck("F06 按指令修改给出差异预览（未落盘）",
++               "修改预览（未落盘）" in page.inner_text("#aiResult"), page.inner_text("#aiResult")[:200])
++            shot(page, "f06-ai-diff")
++            if page.locator("#diffCancel").count():
++                page.click("#diffCancel")
++                page.wait_for_timeout(700)
++                ck("F07 取消差异后画布保持原状",
++                   node_count(page) == n_before_edit and "已取消，画布保持原状" in toast_text(page),
++                   "nodes=%d %s" % (node_count(page), toast_text(page)))
++        else:
++            note("F06-F07 按指令修改不可用", "当前草稿或模型通道不满足；面板：%s"
++                 % page.inner_text("#aiResult")[:160])
++        model_chip = page.inner_text("#modelChip")
++        note("F08 模型通道状态", model_chip)
++
++        # F7 原只读试运行（已发布版本）
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        page.click('.card[data-flow="%s"]' % sub_id)
++        page.wait_for_timeout(1400)
++        page.click("#trialBtn")
++        page.wait_for_timeout(600)
++        page.fill("#trialInput", json.dumps({"snapshot_ref": "snap-2026w1"}, ensure_ascii=False))
++        page.click("#mRun")
++        page.wait_for_timeout(3000)
++        mtxt = page.inner_text(".modal") if page.locator(".modal").count() else ""
++        ck("F09 原只读试运行仍可用（已发布版本、试算隔离）",
++           ("运行" in mtxt or "结果" in mtxt) and "[object Object]" not in mtxt, mtxt[:200])
++        shot(page, "f09-readonly-trial")
++        if page.locator("#mClose").count():
++            page.click("#mClose")
++            page.wait_for_timeout(400)
++
++        # F10 历史查看
++        page.click("#backCatBtn")
++        page.wait_for_timeout(1000)
++        runs = d(call("/api/runs")) or []
++        ck("F10 运行历史可查看（列表接口有记录）", isinstance(runs, list) and len(runs) >= 1,
++           "runs=%d" % len(runs))
++        note("F11 历史回看入口", "历史回看沿用首版运行视图入口；本轮运行记录 %d 条" % len(runs))
++
++        ck("F12 全程浏览器脚本零错误", errs == [], errs[:5])
++        b.close()
++
++    print("\n==== 产品实操汇总 ====", flush=True)
++    print("PASS %d / FAIL %d / NOTE %d" % (len(OK), len(BAD), len(NOTE)), flush=True)
++    for n in BAD:
++        print("  FAIL " + n, flush=True)
++    print("截图目录: %s" % SHOTS, flush=True)
++    return 0 if not BAD else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())

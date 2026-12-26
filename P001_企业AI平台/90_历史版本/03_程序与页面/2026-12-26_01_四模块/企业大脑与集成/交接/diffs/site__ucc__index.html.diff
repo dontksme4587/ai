@@ -1,0 +1,8 @@
+--- 00-基线/site/ucc/index.html
++++ 运行副本/site/ucc/index.html
+@@ -29,4 +29,5 @@
+ <script src="assets/ui-joint-trace.js"></script>
+ <script src="assets/app.js"></script>
++<script src="assets/supply-seed.js"></script>
+ </body>
+ </html>

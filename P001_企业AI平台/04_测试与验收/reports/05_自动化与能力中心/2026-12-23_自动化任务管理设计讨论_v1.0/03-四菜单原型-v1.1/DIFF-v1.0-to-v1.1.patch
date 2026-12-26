@@ -1,0 +1,156 @@
+--- 03-四菜单原型-v1.0/assets/styles.css
++++ 03-四菜单原型-v1.1/assets/styles.css
+@@ -308,2 +308,5 @@
+   .cal-grid.week, .cal-grid.month { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+ }
++
++/* v1.1：真实只读回查结果 JSON 展示 */
++pre.json { margin: 4px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; background: #f7f9fc; border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-height: 220px; overflow: auto; }
+--- 03-四菜单原型-v1.0/assets/ui-runs.js
++++ 03-四菜单原型-v1.1/assets/ui-runs.js
+@@ -235,9 +235,21 @@
+   /* ---------------- 操作号回查 ---------------- */
+   function renderLookup() {
+-    let h = '<div class="note info">按稳定操作号回查原作业（沿用基线口径）：写作业须提供匹配的授权引用。</div>' +
++    const rc = A.real.cfg();
++    let h = '<div class="note info"><b>本地模拟回查（演示数据）</b>：按稳定操作号回查本页演示记录（沿用基线口径），写作业须提供匹配的授权引用。本区块不连接任何服务。</div>' +
+       '<div class="row" style="margin-top:8px">' +
+       '<input class="input" style="width:320px" data-uk="lk.op" placeholder="操作号，例如 op-…">' +
+       '<input class="input" style="width:220px" data-uk="lk.auth" placeholder="授权引用（写作业必填）">' +
+-      '<button class="btn primary" data-act="lookup-go">回查</button></div><div id="lookup-out" style="margin-top:10px"></div>';
++      '<button class="btn primary" data-act="lookup-go">回查</button></div><div id="lookup-out" style="margin-top:10px"></div>' +
++      '<div class="card" style="margin-top:16px" id="rk-card">' +
++      '<div class="row"><b>真实只读回查（v3 隔离服务）</b><span class="badge b-teal">仅 GET 只读</span><span class="grow"></span>' +
++      '<span class="small muted">按操作号回查原作业；不写库、不重试、不补发、不伪造记录</span></div>' +
++      '<div class="row" style="margin-top:8px">' +
++      '<label class="field"><span>v3 隔离服务地址</span><input class="input" style="width:280px" data-uk="rk.url" value="' + esc(rc.baseUrl) + '" placeholder="http://127.0.0.1:端口"></label>' +
++      '<button class="btn small" data-act="rk-probe">检测服务</button><span id="rk-probe-out" class="small muted"></span></div>' +
++      '<div class="row" style="margin-top:8px">' +
++      '<input class="input" style="width:320px" data-uk="rk.op" placeholder="操作号，例如 fr-…（隔离作业回查）">' +
++      '<input class="input" style="width:220px" data-uk="rk.auth" placeholder="授权引用（写作业必填；只读作业可空）">' +
++      '<button class="btn primary" data-act="rk-go">真实只读回查</button></div>' +
++      '<div id="rk-out" style="margin-top:10px"></div></div>';
+     return h;
+   }
+@@ -473,3 +485,106 @@
+       '</div><div class="row" style="margin-top:8px"><button class="btn small" data-act="run-open" data-id="' + esc(r.id) + '">打开详情</button></div></div>';
+   };
++
++  /* ---------- 真实只读回查（v3 隔离服务）：只读、不回退模拟、不写本地状态 ---------- */
++  function realKeyVal(k, v) {
++    return '<dt>' + esc(k) + '</dt><dd class="mono small">' + esc(v === '' || v === null || v === undefined ? '（空）' : String(v)) + '</dd>';
++  }
++
++  A.actions['rk-probe'] = function () {
++    const el = document.querySelector('[data-uk="rk.url"]');
++    const url = el ? el.value : '';
++    const out = document.getElementById('rk-probe-out');
++    A.real.setCfg({ baseUrl: url });
++    if (out) out.textContent = '检测中…';
++    A.real.probe(url).then(function (r) {
++      if (!out) return;
++      if (r.ok) {
++        out.innerHTML = '<span class="badge b-green" data-rk-probe="online">服务在线</span> ' +
++          '<span class="mono small">api_base=' + esc(r.health.api_base || r.base) + '</span> ' +
++          '<span class="small muted">时区 ' + esc(r.health.timezone || '') + '</span>';
++      } else {
++        out.innerHTML = '<span class="badge b-red" data-rk-probe="unavailable">服务不可用</span> ' +
++          '<span class="small" style="color:var(--red)">' + esc(r.message) + '</span>';
++      }
++    });
++  };
++
++  function renderRealLookup(res) {
++    const out = document.getElementById('rk-out');
++    if (!out) return;
++    const head = '<div class="small muted">来源：真实 v3 隔离服务只读回查 · ' + esc(res.base || '') + ' · 未回退本地模拟数据</div>';
++    if (!res.ok) {
++      let extra = '';
++      if (res.kind === 'not_found') {
++        extra = '<div class="small muted" style="margin-top:6px">真实回查未命中任何记录：未创建本地模拟记录，未发送任何写请求、重试或补发。触发记录与纯判断不产生作业，查无记录属正常。</div>';
++      } else if (res.kind === 'unavailable') {
++        extra = '<div class="small muted" style="margin-top:6px">真实模式不回退本地模拟数据；请恢复 v3 隔离服务后重新回查。</div>';
++      } else if (res.kind === 'forbidden') {
++        extra = '<div class="small muted" style="margin-top:6px">写作业须提供匹配的授权引用；本页只读，不会自动重发或重试。</div>';
++      }
++      const cls = (res.kind === 'unavailable') ? 'err' : (res.kind === 'not_found' || res.kind === 'forbidden' ? 'warn' : 'info');
++      out.innerHTML = head + '<div class="note ' + cls + '" data-rk-result="' + esc(res.kind) + '" style="margin-top:6px"><b>' + esc(res.code || res.kind) + '</b>：' + esc(res.message) + '</div>' + extra;
++      return;
++    }
++    const d = res.data || {}, id = d.identity || {}, job = d.job || {}, result = d.result || {};
++    const events = d.events || [];
++    const status = job.status || result.status || '';
++    const biz = job.biz_result || result.biz_result || '';
++    const receipt = result.receipt || null;
++    const output = result.output;
++    const evidence = result.evidence || {};
++    const errCode = result.error_code || job.error_code || '';
++    const errMsg = result.error_message || '';
++    let h = head + '<div class="card" style="margin-top:6px" data-rk-result="found">' +
++      '<div class="row">' + ui.jobStatusBadge(status) + ui.bizBadge(biz) +
++      '<span class="mono small">' + esc(id.operation_id || res.operationId) + '</span>' +
++      '<span class="grow"></span><span class="small muted">执行状态与业务结果分列</span></div>';
++    if (status === 'unknown') {
++      h += '<div class="note warn" style="margin-top:6px" data-rk-unknown="1"><b>结果未知</b>：仅只读查看。核实前禁止自动重发、重试、补跑；请按原操作号反查下游回执后再处理。</div>';
++    }
++    if (status === 'failed' || errCode) {
++      h += '<div class="note err" style="margin-top:6px"><b>执行异常</b>：' + esc(errCode || 'error') + ' ' + esc(errMsg) + '</div>';
++    }
++    h += '<div class="kv" style="margin-top:8px">' +
++      realKeyVal('operation_id（操作号）', id.operation_id) +
++      realKeyVal('job_id（作业号）', id.job_id) +
++      realKeyVal('flow_run_id（流程实例）', id.flow_run_id) +
++      realKeyVal('step_id（节点）', id.step_id) +
++      realKeyVal('shard_id（分片）', id.shard_id) +
++      realKeyVal('round_no（轮次）', id.round_no === 0 ? '0' : id.round_no) +
++      realKeyVal('模板 / 版本', (id.template_id || '') + ' @ ' + (id.template_version || '')) +
++      realKeyVal('模式 mode', id.mode) +
++      realKeyVal('input_digest', id.input_digest) +
++      realKeyVal('执行状态 status', status + (status === 'unknown' ? '（待核实，不自动重发）' : '')) +
++      realKeyVal('业务结果 biz_result', biz) +
++      realKeyVal('回执 receipt', receipt ? (receipt.receipt_id || JSON.stringify(receipt)) + (receipt.biz_status ? '（' + receipt.biz_status + '）' : '') : '—（无业务入账回执）') +
++      '</div>';
++    if (output !== null && output !== undefined) {
++      h += '<div class="small muted" style="margin-top:8px">实际输出 output</div><pre class="json">' + esc(JSON.stringify(output, null, 2)) + '</pre>';
++    }
++    if (evidence && Object.keys(evidence).length) {
++      h += '<div class="small muted" style="margin-top:8px">证据 evidence</div><pre class="json">' + esc(JSON.stringify(evidence, null, 2)) + '</pre>';
++    }
++    if (events.length) {
++      h += '<div class="small muted" style="margin-top:8px">事件（按 event_no）</div><div class="table-wrap"><table class="table"><thead><tr><th>event_no</th><th>status</th><th>biz_result</th><th>note</th></tr></thead><tbody>' +
++        events.map(function (e) {
++          return '<tr><td class="mono small">' + esc(e.event_no) + '</td><td>' + esc(e.status) + '</td><td>' + esc(e.biz_result) + '</td><td class="small">' + esc(e.note || '') + '</td></tr>';
++        }).join('') + '</tbody></table></div>';
++    }
++    h += '</div>';
++    out.innerHTML = h;
++  }
++
++  A.actions['rk-go'] = function () {
++    const urlEl = document.querySelector('[data-uk="rk.url"]');
++    const opEl = document.querySelector('[data-uk="rk.op"]');
++    const authEl = document.querySelector('[data-uk="rk.auth"]');
++    const out = document.getElementById('rk-out');
++    const url = urlEl ? urlEl.value : '';
++    const op = opEl ? opEl.value : '';
++    const auth = authEl ? authEl.value : '';
++    A.real.setCfg({ baseUrl: url });
++    if (out) out.innerHTML = '<div class="small muted">真实只读回查中…</div>';
++    A.real.lookup(url, op, auth).then(function (res) { renderRealLookup(res); });
++  };
+ })();
+--- 03-四菜单原型-v1.0/index.html
++++ 03-四菜单原型-v1.1/index.html
+@@ -4,5 +4,5 @@
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>自动化任务管理 · 四菜单交互原型 v1.0（隔离副本）</title>
++<title>自动化任务管理 · 四菜单交互原型 v1.1（运行回查接真实隔离服务 · 独立副本）</title>
+ <link rel="stylesheet" href="assets/styles.css">
+ </head>
+@@ -25,4 +25,5 @@
+ <script src="assets/domain-task.js"></script>
+ <script src="assets/domain-run.js"></script>
++<script src="assets/real-lookup.js"></script>
+ <script src="assets/demo.js"></script>
+ <script src="assets/ui-shell.js"></script>

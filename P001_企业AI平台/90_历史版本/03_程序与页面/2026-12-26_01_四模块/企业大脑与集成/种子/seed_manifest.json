@@ -1,0 +1,108 @@
+{
+  "note": "种子为可恢复构造物，均来自 00-基线只读资料 + 派工/05 活动样本（只读）；非真实生产数据；返工 v2 口径：W39–W50、模拟时钟 2026-09-28 起（W40 默认）、活动主动感知、同源快照与同 trace。",
+  "sources": [
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\00-基线\\雷神产销平衡(2).md",
+      "sha256": "0ab02e088449b18b1928075af26fcd72419527da8563c61cb78aa62d2a0a6321"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\00-基线\\雷神产销协同工作台数据字典及演示样本.xlsx",
+      "sha256": "96615e6ec95f36fad7409b3c252f852ccca7abb75bad868f69af20abef820192"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\00-基线\\supply-local-1218.zip",
+      "sha256": "70e8beee76a593950914beded4966a23324f98bbae99ae2296d7ce408e0fe858"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\00-基线\\策略字段.json",
+      "sha256": "c9a18a9cd53e34d0a3fd478089f9af786436e20885489fd680e294fc99a7d770"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\派工\\05_活动样本.json",
+      "sha256": "0fa3fbe18d8f50201772b6d617bd7cc4dc160f8a3ddab2597d325418aed85c35",
+      "readonly_source": true
+    }
+  ],
+  "generated": [
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\种子\\seed_playback_entries.json",
+      "sha256": "583f9aa80ceb9ce772ad97e010ecdce0bf3bc3ae126798628727c2e25662068b"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\种子\\initial_state.json",
+      "sha256": "2a25ee2168e867e81734afa75d4fe6fdc17e2273dc55beafe6bc068ce23f403b"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\种子\\upstream_seed.json",
+      "sha256": "29d968f54ad53fa86f99f977664c58251b43f6ab8e7ea51263153479cda6ee25"
+    },
+    {
+      "file": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\种子\\活动样本.json",
+      "sha256": "87d157b6edb06bbcd85742557c00684b6d47e350d80eeb4f4b3cbdc17f04fe99"
+    }
+  ],
+  "playback_entries": 4,
+  "schema_version": 2,
+  "weeks": [
+    "2026-W39",
+    "2026-W40",
+    "2026-W41",
+    "2026-W42",
+    "2026-W43",
+    "2026-W44",
+    "2026-W45",
+    "2026-W46",
+    "2026-W47",
+    "2026-W48",
+    "2026-W49",
+    "2026-W50"
+  ],
+  "clock_default": "2026-09-28T10:00:00+08:00",
+  "scenarios": {
+    "promo": {
+      "product": "ZERO 18",
+      "material": "10000003",
+      "plant": "1200",
+      "vendor": "20000003"
+    },
+    "trial": {
+      "product": "ZERO Air 15",
+      "material": "10000005",
+      "plant": "1100",
+      "vendor": "20000003"
+    }
+  },
+  "target_week": {
+    "promo": "2026-W46",
+    "trial": "2026-W44"
+  },
+  "activity_sample": {
+    "simulated": true,
+    "as_of": "2026-09-28",
+    "marketing_events_ztt": [
+      {
+        "app_scope": "thunderobot_supply_balance_ztt",
+        "event_id": "DEMO-2026-1111",
+        "event_name": "2026 双十一大促及延续周",
+        "start_date": "2026-11-09",
+        "end_date": "2026-11-22",
+        "grade": "S",
+        "status": "已批准"
+      }
+    ],
+    "event_materials_ztt": [
+      {
+        "app_scope": "thunderobot_supply_balance_ztt",
+        "event_id": "DEMO-2026-1111",
+        "material": "10000003",
+        "description": "ZERO 18",
+        "plant": "1200",
+        "vendor": "20000003",
+        "position": "核心主推",
+        "channel": "电商",
+        "discount_pct": null,
+        "target_qty": null
+      }
+    ]
+  }
+}

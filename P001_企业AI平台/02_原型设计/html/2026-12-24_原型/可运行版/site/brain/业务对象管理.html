@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+<!-- offline-demo adapter (auto-injected by build_offline.py) --><link rel="stylesheet" href="../../shared.css"><script src="../../shared.js"></script><script src="../../offline/offline-data.js"></script><script src="../../offline/offline-core.js"></script><script src="../../offline/offline-api.js"></script><script src="../../offline/offline-boot.js"></script>
+
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>业务对象管理 · 企业 AI 策略平台</title>
+  <link rel="stylesheet" href="./assets/ingest.css">
+  <link rel="stylesheet" href="./assets/bizobject.css">
+</head>
+<body>
+  <header id="siteHeader"></header>
+
+  <main>
+    <div class="row">
+      <h1>业务对象管理</h1>
+      <span class="muted wide">定义业务身份、属性与来源映射</span>
+      <button class="primary push" type="button" id="newObjBtn">＋ 新建对象</button>
+    </div>
+    <div id="note" role="status"></div>
+    <div id="alertBar" role="alert">
+      <span class="alert-msg"></span>
+      <button id="retryBtn" type="button">重试</button>
+    </div>
+
+    <div class="grid">
+      <aside id="side"></aside>
+      <div>
+        <div class="bar">
+          <h2 id="heading"></h2>
+          <small id="counts"></small>
+          <div class="seg push" id="views"></div>
+        </div>
+        <div id="tools" class="bar">
+          <input type="search" id="query" placeholder="搜索对象或属性" aria-label="搜索对象或属性">
+          <select aria-label="状态" id="state">
+            <option>全部状态</option><option>草稿</option><option>已发布</option><option>已停用</option>
+          </select>
+          <select aria-label="创建方式" id="way">
+            <option>全部创建方式</option><option>人工创建</option><option>AI 创建</option><option>AI 反向创建</option>
+          </select>
+          <select aria-label="映射状态" id="src">
+            <option>全部映射状态</option><option>已完整映射</option><option>部分映射</option><option>未映射</option>
+          </select>
+          <button class="link" type="button" id="clearFilters">清除筛选</button>
+        </div>
+        <div id="cards"></div>
+      </div>
+    </div>
+  </main>
+
+  <button id="orb" aria-label="AI 助手" aria-expanded="false" title="点击对话 · 拖动调整位置"><span>AI</span></button>
+  <div id="chat" hidden role="region" aria-label="AI 对话">
+    <div id="grip" class="row">
+      <b>AI 助手</b><small>规则演示 · 未接模型</small>
+      <button class="link push" aria-label="收起对话" type="button" id="chatClose">−</button>
+    </div>
+    <div id="messages" aria-live="polite"></div>
+    <form class="row" id="talk">
+      <input id="say" aria-label="输入指令" placeholder="查找、创建或修改对象…" maxlength="120">
+      <button class="primary" type="submit">发送</button>
+    </form>
+    <div id="resize" title="拖动调整大小"></div>
+  </div>
+
+  <dialog id="drawer">
+    <header><h2 id="caption"></h2><button class="push" type="button" id="drawerClose">关闭</button></header>
+    <div id="content"><div id="pane"></div></div>
+  </dialog>
+
+  <footer class="foot-notes">
+    <h3>当前使用范围</h3>
+    <ul>
+      <li>AI 大模型建议：当前为规则交互，未接模型；AI 反向创建由策略共建发起，本阶段未接入（返回未接说明）。</li>
+      <li>跨来源实体归并 / 数据治理：本阶段不做；同一业务属性可映射多个数据对象，各映射独立保留来源、适用范围与版本，不设来源优先级。</li>
+      <li>业务模型关系与下游引用影响：未接业务模型/引用服务，无法判断下游引用。</li>
+      <li>统计聚合：归指标域。</li>
+      <li>删除对象 / 分组：本批不提供。</li>
+      <li>快照物化取数：业务对象不执行实体化，预览来自数据对象发布版本快照的分来源样例。</li>
+    </ul>
+  </footer>
+
+  <script src="./assets/platform-nav.js"></script>
+  <script src="./assets/bizobject.js"></script>
+<link rel="stylesheet" href="./assets/style9.css"><link rel="stylesheet" href="./assets/nav8.css?v=2"><script src="./assets/nav8.js?v=2"></script></body>
+</html>

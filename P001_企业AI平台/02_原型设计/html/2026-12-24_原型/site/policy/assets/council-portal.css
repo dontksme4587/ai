@@ -1,0 +1,775 @@
+/* ============================================================================
+ * 任务 23B · 共策台首页与门户交互
+ * 文件：assets/council-portal.css
+ * 作用域：仅 .cp23-root 及其后代（具名空间 cp23-，不与平台既有类名冲突）
+ * 视觉：严格按负责人原件（浅暖渐变、留白、玻璃卡、呼吸主按钮、抽屉与弹层）
+ * ==========================================================================*/
+
+.cp23-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f7f6f2;
+  color: #1f2937;
+  --cp23-ink: #1e3041;
+  --cp23-ink-2: #3f5468;
+  --cp23-mute: #8494a4;
+  --cp23-mute-2: #93a2b1;
+  --cp23-line: rgba(180, 195, 210, 0.35);
+  --cp23-brand: #2f4c6b;
+  --cp23-brand-2: #3f6287;
+}
+
+.cp23-root,
+.cp23-root *,
+.cp23-root *::before,
+.cp23-root *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.cp23-root button {
+  font-family: inherit;
+}
+
+/* 氛围光斑 */
+.cp23-root .cp23-ambient {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.5;
+}
+
+.cp23-root .cp23-ambient.a { width: 420px; height: 420px; left: -120px; top: 10%; background: #dbeafe; }
+.cp23-root .cp23-ambient.b { width: 380px; height: 380px; right: -80px; top: 5%; background: #fde8c8; }
+.cp23-root .cp23-ambient.c { width: 460px; height: 460px; left: 40%; bottom: -180px; background: #d9efe4; }
+
+/* 极窄导航栏 62px */
+.cp23-root .cp23-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 62px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  border-right: 1px solid var(--cp23-line);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 6px;
+}
+
+.cp23-root .cp23-rail-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #2d4a6f, #3f6287);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 8px;
+  box-shadow: 0 8px 18px rgba(45, 75, 110, 0.25);
+}
+
+.cp23-root .cp23-rail-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  color: #64788c;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.15s;
+}
+
+.cp23-root .cp23-rail-btn:hover { background: #eef4fb; color: #2f4c6b; }
+.cp23-root .cp23-rail-btn.active { background: #e8f1fc; color: #1d4ed8; }
+.cp23-root .cp23-rail-btn:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+.cp23-root .cp23-tip {
+  position: absolute;
+  left: 48px;
+  background: #1e3041;
+  color: #fff;
+  font-size: 10px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.15s;
+  z-index: 120;
+}
+
+.cp23-root .cp23-rail-btn:hover .cp23-tip { opacity: 1; }
+.cp23-root .cp23-rail-spacer { flex: 1; }
+
+.cp23-root .cp23-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e07a5f;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.cp23-root .cp23-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d6e2ee, #b7c8d9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #42566b;
+  margin-bottom: 6px;
+  border: none;
+}
+
+button.cp23-avatar { cursor: pointer; }
+button.cp23-avatar:hover { filter: brightness(1.04); }
+
+/* 外壳 */
+.cp23-root .cp23-shell {
+  position: absolute;
+  left: 62px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.cp23-root .cp23-home {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease;
+  z-index: 10;
+}
+
+.cp23-root .cp23-home.leaving {
+  opacity: 0;
+  transform: scale(0.985);
+  filter: blur(4px);
+  pointer-events: none;
+}
+
+.cp23-root .cp23-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(1.015);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: #f7f6f2;
+}
+
+.cp23-root .cp23-scene.entering {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+/* sceneHost：必须稳定，不由 update 替换 */
+.cp23-root .cp23-scenehost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 首页顶栏 */
+.cp23-root .cp23-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 28px 0;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp23-root .cp23-brand { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.cp23-root .cp23-brand-text h1 { font-size: 13.5px; font-weight: 600; color: #1f3447; }
+.cp23-root .cp23-brand-text span { font-size: 10.5px; color: #8a99a8; display: block; }
+
+.cp23-root .cp23-domain-pill {
+  font-size: 10.5px;
+  color: var(--cp23-brand-2);
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(170, 190, 210, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.cp23-root .cp23-top-right { display: flex; align-items: center; gap: 8px; }
+
+.cp23-root .cp23-quiet-btn {
+  border: 1px solid rgba(120, 140, 160, 0.25);
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(8px);
+  color: #516273;
+  font-size: 11.5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cp23-root .cp23-quiet-btn:hover { background: #fff; }
+.cp23-root .cp23-quiet-btn:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+/* 起手区 */
+.cp23-root .cp23-stage { max-width: 1080px; margin: 0 auto; padding: 44px 26px 80px; }
+.cp23-root .cp23-opening { text-align: center; max-width: 700px; margin: 0 auto 38px; }
+
+.cp23-root .cp23-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #7b8ea0;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(150, 170, 190, 0.22);
+  padding: 5px 11px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+  backdrop-filter: blur(6px);
+}
+
+.cp23-root .cp23-opening h2 { font-size: 29px; line-height: 1.35; font-weight: 560; color: #1c2d3d; margin-bottom: 10px; }
+.cp23-root .cp23-opening h2 em { font-style: normal; color: #3b6389; }
+.cp23-root .cp23-opening p { font-size: 12.5px; color: #7f8f9f; line-height: 1.7; max-width: 500px; margin: 0 auto 22px; }
+
+.cp23-root .cp23-seed-box {
+  max-width: 640px;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 24px 60px -28px rgba(45, 65, 85, 0.28);
+  border-radius: 22px;
+  padding: 15px 17px 13px;
+  text-align: left;
+}
+
+.cp23-root .cp23-seed-label { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--cp23-mute-2); margin-bottom: 7px; gap: 8px; }
+.cp23-root .cp23-seed-label span { display: inline-flex; align-items: center; gap: 5px; }
+
+.cp23-root .cp23-seed-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  resize: none;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--cp23-ink);
+  min-height: 60px;
+}
+
+.cp23-root .cp23-seed-input::placeholder { color: #b3bfca; }
+
+.cp23-root .cp23-seed-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 9px;
+  margin-top: 7px;
+  border-top: 1px dashed rgba(160, 180, 200, 0.28);
+  flex-wrap: wrap;
+}
+
+.cp23-root .cp23-seed-hint { font-size: 10.5px; color: #9aa9b8; display: flex; align-items: center; gap: 5px; }
+
+/* 呼吸主按钮：唯一深色实心主按钮，无箭头 */
+.cp23-root .cp23-start {
+  position: relative;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(135deg, #2c4866, #3f6287);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  padding: 9px 23px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px -6px rgba(45, 75, 110, 0.42);
+  animation: cp23Breathe 2.8s ease-in-out infinite;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.cp23-root .cp23-start::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 1.5px solid rgba(63, 98, 135, 0.45);
+  pointer-events: none;
+  animation: cp23Ring 2.8s ease-in-out infinite;
+}
+
+.cp23-root .cp23-start:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 14px 30px -6px rgba(45, 75, 110, 0.55);
+  animation-play-state: paused;
+}
+
+.cp23-root .cp23-start:hover::after { animation-play-state: paused; }
+.cp23-root .cp23-start:active { transform: scale(0.97); }
+.cp23-root .cp23-start:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 3px; }
+
+@keyframes cp23Breathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 8px 20px -6px rgba(45, 75, 110, 0.38), 0 0 0 0 rgba(63, 98, 135, 0.22); }
+  50% { transform: scale(1.045); box-shadow: 0 16px 34px -6px rgba(45, 75, 110, 0.58), 0 0 0 10px rgba(63, 98, 135, 0); }
+}
+
+@keyframes cp23Ring {
+  0%, 100% { transform: scale(1); opacity: 0.65; }
+  50% { transform: scale(1.16); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp23-root .cp23-start,
+  .cp23-root .cp23-start::after { animation: none; }
+  .cp23-root .cp23-home,
+  .cp23-root .cp23-scene { transition: none; }
+}
+
+/* 底册轻胶囊：首页唯一文字状态入口（左下） */
+.cp23-root .cp23-pill-status {
+  position: absolute;
+  left: 26px;
+  bottom: 22px;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(190, 210, 230, 0.45);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 10.5px;
+  color: #6f8294;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 8px 20px -14px rgba(35, 55, 75, 0.25);
+  transition: 0.15s;
+}
+
+.cp23-root .cp23-pill-status:hover { background: rgba(255, 255, 255, 0.88); color: #3f5871; }
+.cp23-root .cp23-pill-status b { color: #4f657b; font-weight: 550; }
+.cp23-root .cp23-pill-status .cp23-warn-ico { color: #d47a5a; display: inline-flex; }
+
+/* 半成品卡片 */
+.cp23-root .cp23-section-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 1020px;
+  margin: 46px auto 14px;
+  padding: 0 4px;
+  flex-wrap: wrap;
+}
+
+.cp23-root .cp23-section-caption h3 { font-size: 12.5px; font-weight: 500; color: #6c7d8e; display: flex; align-items: center; gap: 6px; }
+.cp23-root .cp23-caption-note { font-size: 10.5px; color: #a0aebb; }
+
+.cp23-root .cp23-grid { max-width: 1020px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+.cp23-root .cp23-card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 19px;
+  padding: 18px 18px 16px;
+  cursor: pointer;
+  transition: 0.22s;
+  box-shadow: 0 14px 34px -18px rgba(45, 65, 85, 0.18);
+  overflow: hidden;
+  min-height: 188px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.cp23-root .cp23-card:hover { transform: translateY(-5px); background: rgba(255, 255, 255, 0.92); box-shadow: 0 24px 48px -22px rgba(45, 65, 85, 0.3); }
+.cp23-root .cp23-card:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 2px; }
+
+.cp23-root .cp23-card .cp23-glow { position: absolute; width: 130px; height: 130px; border-radius: 50%; filter: blur(40px); opacity: 0.45; right: -40px; top: -30px; }
+.cp23-root .cp23-glow.blue { background: #cfe1f7; }
+.cp23-root .cp23-glow.warm { background: #f8e3c9; }
+.cp23-root .cp23-glow.sage { background: #d3ecdf; }
+
+.cp23-root .cp23-card-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; position: relative; z-index: 1; }
+
+.cp23-root .cp23-state-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: #738596; }
+.cp23-root .cp23-state-dot i { width: 6px; height: 6px; border-radius: 50%; background: #7ea9d6; box-shadow: 0 0 0 3px rgba(126, 169, 214, 0.16); display: inline-block; }
+.cp23-root .cp23-card-hint { font-size: 10.5px; color: #7e9ab5; white-space: nowrap; }
+
+.cp23-root .cp23-card h4 { font-size: 15px; font-weight: 600; color: var(--cp23-ink); line-height: 1.45; margin-bottom: 7px; position: relative; z-index: 1; }
+.cp23-root .cp23-whisper { font-size: 11.5px; line-height: 1.65; color: #687a8c; margin-bottom: 9px; position: relative; z-index: 1; }
+.cp23-root .cp23-whisper b { color: #3d6388; font-weight: 500; }
+.cp23-root .cp23-card-bottom { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: #94a3b1; padding-top: 9px; border-top: 1px solid rgba(170, 190, 210, 0.18); position: relative; z-index: 1; }
+
+.cp23-root .cp23-empty-note { max-width: 1020px; margin: 0 auto; font-size: 11px; color: #a6b3bf; padding: 0 4px; }
+
+/* 遮罩 */
+.cp23-root .cp23-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 84;
+  background: rgba(35, 55, 75, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.22s;
+}
+
+.cp23-root .cp23-mask.open { opacity: 1; pointer-events: auto; }
+
+/* 展开导航（左覆盖抽屉） */
+.cp23-root .cp23-navdrawer {
+  position: absolute;
+  left: 62px;
+  top: 0;
+  bottom: 0;
+  width: 236px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(18px);
+  border-right: 1px solid rgba(190, 210, 230, 0.4);
+  z-index: 86;
+  transform: translateX(-105%);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 18px 0 50px -30px rgba(35, 55, 75, 0.3);
+}
+
+.cp23-root .cp23-navdrawer.open { transform: translateX(0); }
+
+.cp23-root .cp23-drawer-head {
+  padding: 16px 14px 10px;
+  border-bottom: 1px solid #eef2f6;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cp23-root .cp23-drawer-head h3 { font-size: 12.5px; font-weight: 600; color: var(--cp23-ink); }
+.cp23-root .cp23-drawer-head p { font-size: 10.5px; color: var(--cp23-mute); margin-top: 3px; line-height: 1.45; }
+
+.cp23-root .cp23-icon-btn {
+  border: none;
+  background: transparent;
+  color: #7c90a3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.cp23-root .cp23-icon-btn:hover { color: #2f4c6b; background: #eef4fb; }
+.cp23-root .cp23-icon-btn:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+.cp23-root .cp23-navscroll { flex: 1; overflow-y: auto; padding: 8px 10px 20px; }
+.cp23-root .cp23-navgroup { font-size: 11.5px; font-weight: 600; color: var(--cp23-ink); padding: 9px 8px 4px; display: flex; justify-content: space-between; gap: 6px; }
+.cp23-root .cp23-navgroup .cp23-sub { font-weight: 400; font-size: 10px; color: #94a3b8; }
+
+.cp23-root .cp23-navitem {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: #4a5f73;
+  cursor: pointer;
+  margin-bottom: 1px;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+
+.cp23-root .cp23-navitem:hover { background: #f1f6fb; }
+.cp23-root .cp23-navitem:focus-visible { outline: 2px solid #7fa6d0; outline-offset: -1px; }
+.cp23-root .cp23-navitem.active { background: #e8f1fc; color: #1d4ed8; font-weight: 600; }
+.cp23-root .cp23-navitem .cp23-dot { width: 5px; height: 5px; border-radius: 50%; background: #a8bacb; flex-shrink: 0; }
+.cp23-root .cp23-navitem.active .cp23-dot { background: #1d4ed8; }
+.cp23-root .cp23-navitem .cp23-label { flex: 1; min-width: 0; }
+
+/* 底册抽屉（右） */
+.cp23-root .cp23-rightdrawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 390px;
+  max-width: 92%;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(18px);
+  border-left: 1px solid rgba(190, 210, 230, 0.45);
+  z-index: 96;
+  transform: translateX(105%);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -20px 0 60px -30px rgba(35, 55, 75, 0.35);
+}
+
+.cp23-root .cp23-rightdrawer.open { transform: translateX(0); }
+.cp23-root .cp23-rightdrawer.wide { width: 430px; }
+
+.cp23-root .cp23-body { flex: 1; overflow-y: auto; padding: 12px 16px 20px; display: flex; flex-direction: column; gap: 9px; }
+
+.cp23-root .cp23-note {
+  font-size: 10.5px;
+  color: #7d8f9f;
+  line-height: 1.55;
+  background: rgba(255, 252, 247, 0.85);
+  border: 1px solid rgba(232, 215, 192, 0.65);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.cp23-root .cp23-ledger-card {
+  background: rgba(248, 251, 255, 0.9);
+  border: 1px solid rgba(205, 222, 238, 0.7);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.cp23-root .cp23-ledger-card .cp23-n { font-size: 10px; color: #8a9cad; margin-bottom: 2px; }
+.cp23-root .cp23-ledger-card .cp23-t { font-size: 12px; font-weight: 600; color: #1f3142; margin-bottom: 2px; }
+.cp23-root .cp23-ledger-card .cp23-d { font-size: 10.5px; color: #6b7f92; line-height: 1.45; }
+
+.cp23-root .cp23-status-tag { font-size: 10px; padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+.cp23-root .cp23-status-tag.ok { background: #ecfdf5; color: #15803d; }
+.cp23-root .cp23-status-tag.warn { background: #fff7ed; color: #c2410c; }
+.cp23-root .cp23-status-tag.bad { background: #fef2f2; color: #b91c1c; }
+.cp23-root .cp23-status-tag.draft { background: #f1f5f9; color: #64748b; }
+
+.cp23-root .cp23-ledger-side { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; flex-shrink: 0; }
+
+/* 就地反馈（组件自带，不依赖平台 toast） */
+.cp23-root .cp23-toast {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 150;
+  max-width: 62%;
+  background: #2f4c6b;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 10px 24px rgba(35, 55, 75, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  word-break: break-word;
+}
+
+.cp23-root .cp23-toast.show { opacity: 1; }
+.cp23-root .cp23-toast.warn { background: #8a5a12; }
+.cp23-root .cp23-toast.bad { background: #a4372f; }
+
+.cp23-root .cp23-drawer-foot {
+  padding: 10px 16px 14px;
+  border-top: 1px solid #eef2f6;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 通用软按钮 */
+.cp23-root .cp23-btn {
+  border: 1px solid rgba(160, 180, 200, 0.4);
+  background: rgba(255, 255, 255, 0.72);
+  color: #42586d;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cp23-root .cp23-btn:hover { background: #fff; }
+.cp23-root .cp23-btn:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+.cp23-root .cp23-btn.danger { color: #9a5b2a; border-color: rgba(220, 190, 155, 0.7); }
+.cp23-root .cp23-btn.primary { background: var(--cp23-brand); color: #fff; border-color: var(--cp23-brand); }
+.cp23-root .cp23-btn.primary:hover { background: #27405b; }
+.cp23-root .cp23-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+/* 共识抽屉 */
+.cp23-root .cp23-grow { top: 0; z-index: 98; }
+.cp23-root .cp23-grow .cp23-node-card { background: rgba(248, 251, 255, 0.9); border: 1px solid rgba(205, 222, 238, 0.7); border-radius: 13px; padding: 11px 13px; }
+.cp23-root .cp23-grow .cp23-node-card .cp23-k { font-size: 9.5px; color: #8a9cad; margin-bottom: 3px; }
+.cp23-root .cp23-grow .cp23-node-card .cp23-t { font-size: 12.5px; font-weight: 600; color: var(--cp23-ink); margin-bottom: 3px; }
+.cp23-root .cp23-grow .cp23-node-card .cp23-d { font-size: 11px; color: #617589; line-height: 1.5; }
+
+.cp23-root .cp23-verdict { border-radius: 13px; padding: 11px 13px; border: 1px solid; font-size: 11px; line-height: 1.55; }
+.cp23-root .cp23-verdict.can { background: rgba(236, 248, 242, 0.9); border-color: rgba(170, 215, 195, 0.8); color: #3d6654; }
+.cp23-root .cp23-verdict.cannot { background: rgba(255, 248, 240, 0.92); border-color: rgba(230, 205, 175, 0.8); color: #7d5c3a; }
+.cp23-root .cp23-verdict-title { font-size: 12px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.cp23-root .cp23-source-tag { font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(180, 200, 220, 0.6); color: #5d7285; }
+
+.cp23-root .cp23-suggest { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; }
+.cp23-root .cp23-suggest-item {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(190, 210, 230, 0.55);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 10.5px;
+  color: #496278;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.cp23-root .cp23-suggest-item:hover { background: #fff; }
+.cp23-root .cp23-suggest-item:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+.cp23-root .cp23-chat { display: flex; flex-direction: column; gap: 8px; }
+.cp23-root .cp23-msg { max-width: 88%; padding: 7px 10px; border-radius: 11px; font-size: 11px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.cp23-root .cp23-msg.ai { align-self: flex-start; background: rgba(247, 251, 255, 0.9); border: 1px solid rgba(205, 222, 238, 0.7); color: #405669; border-top-left-radius: 4px; }
+.cp23-root .cp23-msg.user { align-self: flex-end; background: var(--cp23-brand); color: #fff; border-top-right-radius: 4px; }
+
+.cp23-root .cp23-candidate { background: rgba(255, 253, 249, 0.95); border: 1px solid rgba(225, 205, 180, 0.85); border-radius: 13px; padding: 11px 13px; }
+.cp23-root .cp23-candidate .cp23-c-type { font-size: 9.5px; color: #9a7b58; margin-bottom: 3px; }
+.cp23-root .cp23-candidate .cp23-c-title { font-size: 12px; font-weight: 600; color: #2b4055; margin-bottom: 3px; }
+.cp23-root .cp23-candidate .cp23-c-desc { font-size: 10.5px; color: #6d7f90; line-height: 1.5; margin-bottom: 8px; }
+.cp23-root .cp23-candidate .cp23-refs { font-size: 10px; color: #8a9cad; margin-bottom: 8px; }
+.cp23-root .cp23-candidate-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.cp23-root .cp23-grow-foot { padding: 10px 16px 14px; border-top: 1px solid rgba(180, 200, 220, 0.22); display: flex; gap: 7px; align-items: center; }
+.cp23-root .cp23-grow-input { flex: 1; border: 1px solid rgba(190, 210, 230, 0.7); border-radius: 999px; padding: 7px 12px; font-size: 11.5px; outline: none; background: rgba(255, 255, 255, 0.85); min-width: 0; }
+.cp23-root .cp23-grow-input:focus { border-color: #7fa6d0; }
+.cp23-root .cp23-grow-send { border: none; background: var(--cp23-brand); color: #fff; padding: 7px 12px; border-radius: 999px; font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.cp23-root .cp23-grow-send:hover { background: #27405b; }
+
+/* 定版弹层 */
+.cp23-root .cp23-final-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: rgba(247, 246, 242, 0.62);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.22s;
+}
+
+.cp23-root .cp23-final-overlay.open { opacity: 1; pointer-events: auto; }
+
+.cp23-root .cp23-final {
+  position: absolute;
+  z-index: 105;
+  left: 50%;
+  top: 50%;
+  width: min(840px, 94%);
+  max-height: 88%;
+  transform: translate(-50%, -46%) scale(0.98);
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 22px;
+  box-shadow: 0 36px 90px -30px rgba(35, 55, 75, 0.35);
+  display: flex;
+  flex-direction: column;
+  transition: all 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+}
+
+.cp23-root .cp23-final.open { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
+
+.cp23-root .cp23-final-head { padding: 16px 20px 12px; display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid rgba(180, 200, 220, 0.2); gap: 8px; }
+.cp23-root .cp23-final-head h3 { font-size: 15px; font-weight: 600; color: var(--cp23-ink); }
+.cp23-root .cp23-final-head p { font-size: 11px; color: #7f90a2; margin-top: 3px; }
+
+.cp23-root .cp23-final-body { padding: 16px 20px; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; overflow-y: auto; }
+
+.cp23-root .cp23-outline {
+  background: linear-gradient(145deg, rgba(248, 251, 255, 0.9), rgba(252, 250, 246, 0.9));
+  border: 1px solid rgba(205, 222, 238, 0.6);
+  border-radius: 15px;
+  padding: 13px 15px;
+  font-size: 11px;
+  color: var(--cp23-ink-2);
+  line-height: 1.65;
+}
+
+.cp23-root .cp23-outline-node { margin-bottom: 5px; display: flex; align-items: flex-start; gap: 5px; }
+.cp23-root .cp23-outline-tag { font-size: 9px; padding: 1px 5px; border-radius: 4px; background: #eaf3fc; color: #3c6186; margin-right: 5px; flex-shrink: 0; }
+.cp23-root .cp23-outline-btn { border: none; background: transparent; color: #2f5b86; font-size: 10px; cursor: pointer; text-decoration: underline; padding: 0; }
+
+.cp23-root .cp23-handbook { background: rgba(255, 252, 247, 0.9); border: 1px solid rgba(232, 215, 192, 0.75); border-radius: 15px; padding: 13px 15px; font-size: 11.5px; color: #5c6f82; line-height: 1.65; }
+.cp23-root .cp23-handbook b { color: #2f4860; display: block; margin-bottom: 2px; }
+.cp23-root .cp23-hb-section { margin-bottom: 11px; }
+.cp23-root .cp23-hb-section:last-child { margin-bottom: 0; }
+
+.cp23-root .cp23-final-foot { padding: 11px 20px 15px; border-top: 1px solid rgba(180, 200, 220, 0.2); display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+.cp23-root .cp23-final-issue { font-size: 10.5px; color: #8a6d3b; background: #fdf7ec; border: 1px solid #f2e6cf; border-radius: 9px; padding: 6px 9px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+
+/* 通用文本与图标 */
+.cp23-root .cp23-ico { width: 1em; height: 1em; flex-shrink: 0; display: inline-block; vertical-align: -0.125em; }
+.cp23-root .cp23-rail-logo .cp23-ico { width: 18px; height: 18px; }
+.cp23-root .cp23-rail-btn .cp23-ico { width: 17px; height: 17px; }
+.cp23-root .cp23-eyebrow .cp23-ico, .cp23-root .cp23-seed-label .cp23-ico, .cp23-root .cp23-seed-hint .cp23-ico, .cp23-root .cp23-section-caption .cp23-ico, .cp23-root .cp23-pill-status .cp23-ico { width: 11px; height: 11px; }
+.cp23-root .cp23-quiet-btn .cp23-ico, .cp23-root .cp23-btn .cp23-ico, .cp23-root .cp23-grow-send .cp23-ico { width: 12px; height: 12px; }
+.cp23-root .cp23-icon-btn .cp23-ico { width: 13px; height: 13px; }
+
+.cp23-root .cp23-hidden { display: none !important; }
+
+@media (max-width: 920px) {
+  .cp23-root .cp23-grid { grid-template-columns: 1fr; }
+  .cp23-root .cp23-final-body { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .cp23-root .cp23-topbar { padding: 14px 16px 0; }
+  .cp23-root .cp23-stage { padding: 28px 16px 70px; }
+  .cp23-root .cp23-opening h2 { font-size: 22px; }
+  .cp23-root .cp23-pill-status { left: 14px; bottom: 14px; }
+}

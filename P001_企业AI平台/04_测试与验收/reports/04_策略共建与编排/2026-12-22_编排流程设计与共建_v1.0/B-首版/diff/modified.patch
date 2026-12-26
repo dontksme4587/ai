@@ -1,0 +1,417 @@
+--- a/contracts/flow.schema.json
++++ b/contracts/flow.schema.json
+@@ -73,6 +73,28 @@
+       }
+     },
+     "goal": { "type": "string", "description": "业务目标（用于区分流程结束与目标完成）" },
++    "name": { "type": "string", "description": "流程名称（目录展示用，由用户填写，不写死业务名称）" },
++    "purpose": { "type": "string", "description": "流程用途说明（目录展示用）" },
++    "creationSource": {
++      "type": "string",
++      "enum": ["manual", "ai_cobuild"],
++      "description": "创建方式：人工创建 manual / AI 共建 ai_cobuild（与需求来源 sourceContext 分开记录）"
++    },
++    "sourceContext": {
++      "type": "object",
++      "description": "需求来源上下文（可选）。正向与反向共用同一结构，不设第三个创建按钮；独立创建可完全不带本字段。",
++      "properties": {
++        "direction": { "type": "string", "enum": ["forward", "reverse"], "description": "正向设计 / 从目标反向建设" },
++        "strategyVersion": { "type": "string", "description": "策略版本" },
++        "measureId": { "type": "string", "description": "措施标识" },
++        "goal": { "type": "string", "description": "目标" },
++        "scope": { "type": "string", "description": "范围" },
++        "constraints": { "type": "string", "description": "约束" },
++        "inputs": { "type": "string", "description": "输入" },
++        "expectedOutputs": { "type": "string", "description": "预期输出" },
++        "acceptanceBasis": { "type": "string", "description": "验收依据" }
++      }
++    },
+     "goalStatus": { "type": "string", "enum": ["ready", "partial", "blocked"] },
+     "requiredSteps": { "type": "array", "items": { "type": "string" } },
+     "optionalSteps": { "type": "array", "items": { "type": "string" } },
+--- a/orchestration_engine.py
++++ b/orchestration_engine.py
+@@ -95,6 +95,15 @@
+             return json.load(f)
+     except (OSError, json.JSONDecodeError):
+         return default
++
++
++def _file_mtime(path: str):
++    """文件最后修改时间（真实时钟 ISO）。仅用于目录展示，不参与执行语义。"""
++    try:
++        return datetime.fromtimestamp(os.path.getmtime(path)).astimezone().isoformat(
++            timespec="seconds")
++    except OSError:
++        return None
+ 
+ 
+ def _ok(data, meta=None) -> dict:
+@@ -486,6 +495,58 @@
+     def get_layout(self, flow_id: str) -> dict:
+         d = _read_json(os.path.join(self._flow_dir(flow_id), "layout.json"))
+         return d if d else {"flowId": flow_id, "nodes": {}, "edges": []}
++
++    # ---------------- B-首版：流程目录（只读视图，不改既有存取语义） ----------------
++    def list_flows(self) -> list:
++        """列出全部流程，供目录页展示。
++
++        只读聚合既有 draft.json / v*.json，不新增、不修改任何流程数据。
++        返回 flowId / name / purpose / version / status / updatedAt /
++        creationSource / sourceContext / publishedVersions / hasDraft / nodeCount。
++        """
++        out = []
++        if not os.path.isdir(self.flows_dir):
++            return out
++        for fid in sorted(os.listdir(self.flows_dir)):
++            if not _FLOW_ID_RE.match(fid):
++                continue
++            d = self._flow_dir(fid)
++            if not os.path.isdir(d):
++                continue
++            draft = _read_json(os.path.join(d, "draft.json")) or {}
++            versions = self._versions(fid)
++            latest_pub = None
++            if versions:
++                latest_pub = _read_json(os.path.join(d, "v%d.json" % max(versions))) or {}
++            base = latest_pub if latest_pub else draft
++            if not base and not draft:
++                continue
++            # 名称/用途只取流程自身声明，缺省留空，由前端决定展示方式（不写死业务名称）
++            name = (base.get("name") or draft.get("name") or "")
++            purpose = (base.get("purpose") or draft.get("purpose") or "")
++            draft_m = _file_mtime(os.path.join(d, "draft.json")) if draft else None
++            pub_m = _file_mtime(os.path.join(d, "v%d.json" % max(versions))) if versions else None
++            updated = max([x for x in (draft_m, pub_m) if x], default=None)
++            # 状态：有已发布版本且草稿未超前 → published；草稿版本高于已发布 → draft（修改稿）
++            status = "draft"
++            if versions:
++                status = "published"
++                if draft and isinstance(draft.get("version"), int) and draft["version"] > max(versions):
++                    status = "draft"
++            out.append({
++                "flowId": fid,
++                "name": name,
++                "purpose": purpose,
++                "version": (draft.get("version") if draft else None) or (max(versions) if versions else None),
++                "status": status,
++                "updatedAt": updated,
++                "creationSource": (base.get("creationSource") or draft.get("creationSource") or "manual"),
++                "sourceContext": (base.get("sourceContext") or draft.get("sourceContext") or None),
++                "publishedVersions": versions,
++                "hasDraft": bool(draft),
++                "nodeCount": len(base.get("nodes") or []),
++            })
++        return out
+ 
+     def validate_flow(self, definition: dict) -> dict:
+         """C-FLOW-2/4：无环 DAG + 引用有效 + 版本匹配 + paramMap 合法 + 无端点。"""
+@@ -1192,11 +1253,48 @@
+     def _run_path(self, run_id: str) -> str:
+         return os.path.join(self.runs_dir, run_id + ".json")
+ 
++    def _draft_trial_dir(self) -> str:
++        """B-首版：草稿试运行独立目录，不混入正式运行历史。"""
++        d = os.path.join(self.base_dir, "draft_trials")
++        os.makedirs(d, exist_ok=True)
++        return d
++
+     def _save_run(self, run: dict) -> None:
++        if run.get("draftTrial"):
++            _atomic_write(os.path.join(self._draft_trial_dir(), run["runId"] + ".json"), run)
++            return
+         _atomic_write(self._run_path(run["runId"]), run)
+ 
+     def _load_run(self, run_id: str):
+         return _read_json(self._run_path(run_id))
++
++    def list_runs(self, flow_id: str = "") -> list:
++        """B-首版：历史运行只读列表（复用既有 runs 存储，不改执行语义）。
++
++        每项返回 runId / flowId / version / mode / status / startedAt / businessOutcome。
++        """
++        out = []
++        if not os.path.isdir(self.runs_dir):
++            return out
++        for fn in sorted(os.listdir(self.runs_dir)):
++            if not fn.endswith(".json"):
++                continue
++            run = _read_json(os.path.join(self.runs_dir, fn))
++            if not isinstance(run, dict) or not run.get("runId"):
++                continue
++            if flow_id and run.get("flowId") != flow_id:
++                continue
++            out.append({
++                "runId": run.get("runId"),
++                "flowId": run.get("flowId"),
++                "version": run.get("version"),
++                "mode": run.get("mode"),
++                "status": run.get("status"),
++                "startedAt": run.get("startedAt"),
++                "businessOutcome": run.get("businessOutcome"),
++            })
++        out.sort(key=lambda r: (r.get("startedAt") or ""), reverse=True)
++        return out
+ 
+     # ---- step 构造（严格遵循契约 01，并补齐 §3.2 事件字段） -------------------
+     def _step(self, run: dict, node: dict, *, agent: str, agent_name: str, proto: str,
+@@ -1452,18 +1550,31 @@
+         return data, meta
+ 
+     # ---- 执行主循环 ----------------------------------------------------------
+-    def execute_run(self, flow_id: str, version: int | None, mode: str = "trial",
+-                    inputs: dict | None = None) -> dict:
+-        if mode not in ("trial", "execute"):
+-            return _err("mode 必须为 trial 或 execute")
+-        if version is None:
+-            return _err("必须指定已发布版本 version")
+-        flow = self.get_flow(flow_id, int(version), published_only=True)
+-        if not flow or flow.get("status") != "published":
+-            return _err("流程未发布或版本不存在: %s@v%s" % (flow_id, version))
++    def trial_draft(self, definition: dict, inputs: dict | None = None) -> dict:
++        """B-首版：草稿试运行（设计阶段验证；不发布、不混入正式运行历史）。
++
++        与 execute_run 的差异仅两点，均不削弱既有安全校验：
++          1) 流程来源是内存中的草稿定义（execute_run 仍只认已发布版本，原样不变）；
++          2) 运行实例标记 draftTrial=True，写入独立草稿试运行目录。
++        其余全部复用既有逻辑：流程校验、能力缺口第二道防线、试算拒绝写能力、
++        按图执行、条件严格判断、门控与人工任务、业务成果判定。
++        """
++        if not isinstance(definition, dict):
++            return _err("流程定义必须为对象")
++        flow = copy.deepcopy(definition)
++        flow["status"] = "draft"
+         val = self.validate_flow(flow)
+         if not val["valid"]:
+             return _err("流程校验未通过: " + "; ".join(val["errors"]))
++        return self._execute_flow_object(
++            flow, str(flow.get("flowId") or ""), int(flow.get("version") or 1),
++            "trial", inputs or {}, draft_trial=True)
++
++    def _execute_flow_object(self, flow: dict, flow_id: str, version: int, mode: str,
++                             inputs: dict, draft_trial: bool = False) -> dict:
++        """按给定流程对象执行；execute_run 与 trial_draft 共用的主体。"""
++        if mode not in ("trial", "execute"):
++            return _err("mode 必须为 trial 或 execute")
+ 
+         # P0 第二道防线：即使有人绕过发布校验写入了带缺口的流程，执行期再次拒绝。
+         unresolved_nodes = [n for n in flow.get("nodes", [])
+@@ -1479,6 +1590,7 @@
+             "runId": run_id, "flowId": flow_id, "version": int(version),
+             "flowVersion": "%s@v%d" % (flow_id, int(version)),
+             "mode": mode, "status": "running", "inputs": inputs or {},
++            "draftTrial": bool(draft_trial),
+             "steps": [], "context": {}, "candidate": None, "authorization": None,
+             "createdAt": real_now(), "updatedAt": real_now(), "events": 0,
+             "nodeOps": {}, "nodeAttempts": {}, "lastEventId": None,
+@@ -1508,6 +1620,19 @@
+                     return _err(run["error"], self._run_view(run))
+         order = self._topo_order(flow)
+         return self._advance(run, flow, order, 0)
++
++    def execute_run(self, flow_id: str, version: int | None, mode: str = "trial",
++                    inputs: dict | None = None) -> dict:
++        """正式入口：只认已发布版本（既有安全语义，原样保留）。"""
++        if version is None:
++            return _err("必须指定已发布版本 version")
++        flow = self.get_flow(flow_id, int(version), published_only=True)
++        if not flow or flow.get("status") != "published":
++            return _err("流程未发布或版本不存在: %s@v%s" % (flow_id, version))
++        val = self.validate_flow(flow)
++        if not val["valid"]:
++            return _err("流程校验未通过: " + "; ".join(val["errors"]))
++        return self._execute_flow_object(flow, flow_id, int(version), mode, inputs or {})
+ 
+     def _advance(self, run: dict, flow: dict, order: list, start: int) -> dict:
+         for i in range(start, len(order)):
+@@ -2002,6 +2127,8 @@
+             data["error"] = run["error"]
+         # P0 修复：区分「流程结束」与「业务目标完成」，避免 done 被误读为业务成功。
+         data["businessOutcome"] = self._business_outcome(run)
++        # B-首版：草稿试运行标识（设计阶段验证，不进正式运行历史），仅展示用
++        data["draftTrial"] = bool(run.get("draftTrial"))
+         return data
+ 
+     def _run_response(self, run: dict) -> dict:
+--- a/orchestration_server.py
++++ b/orchestration_server.py
+@@ -24,6 +24,15 @@
+ 
+ from orchestration_engine import OrchestrationEngine, _err, _ok, real_now
+ from ucc_bridge import UccBridge
++
++# B-首版：AI 共建（复用 decomposition / model_adapter，不另起服务、不建第二套引擎）
++try:
++    import cobuild as _cobuild
++except Exception as _exc:  # 共建模块不可用时明确降级，保留人工路径
++    _cobuild = None
++    _COBUILD_IMPORT_ERROR = str(_exc)
++else:
++    _COBUILD_IMPORT_ERROR = ""
+ 
+ DEFAULT_PORT = 8766
+ DISCOVERY_URL = "http://127.0.0.1:8791/.well-known/agent-card.json"
+@@ -45,13 +54,21 @@
+     else:
+         urls = [os.environ.get("ORCH_DISCOVERY_URL", DISCOVERY_URL)]
+     total = 0
++    # B-首版：如实记录每个发现源的结果，供前端区分「能力目录不可用」与「目录为空」。
++    # 只读状态，不改变任何既有发现/注册语义，也不回退任何样例能力。
++    catalog_status = {"sources": [], "configured": bool(urls)}
+     for url in urls:
+         try:
+             found = engine.load_catalog_from_endpoint(url)
+             total += len(found)
+             print("[orchestration] 已从 %s 发现并注册能力 %d 项" % (url, len(found)), flush=True)
++            catalog_status["sources"].append({"url": url, "ok": True, "count": len(found), "error": ""})
+         except Exception as exc:  # 单个发现源未就绪不影响本服务与其它源
+             print("[orchestration] 发现源 %s 未就绪，跳过：%s" % (url, exc), flush=True)
++            catalog_status["sources"].append({"url": url, "ok": False, "count": 0, "error": str(exc)})
++    catalog_status["registered"] = total
++    catalog_status["available"] = (not urls) or any(s["ok"] for s in catalog_status["sources"])
++    engine.catalog_status = catalog_status
+     if not urls:
+         print("[orchestration] 未配置发现源，使用本地能力目录（独立运行模式）", flush=True)
+ 
+@@ -133,6 +150,14 @@
+             return _ok({"enabled": False})
+ 
+         # ---- 能力目录 §1 ----
++        if parts == ["api", "catalog", "status"] and method == "GET":
++            # B-首版：能力目录发现状态（只读）。用于区分「目录不可用」与「目录为空」。
++            st = getattr(engine, "catalog_status", None) or {"sources": [], "configured": False,
++                                                            "registered": len(engine.list_capabilities()),
++                                                            "available": True}
++            st = dict(st)
++            st["capabilityCount"] = len(engine.list_capabilities())
++            return _ok(st)
+         if parts == ["api", "capabilities"]:
+             if method == "GET":
+                 return _ok(engine.list_capabilities())
+@@ -151,7 +176,80 @@
+             except Exception as exc:
+                 return _err("能力发现失败: %s" % exc)
+ 
++        # ---- B-首版：AI 共建（只给建议，不发布/不启用/不调度/不外发）----
++        if parts == ["api", "cobuild", "status"] and method == "GET":
++            if _cobuild is None:
++                return _ok({"available": False, "modelConnected": False,
++                            "reason": "共建模块不可用：%s" % _COBUILD_IMPORT_ERROR})
++            try:
++                st = _cobuild.default_adapter().status()
++            except Exception as exc:
++                return _ok({"available": True, "modelConnected": False,
++                            "reason": "模型通道不可用：%s" % exc})
++            is_mock = bool(st.get("is_mock"))
++            authorized = bool(st.get("authorized"))
++            # 真实模型通道未授权 = 未连接模型（如实显示，保留人工路径，零外发）。
++            # 规则演练（mock）本身可用，但必须带 isMock 标记，不得冒充真实 AI。
++            connected = is_mock or authorized
++            return _ok({
++                "available": True,
++                "modelConnected": connected,
++                "adapter": st.get("adapter"),
++                "isMock": is_mock,
++                "authorized": authorized,
++                "notice": st.get("notice") or "",
++                "reason": "" if connected else (st.get("notice") or "模型通道未授权"),
++            })
++        if parts == ["api", "cobuild", "propose"] and method == "POST":
++            if _cobuild is None:
++                return _err("共建模块不可用：%s（已保留人工路径）" % _COBUILD_IMPORT_ERROR)
++            text = str(body.get("text") or body.get("goal") or "")
++            if not text.strip():
++                return _err("请填写目标说明")
++            try:
++                flows = engine.list_flows()
++                cards = engine.list_capabilities()
++            except Exception as exc:
++                return _err("读取流程或能力目录失败：%s" % exc)
++            res = _cobuild.propose(
++                text, flows, cards,
++                flow_id=str(body.get("flowId") or ""),
++                current_flow=body.get("currentFlow") if isinstance(body.get("currentFlow"), dict) else None)
++            # 目录不可用与目录为空分别提示，不自动回退样例
++            _cs = getattr(engine, "catalog_status", None) or {}
++            res["catalog"] = {
++                "flowCount": len(flows),
++                "capabilityCount": len(cards),
++                "available": bool(_cs.get("available", True)),
++                "configured": bool(_cs.get("configured", False)),
++                "sources": _cs.get("sources") or [],
++            }
++            return _ok(res)
++        if parts == ["api", "cobuild", "edit"] and method == "POST":
++            if _cobuild is None:
++                return _err("共建模块不可用：%s（已保留人工路径）" % _COBUILD_IMPORT_ERROR)
++            cur = body.get("currentFlow")
++            if not isinstance(cur, dict):
++                return _err("currentFlow 必须为对象")
++            try:
++                cards = engine.list_capabilities()
++            except Exception as exc:
++                return _err("读取能力目录失败：%s" % exc)
++            return _ok(_cobuild.propose_edit(str(body.get("instruction") or ""), cur, cards))
++        if parts == ["api", "cobuild", "merge"] and method == "POST":
++            # 采纳预览：保留未涉及的人工配置；仅返回合并结果，不落盘、不发布
++            if _cobuild is None:
++                return _err("共建模块不可用：%s" % _COBUILD_IMPORT_ERROR)
++            cur = body.get("currentFlow")
++            new = body.get("aiFlow")
++            if not isinstance(cur, dict) or not isinstance(new, dict):
++                return _err("currentFlow 与 aiFlow 必须为对象")
++            return _ok({"flow": _cobuild.merge_keep_manual(cur, new)})
++
+         # ---- 流程定义 §2 ----
++        if parts == ["api", "flows"] and method == "GET":
++            # B-首版：流程目录只读列表（复用 engine.list_flows，不改既有存取语义）
++            return _ok(engine.list_flows())
+         if parts == ["api", "flows"] and method == "POST":
+             try:
+                 return _ok(engine.save_flow(body))
+@@ -181,6 +279,10 @@
+                     return _err(str(exc))
+             if len(parts) == 4 and parts[3] == "versions" and method == "GET":
+                 return _ok(engine.list_versions(fid))
++            if len(parts) == 4 and parts[3] == "draft" and method == "GET":
++                # B-首版：读取当前草稿（重开/继续编辑用），不改动既有发布语义
++                draft = engine.get_flow(fid, None, published_only=False)
++                return _ok(draft) if draft else _err("草稿不存在: %s" % fid)
+             if len(parts) == 5 and parts[3] == "versions" and method == "GET":
+                 # 历史版本详情（前端切换版本快照用）
+                 try:
+@@ -211,6 +313,24 @@
+             return _ok(engine.governance_of(parts[2]))
+ 
+         # ---- 运行实例 §3 ----
++        if parts == ["api", "runs"] and method == "GET":
++            # B-首版：历史运行只读列表（复用 engine.list_runs；?flowId= 可选过滤）
++            q = urlparse(self.path).query
++            fid = ""
++            for kv in q.split("&"):
++                if kv.startswith("flowId="):
++                    fid = unquote(kv.split("=", 1)[1])
++            return _ok(engine.list_runs(fid))
++        if parts == ["api", "runs", "draft-trial"] and method == "POST":
++            # B-首版：草稿试运行（设计阶段验证，不发布、不混入正式运行历史）
++            definition = body.get("flow") if isinstance(body.get("flow"), dict) else body
++            raw_inputs = body.get("input")
++            if raw_inputs is None:
++                raw_inputs = body.get("inputs")
++            try:
++                return engine.trial_draft(definition, raw_inputs or {})
++            except Exception as exc:
++                return _err("草稿试运行失败: %s" % exc)
+         if parts == ["api", "runs"] and method == "POST":
+             try:
+                 # 契约统一用 input；inputs 为兼容别名（前端与测试脚本均传 input）
+@@ -254,6 +374,9 @@
+         path = urlparse(self.path).path
+         if path in ("/", ""):
+             target = os.path.join(WEB_DIR, "index.html")
++        elif path in ("/app", "/app/"):
++            # B-首版：浅色版流程目录与设计画布入口（旧 / 保持原产品页，供回归）
++            target = os.path.join(WEB_DIR, "app.html")
+         elif path.startswith("/app.js") or path.startswith("/app.css") or path.startswith("/web/"):
+             rel = path.replace("/web/", "", 1).lstrip("/")
+             target = os.path.join(WEB_DIR, rel)

@@ -1,0 +1,562 @@
+{
+ "base_url": "http://127.0.0.1:18879",
+ "generated_at": "2026-12-23 22:17:11",
+ "sources": [
+  {
+   "id": "s-64fd30b7",
+   "name": "雷神产销·活动物料范围"
+  },
+  {
+   "id": "s-778c6521",
+   "name": "雷神产销·营销活动清单"
+  },
+  {
+   "id": "s-8a1d1f70",
+   "name": "雷神产销·周实绩库存快照"
+  },
+  {
+   "id": "s-d3c51e8b",
+   "name": "雷神产销·周计划明细"
+  },
+  {
+   "id": "s-ff4c9d9e",
+   "name": "雷神产销·计划版本台账"
+  },
+  {
+   "id": "s-02e90de9",
+   "name": "雷神产销·策略条目"
+  },
+  {
+   "id": "s-66205cea",
+   "name": "雷神产销·BOM物料构成"
+  },
+  {
+   "id": "s-4e94eb19",
+   "name": "雷神产销·委外订单明细"
+  },
+  {
+   "id": "s-804b57ae",
+   "name": "雷神产销·双十一备料周计划"
+  },
+  {
+   "id": "s-4b612701",
+   "name": "雷神产销·试产ZERO15周计划"
+  }
+ ],
+ "tables": [
+  {
+   "id": "t-ab512453",
+   "table_name": "计划版本台账",
+   "row_count": 2,
+   "valid_rows": 2,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-fd3d0090",
+   "table_name": "周计划明细",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-ce22d472",
+   "table_name": "周实绩库存快照",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-b9820db1",
+   "table_name": "营销活动清单",
+   "row_count": 2,
+   "valid_rows": 2,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-749e9060",
+   "table_name": "活动物料范围",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-e0e75ac3",
+   "table_name": "策略条目",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-fc043d84",
+   "table_name": "BOM物料构成",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-9ce16ad7",
+   "table_name": "委外订单明细",
+   "row_count": 3,
+   "valid_rows": 3,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-8ba0dfb8",
+   "table_name": "双十一备料周计划",
+   "row_count": 12,
+   "valid_rows": 12,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  },
+  {
+   "id": "t-3e42722a",
+   "table_name": "试产ZERO15周计划",
+   "row_count": 12,
+   "valid_rows": 12,
+   "bad_rows": 0,
+   "mapping_status": "complete",
+   "enabled": true
+  }
+ ],
+ "data_objects": [
+  {
+   "id": "do-973128ad",
+   "name": "产销·计划版本台账",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-2fcfe5db",
+   "name": "产销·周计划明细",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-9c4f5b4a",
+   "name": "产销·周实绩库存快照",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-70b3969e",
+   "name": "产销·营销活动清单",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-15922c51",
+   "name": "产销·活动物料范围",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-a5d86f9f",
+   "name": "产销·策略条目",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-7cbe8011",
+   "name": "产销·BOM物料构成",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-c55e6ef5",
+   "name": "产销·委外订单明细",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-5260cd11",
+   "name": "产销·双十一备料周计划",
+   "status": "published",
+   "published_version_no": 1
+  },
+  {
+   "id": "do-22048cbe",
+   "name": "产销·试产ZERO15周计划",
+   "status": "published",
+   "published_version_no": 1
+  }
+ ],
+ "biz_objects": [
+  {
+   "id": "bo-7e153fe2",
+   "name": "产销·物料主数据",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-25940c86",
+   "name": "产销·周计划与备料计划",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-d96483ba",
+   "name": "产销·BOM物料构成",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-3ad241e6",
+   "name": "产销·产能与工厂日历",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-9d9dc765",
+   "name": "产销·营销促销活动",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-588f7017",
+   "name": "产销·试产周计划",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  },
+  {
+   "id": "bo-6ee26870",
+   "name": "产销·委外订单明细",
+   "status": "published",
+   "published_version_no": 1,
+   "preview_nonempty": true
+  }
+ ],
+ "metrics": [
+  {
+   "id": "m-seed-m-promo-extra-start",
+   "family": "m-promo-extra-start",
+   "name": "双十一备料增量启动合计",
+   "title": "双十一备料增量启动合计",
+   "v": 1,
+   "state": 1,
+   "checked": true
+  },
+  {
+   "id": "m-seed-m-promo-target-stock",
+   "family": "m-promo-target-stock",
+   "name": "W45备料期末目标库存",
+   "title": "W45备料期末目标库存",
+   "v": 1,
+   "state": 1,
+   "checked": true
+  },
+  {
+   "id": "m-seed-m-trial-confirmed-orders",
+   "family": "m-trial-confirmed-orders",
+   "name": "试产确认订单总量",
+   "title": "试产确认订单总量",
+   "v": 1,
+   "state": 1,
+   "checked": true
+  }
+ ],
+ "biz_models": [
+  {
+   "id": "b-seed-bm-material-bom",
+   "family": "bm-material-bom",
+   "name": "产销·物料与BOM关系",
+   "title": "产销·物料与BOM关系",
+   "v": 1,
+   "state": 1,
+   "path": "产销·物料与BOM关系",
+   "route": [
+    0
+   ]
+  },
+  {
+   "id": "b-seed-bm-plan-subcontract",
+   "family": "bm-plan-subcontract",
+   "name": "产销·备料计划与委外关联",
+   "title": "产销·备料计划与委外关联",
+   "v": 1,
+   "state": 1,
+   "path": "产销·备料计划与委外关联",
+   "route": [
+    0
+   ]
+  }
+ ],
+ "model_rev": 3,
+ "object_name_map": {
+  "产销·委外订单明细": "产销·委外订单明细 · v1 · bo-6ee26870",
+  "产销·试产周计划": "产销·试产周计划 · v1 · bo-588f7017",
+  "产销·营销促销活动": "产销·营销促销活动 · v1 · bo-9d9dc765",
+  "产销·产能与工厂日历": "产销·产能与工厂日历 · v1 · bo-3ad241e6",
+  "产销·BOM物料构成": "产销·BOM物料构成 · v1 · bo-d96483ba",
+  "产销·周计划与备料计划": "产销·周计划与备料计划 · v1 · bo-25940c86",
+  "产销·物料主数据": "产销·物料主数据 · v1 · bo-7e153fe2"
+ },
+ "counts": {
+  "sources": 10,
+  "tables": 10,
+  "data_objects": 10,
+  "biz_objects": 7,
+  "metrics_published": 3,
+  "biz_models_published": 2
+ },
+ "idempotent_hit": false,
+ "trace": [
+  {
+   "step": "preview",
+   "table": "计划版本台账",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "计划版本台账",
+   "source_id": "s-ff4c9d9e",
+   "table_id": "t-ab512453"
+  },
+  {
+   "step": "preview",
+   "table": "周计划明细",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "周计划明细",
+   "source_id": "s-d3c51e8b",
+   "table_id": "t-fd3d0090"
+  },
+  {
+   "step": "preview",
+   "table": "周实绩库存快照",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "周实绩库存快照",
+   "source_id": "s-8a1d1f70",
+   "table_id": "t-ce22d472"
+  },
+  {
+   "step": "preview",
+   "table": "营销活动清单",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "营销活动清单",
+   "source_id": "s-778c6521",
+   "table_id": "t-b9820db1"
+  },
+  {
+   "step": "preview",
+   "table": "活动物料范围",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "活动物料范围",
+   "source_id": "s-64fd30b7",
+   "table_id": "t-749e9060"
+  },
+  {
+   "step": "preview",
+   "table": "策略条目",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "策略条目",
+   "source_id": "s-02e90de9",
+   "table_id": "t-e0e75ac3"
+  },
+  {
+   "step": "preview",
+   "table": "BOM物料构成",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "BOM物料构成",
+   "source_id": "s-66205cea",
+   "table_id": "t-fc043d84"
+  },
+  {
+   "step": "preview",
+   "table": "委外订单明细",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "委外订单明细",
+   "source_id": "s-4e94eb19",
+   "table_id": "t-9ce16ad7"
+  },
+  {
+   "step": "preview",
+   "table": "双十一备料周计划",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "双十一备料周计划",
+   "source_id": "s-804b57ae",
+   "table_id": "t-8ba0dfb8"
+  },
+  {
+   "step": "preview",
+   "table": "试产ZERO15周计划",
+   "status": 200
+  },
+  {
+   "step": "create_source",
+   "table": "试产ZERO15周计划",
+   "source_id": "s-4b612701",
+   "table_id": "t-3e42722a"
+  },
+  {
+   "step": "data_object",
+   "name": "产销·计划版本台账",
+   "id": "do-973128ad",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·周计划明细",
+   "id": "do-2fcfe5db",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·周实绩库存快照",
+   "id": "do-9c4f5b4a",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·营销活动清单",
+   "id": "do-70b3969e",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·活动物料范围",
+   "id": "do-15922c51",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·策略条目",
+   "id": "do-a5d86f9f",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·BOM物料构成",
+   "id": "do-7cbe8011",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·委外订单明细",
+   "id": "do-c55e6ef5",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·双十一备料周计划",
+   "id": "do-5260cd11",
+   "version": 1
+  },
+  {
+   "step": "data_object",
+   "name": "产销·试产ZERO15周计划",
+   "id": "do-22048cbe",
+   "version": 1
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·物料主数据",
+   "id": "bo-7e153fe2",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·周计划与备料计划",
+   "id": "bo-25940c86",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·BOM物料构成",
+   "id": "bo-d96483ba",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·产能与工厂日历",
+   "id": "bo-3ad241e6",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·营销促销活动",
+   "id": "bo-9d9dc765",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·试产周计划",
+   "id": "bo-588f7017",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "biz_object",
+   "name": "产销·委外订单明细",
+   "id": "bo-6ee26870",
+   "version": 1,
+   "preview_rows": true
+  },
+  {
+   "step": "metric_draft",
+   "count": 3
+  },
+  {
+   "step": "biz_model_draft",
+   "count": 2
+  },
+  {
+   "step": "metric_publish",
+   "count": 3
+  },
+  {
+   "step": "biz_model_publish",
+   "count": 2
+  }
+ ]
+}

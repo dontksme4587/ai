@@ -1,0 +1,9 @@
+ {00-基线 => 03-自动化}/site/auto/assets/app.js     |  40 +-
+ .../site/auto/assets/demo-presets.js               | 312 ++++++++++
+ .../site/auto/assets/demo-session.js               | 635 +++++++++++++++++++
+ .../site/auto/assets/demo-views.js                 | 669 +++++++++++++++++++++
+ 00-基线/site/auto/assets/real-runs.js => /dev/null | 341 -----------
+ {00-基线 => 03-自动化}/site/auto/assets/styles.css |   8 +
+ .../site/auto/assets/ui-shell.js                   | 301 +++------
+ {00-基线 => 03-自动化}/site/auto/index.html        |  38 +-
+ 8 files changed, 1765 insertions(+), 579 deletions(-)

@@ -1,0 +1,41 @@
+/* ============================================================================
+ * 任务 23A · 共策台宿主布局（A 侧；只在共策台 / 推演工作区生效）
+ * 原模块布局与样式一律不动；进入门户时隐藏原「宽导航 + 正文」外壳，离开时恢复。
+ * ==========================================================================*/
+#councilHost { position: fixed; inset: 0; z-index: 70; background: #f7f6f2; }
+#councilHost[hidden] { display: none; }
+body.cp23-on { overflow: hidden; }
+body.cp23-on .wrap { display: none !important; }
+.cp23-miss { padding: 60px 24px; font-size: 13px; color: #51627a; }
+.cp23-fallback { padding: 40px 24px; font-size: 13px; color: #51627a; }
+@media (prefers-reduced-motion: reduce) { #councilHost { scroll-behavior: auto; } }/* ============================================================================
+ * 任务 24A 适配：第三视图（策略文案）宿主必须是定位容器
+ *   B 的 .cd24-root 用 position:absolute; inset:0 铺满宿主；宿主要定位该项才生效，
+ *   否则纸张会越到工作区顶栏之上（遮挡视图切换）。此处只补一条定位，不改 B/C 交付物。
+ * ==========================================================================*/
+#cs23DocHost { position: relative; }
+
+/* ============================================================================
+ * 任务 23A 补口：定版交接条（只在「策略资产 / 策略验证与优化」带版本进入时出现）
+ *   仅补这两个出口的呈现样式，不改原模块既有样式与布局。
+ * ==========================================================================*/
+.ch23-hand { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 0 0 12px; border: 1px solid #dbe6f1; border-left: 3px solid #2a6eb0; border-radius: 8px; background: #f7fbff; }
+.ch23-hand-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ch23-hand-k { font-size: 12px; color: #64829b; }
+.ch23-hand-t { font-size: 14px; color: #1d3350; }
+.ch23-hand-v { font-size: 12px; color: #2a6eb0; background: #eaf3fc; border-radius: 4px; padding: 1px 6px; }
+.ch23-hand-at { font-size: 12px; color: #8296ab; }
+.ch23-hand-note { font-size: 12px; color: #51627a; line-height: 1.6; }
+.ch23-hand-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ch23-btn { font-size: 12px; padding: 4px 10px; border: 1px solid #c9d7e6; background: #fff; color: #1d3350; border-radius: 6px; cursor: pointer; font-family: inherit; }
+.ch23-btn:hover { border-color: #7fa6d0; }
+.ch23-btn.primary { background: #2a6eb0; border-color: #2a6eb0; color: #fff; }
+.ch23-doc { font-size: 13px; color: #33475e; }
+.ch23-doc-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.ch23-doc-head code { font-size: 12px; color: #2a6eb0; }
+.ch23-doc-head span { font-size: 12px; color: #8296ab; }
+.ch23-doc-note { font-size: 12px; color: #64829b; margin-bottom: 8px; line-height: 1.6; }
+.ch23-sub { font-size: 12px; font-weight: 600; color: #51627a; margin: 12px 0 4px; }
+.ch23-line { line-height: 1.75; margin-bottom: 2px; white-space: pre-wrap; }
+.ch23-o { line-height: 1.75; }
+.ch23-o-k { font-size: 11px; color: #8296ab; margin-left: 6px; }

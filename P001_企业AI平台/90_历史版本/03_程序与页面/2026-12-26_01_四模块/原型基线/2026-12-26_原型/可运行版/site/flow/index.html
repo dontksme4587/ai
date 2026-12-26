@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- offline-demo adapter (auto-injected by build_offline.py) --><link rel="stylesheet" href="../../shared.css"><script src="../../shared.js"></script><script src="../../offline/offline-data.js"></script><script src="../../offline/offline-core.js"></script><script src="../../offline/offline-api.js"></script><script src="../../offline/offline-boot.js"></script>
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企业智能协同平台 · Agent 编排画布</title>
+<style>
+:root{
+  --brand-50:#EEF2FF;--brand-100:#E0E7FF;--brand-500:#6366F1;--brand-600:#4F46E5;--brand-700:#4338CA;
+  --ink-900:#0F172A;--ink-800:#1E293B;--ink-700:#334155;--ink-600:#475569;--ink-500:#64748B;--ink-400:#94A3B8;
+  --line:#E2E8F0;--line-soft:#F1F5F9;--bg:#F8FAFC;--surface:#FFFFFF;
+  --ok:#047857;--ok-bg:#ECFDF5;--ok-line:#A7F3D0;
+  --warn:#B45309;--warn-bg:#FFFBEB;--warn-line:#FDE68A;
+  --danger:#B91C1C;--danger-bg:#FEF2F2;--danger-line:#FECACA;
+  --info:#1D4ED8;--info-bg:#EFF6FF;--info-line:#BFDBFE;
+  --purple:#6D28D9;--purple-bg:#F5F3FF;
+  --teal:#0F766E;--teal-bg:#F0FDFA;
+  --fs-xs:12px;--fs-sm:13px;--fs-md:15px;--fs-lg:19px;--fs-xl:26px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --r:12px;--rs:8px;--sh1:0 1px 2px rgba(15,23,42,.04),0 1px 3px rgba(15,23,42,.06);
+  --sh2:0 6px 18px rgba(15,23,42,.08);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink-800);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:var(--fs-sm);line-height:1.6}
+:focus-visible{outline:2px solid var(--brand-600);outline-offset:2px;border-radius:4px}
+button{font-family:inherit;cursor:pointer}
+
+/* 顶栏 */
+.topbar{height:58px;background:var(--surface);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:var(--s3);padding:0 var(--s5);position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:var(--s3);font-size:var(--fs-md);font-weight:650;color:var(--ink-900);white-space:nowrap}
+.brand-mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(135deg,var(--brand-500),var(--brand-700));font-size:14px;font-weight:700}
+.brand-sub{font-size:var(--fs-xs);color:var(--ink-500);font-weight:400;border-left:1px solid var(--line);padding-left:var(--s3);margin-left:var(--s1)}
+.spacer{flex:1}
+.tabs{display:flex;gap:var(--s1);background:var(--line-soft);padding:3px;border-radius:10px}
+.tab{border:0;background:transparent;color:var(--ink-600);font-size:var(--fs-sm);padding:6px 14px;border-radius:8px;transition:.2s var(--ease)}
+.tab[aria-selected="true"]{background:var(--surface);color:var(--brand-700);font-weight:600;box-shadow:var(--sh1)}
+.conn-chip{font-size:var(--fs-xs);color:var(--ink-500);background:var(--line-soft);border:1px solid var(--line);padding:3px 9px;border-radius:20px;white-space:nowrap}
+.conn-chip.live{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.conn-chip.off{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.base-input{width:250px;height:34px;border:1px solid var(--line);border-radius:var(--rs);padding:0 var(--s3);font-size:var(--fs-xs);color:var(--ink-700);background:var(--surface)}
+.base-input:focus{outline:none;border-color:var(--brand-500)}
+
+/* 离线降级提示 */
+.offline-banner{background:var(--warn-bg);border-bottom:1px solid var(--warn-line);color:var(--warn);
+  padding:9px var(--s5);font-size:var(--fs-xs);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+.offline-banner b{color:var(--ink-800)}
+
+/* 骨架 */
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr) 348px;gap:0;height:calc(100vh - 58px - 76px)}
+.panel{background:var(--surface);min-height:0;overflow:auto}
+.panel.left{border-right:1px solid var(--line)}
+.panel.right{border-left:1px solid var(--line)}
+.panel-head{padding:var(--s4) var(--s4) var(--s3);border-bottom:1px solid var(--line-soft);position:sticky;top:0;background:var(--surface);z-index:2}
+.panel-head h2{margin:0;font-size:var(--fs-md);font-weight:650;color:var(--ink-900)}
+.panel-head p{margin:3px 0 0;font-size:var(--fs-xs);color:var(--ink-500)}
+.panel-body{padding:var(--s3) var(--s4) var(--s6)}
+
+/* 按钮 */
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink-700);font-size:var(--fs-sm);padding:7px 13px;border-radius:8px;transition:.2s var(--ease);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--line-soft);border-color:var(--ink-400)}
+.btn.primary{background:var(--brand-600);border-color:var(--brand-600);color:#fff}
+.btn.primary:hover{background:var(--brand-700)}
+.btn.danger{background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger)}
+.btn.sm{font-size:var(--fs-xs);padding:5px 9px}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.execute{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.execute:hover{background:#991B1B}
+.hint{font-size:var(--fs-xs);color:var(--ink-500)}
+.ctrl-sep{width:1px;height:24px;background:var(--line);flex:none}
+
+/* 能力卡 */
+.cap-card{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin-bottom:var(--s2);background:var(--surface);transition:.2s var(--ease);cursor:grab}
+.cap-card:hover{border-color:var(--brand-500);box-shadow:var(--sh1)}
+.cap-card.disabled{opacity:.6;cursor:not-allowed;border-style:dashed}
+.ac-top{display:flex;align-items:center;gap:var(--s2)}
+.ac-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.ac-name{font-weight:600;color:var(--ink-900);font-size:var(--fs-sm)}
+.ac-role{font-size:var(--fs-xs);color:var(--ink-600);margin:5px 0 7px;padding-left:17px}
+.ac-caps{display:flex;flex-wrap:wrap;gap:4px;padding-left:17px}
+.cap{font-size:11px;color:var(--ink-600);background:var(--line-soft);border:1px solid var(--line);padding:1px 7px;border-radius:5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cap.t{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.cap.f{color:var(--ink-400)}
+.cap.add{color:var(--brand-700);background:var(--brand-100);border-color:var(--brand-500)}
+.cap.sandbox{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.cap.production{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.cap.disabled-cap{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.empty{color:var(--ink-500);font-size:var(--fs-xs);padding:var(--s5) var(--s1);text-align:center;border:1px dashed var(--line);border-radius:var(--rs)}
+.cap-actions{display:flex;gap:6px;margin-top:9px;padding-left:17px}
+
+/* 画布 */
+.canvas-wrap{padding:var(--s3) var(--s4);height:100%;display:flex;flex-direction:column;min-height:0}
+.def-bar{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;background:var(--line-soft);border-radius:var(--rs);padding:7px 10px;margin-bottom:var(--s2)}
+.def-bar label{font-size:var(--fs-xs);color:var(--ink-600)}
+.def-bar input{height:28px;border:1px solid var(--line);border-radius:6px;padding:0 8px;font-size:var(--fs-xs);color:var(--ink-800);background:var(--surface)}
+.flowid-input{width:210px}
+.num-input{width:78px}
+.status-chip{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600}
+.status-chip.draft{color:var(--ink-600);background:var(--surface);border:1px solid var(--line)}
+.status-chip.published{color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line)}
+.ai-entry-bar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2);padding:8px 10px;border:1px solid var(--line);border-radius:var(--rs);background:var(--surface-2);flex-wrap:wrap}
+.ai-entry-label{font-size:var(--fs-xs);font-weight:700;color:var(--ink-600);letter-spacing:.04em}
+.ai-model-chip{font-size:var(--fs-xs);color:var(--ink-500);background:var(--surface);border:1px solid var(--line);padding:3px 8px;border-radius:20px;white-space:nowrap}
+.ai-model-chip.mock{color:#92400e;background:#fffbeb;border-color:#fde68a}
+.canvas-toolbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2);flex-wrap:wrap}
+select.sel{border:1px solid var(--line);background:var(--surface);color:var(--ink-700);font-size:var(--fs-xs);padding:6px 8px;border-radius:8px;max-width:120px}
+.validation-box{border-radius:var(--rs);padding:9px 12px;margin-bottom:var(--s2);font-size:var(--fs-xs)}
+.validation-box.ok{background:var(--ok-bg);border:1px solid var(--ok-line);color:var(--ok)}
+.validation-box.err{background:var(--danger-bg);border:1px solid var(--danger-line);color:var(--danger)}
+.validation-box ul{margin:5px 0 0;padding-left:18px}
+.canvas-box{flex:1;min-height:230px;border:1px solid var(--line);border-radius:var(--r);background:
+  linear-gradient(var(--line-soft) 1px,transparent 1px) 0 0/24px 24px,
+  linear-gradient(90deg,var(--line-soft) 1px,transparent 1px) 0 0/24px 24px,
+  var(--surface);position:relative;overflow:hidden}
+svg.topo{width:100%;height:100%;display:block;touch-action:none}
+.edge{stroke:var(--ink-400);stroke-width:1.35;fill:none;transition:stroke .25s var(--ease),stroke-width .25s var(--ease);cursor:pointer}
+.edge:hover{stroke:var(--brand-500);stroke-width:1.75}
+.edge.active{stroke:var(--brand-600);stroke-width:1.8;stroke-dasharray:7 5;animation:dash 1s linear infinite}
+.edge.bad{stroke:var(--danger);stroke-width:1.8;stroke-dasharray:4 4}
+@keyframes dash{to{stroke-dashoffset:-24}}
+.node-box{fill:var(--surface);stroke:var(--line);stroke-width:1.4;transition:.25s var(--ease)}
+.node:hover .node-box{stroke:var(--brand-500)}
+.node.selected .node-box{stroke:var(--brand-600);stroke-width:2.4;filter:drop-shadow(0 3px 10px rgba(79,70,229,.22))}
+.node.bad .node-box{stroke:var(--danger);stroke-width:2.4;stroke-dasharray:5 3}
+.node-title{font-size:13px;font-weight:600;fill:var(--ink-900)}
+.node-role{font-size:11px;fill:var(--ink-500)}
+.node-tag{font-size:10px;font-weight:700;fill:var(--brand-700)}
+.node-num{font-size:11px;font-weight:700;fill:var(--ink-400)}
+.canvas-hint{position:absolute;left:12px;bottom:10px;font-size:var(--fs-xs);color:var(--ink-500);background:rgba(255,255,255,.85);padding:3px 8px;border-radius:6px;pointer-events:none}
+.strategy-info{position:absolute;left:12px;top:12px;max-width:440px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:var(--fs-xs);color:var(--ink-700);z-index:2}
+.strategy-info summary{cursor:pointer;font-weight:600;color:var(--purple)}
+.strategy-info ul{margin:5px 0 2px;padding-left:18px}
+.strategy-info .src-note{color:var(--warn);font-size:11px}
+.run-bar{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)}
+.run-bar textarea{flex:1;min-width:180px;height:34px;resize:none;border:1px solid var(--line);border-radius:var(--rs);padding:8px 10px;font-size:var(--fs-xs);font-family:ui-monospace,Menlo,monospace;color:var(--ink-700)}
+.run-bar textarea:focus{outline:none;border-color:var(--brand-500)}
+.layer-note{margin-top:6px;font-size:var(--fs-xs);color:var(--ink-500)}
+
+/* 运行区 */
+.timeline{padding:var(--s3) var(--s4);height:100%;overflow:auto}
+.runtime-toolbar{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3);position:sticky;top:0;background:var(--surface);z-index:3;padding-bottom:var(--s2);border-bottom:1px solid var(--line-soft)}
+.run-meta{font-size:var(--fs-xs);color:var(--ink-500);font-family:ui-monospace,Menlo,monospace;margin-left:auto}
+.run-banner{border-radius:var(--rs);padding:10px 13px;margin-bottom:var(--s3);font-size:var(--fs-sm)}
+.run-banner.blocked{background:var(--danger-bg);border:1px solid var(--danger-line);color:var(--danger);font-weight:600}
+.run-banner.gate{background:var(--purple-bg);border:1px solid #DDD6FE;color:var(--purple)}
+.run-banner.review{background:var(--info-bg);border:1px solid var(--info-line);color:var(--info)}
+.tl-item{display:flex;gap:var(--s3);position:relative;padding-bottom:var(--s3);cursor:pointer}
+.tl-item::before{content:"";position:absolute;left:15px;top:30px;bottom:-2px;width:2px;background:var(--line)}
+.tl-item:last-child::before{display:none}
+.tl-item.done::before{background:var(--ok-line)}
+.tl-num{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;
+  background:var(--surface);border:2px solid var(--line);color:var(--ink-400);z-index:1;transition:.2s var(--ease)}
+.tl-item.done .tl-num{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.tl-item.active .tl-num{background:var(--brand-600);border-color:var(--brand-600);color:#fff;box-shadow:0 0 0 4px var(--brand-100)}
+.tl-card{flex:1;min-width:0;border:1px solid var(--line);border-radius:var(--rs);padding:9px 12px;background:var(--surface);transition:.2s var(--ease)}
+.tl-item.active .tl-card{border-color:var(--brand-600);box-shadow:var(--sh1)}
+.tl-row1{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.tl-title{font-weight:600;color:var(--ink-900);font-size:var(--fs-sm)}
+.tl-agent{font-size:var(--fs-xs);color:var(--ink-500)}
+.tl-time{margin-left:auto;font-size:11px;color:var(--ink-400);font-family:ui-monospace,Menlo,monospace}
+.tl-note{font-size:var(--fs-xs);color:var(--ink-600);margin-top:3px}
+.tl-badges{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.badge{font-size:10px;padding:1px 7px;border-radius:5px;font-weight:600;letter-spacing:.02em}
+.b-a2a{color:var(--brand-700);background:var(--brand-100)}
+.b-mcp{color:var(--teal);background:var(--teal-bg)}
+.b-internal{color:var(--ink-600);background:var(--line-soft)}
+.b-effect{color:var(--danger);background:var(--danger-bg);border:1px solid var(--danger-line)}
+.b-gate{color:var(--purple);background:var(--purple-bg)}
+.b-vis-visible{color:var(--ok);background:var(--ok-bg)}
+.b-vis-warn{color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line)}
+
+/* 检查器 / 门控 */
+.inspector{padding:var(--s4)}
+.insp-empty{color:var(--ink-500);font-size:var(--fs-sm);padding:var(--s6) var(--s2);text-align:center}
+.insp-title{font-size:var(--fs-lg);font-weight:650;color:var(--ink-900);margin:0 0 4px}
+.insp-meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--s4)}
+.insp-note{font-size:var(--fs-sm);color:var(--ink-600);background:var(--line-soft);border-radius:var(--rs);padding:8px 11px;margin-bottom:var(--s4)}
+.io-block{margin-bottom:var(--s4)}
+.io-head{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-xs);font-weight:650;color:var(--ink-600);margin-bottom:6px;letter-spacing:.03em}
+.io-head .dir{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--info-bg);color:var(--info)}
+.io-head .dir.out{background:var(--ok-bg);color:var(--ok)}
+pre.json{margin:0;background:var(--ink-900);color:#E2E8F0;border-radius:var(--rs);padding:11px 13px;font-size:11.5px;line-height:1.65;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;max-height:230px;white-space:pre}
+.j-key{color:#93C5FD}.j-str{color:#86EFAC}.j-num{color:#FCD34D}.j-bool{color:#C4B5FD}.j-null{color:#94A3B8}
+.audit{margin-top:var(--s2);border-top:1px solid var(--line-soft);padding-top:var(--s3)}
+.audit h3{margin:0 0 7px;font-size:var(--fs-xs);color:var(--ink-600);letter-spacing:.03em}
+.kv-row{display:flex;gap:8px;font-size:11px;color:var(--ink-600);padding:3px 0;font-family:ui-monospace,Menlo,monospace}
+.kv-row .k{color:var(--ink-400);min-width:104px}
+.kv-row .v{color:var(--ink-800);word-break:break-all}
+.gate-panel{margin:0 var(--s4) var(--s4);border:1px solid #DDD6FE;border-radius:var(--r);background:var(--purple-bg);padding:var(--s4)}
+.gate-panel h3{margin:0 0 6px;font-size:var(--fs-md);color:var(--purple)}
+.gate-panel .sub{font-size:var(--fs-xs);color:var(--ink-600);margin-bottom:var(--s3)}
+.gate-fields{display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:var(--s3)}
+.gate-fields label{font-size:var(--fs-xs);color:var(--ink-600)}
+.gate-fields input{width:100%;height:32px;border:1px solid #DDD6FE;border-radius:7px;padding:0 9px;font-size:var(--fs-xs);color:var(--ink-800);background:var(--surface)}
+.gate-actions{display:flex;gap:var(--s2)}
+.gate-actions .btn{flex:1;justify-content:center}
+.btn.approve{background:var(--purple);border-color:var(--purple);color:#fff}
+.btn.approve:hover{background:#5B21B6}
+
+/* 回放控制条 */
+.controlbar{height:76px;background:var(--surface);border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:var(--s4);padding:0 var(--s5);position:sticky;bottom:0;z-index:20}
+.ctrl-btns{display:flex;align-items:center;gap:6px}
+.icon-btn{width:36px;height:36px;border:1px solid var(--line);background:var(--surface);border-radius:9px;
+  display:grid;place-items:center;color:var(--ink-700);transition:.2s var(--ease)}
+.icon-btn:hover:not(:disabled){background:var(--line-soft);border-color:var(--ink-400)}
+.icon-btn:disabled{opacity:.38;cursor:not-allowed}
+.icon-btn.play{width:42px;height:42px;background:var(--brand-600);border-color:var(--brand-600);color:#fff}
+.icon-btn.play:hover:not(:disabled){background:var(--brand-700)}
+.icon-btn svg{width:16px;height:16px;fill:currentColor}
+.icon-btn.play svg{width:18px;height:18px}
+.scrub{flex:1;min-width:120px;display:flex;flex-direction:column;gap:3px}
+.scrub-top{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-500)}
+input[type=range]{width:100%;accent-color:var(--brand-600);cursor:pointer}
+select.speed{border:1px solid var(--line);background:var(--surface);color:var(--ink-700);font-size:var(--fs-xs);padding:6px 8px;border-radius:8px}
+.step-counter{font-size:var(--fs-xs);color:var(--ink-500);white-space:nowrap;font-family:ui-monospace,Menlo,monospace;min-width:62px;text-align:right}
+
+/* 模态框 */
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.42);z-index:50;display:grid;place-items:center;padding:var(--s4)}
+.modal{width:min(680px,96vw);max-height:88vh;overflow:auto;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh2)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:var(--s4) var(--s5);border-bottom:1px solid var(--line)}
+.modal-head h3{margin:0;font-size:var(--fs-md);color:var(--ink-900)}
+.modal-x{border:0;background:transparent;color:var(--ink-500);font-size:22px;line-height:1}
+.modal-body{padding:var(--s5)}
+.modal-foot{padding:0 var(--s5) var(--s5);display:flex;justify-content:flex-end;gap:var(--s2)}
+.modal textarea{width:100%;min-height:260px;border:1px solid var(--line);border-radius:var(--rs);padding:11px 13px;
+  font-size:12px;line-height:1.6;font-family:ui-monospace,Menlo,monospace;color:var(--ink-800);resize:vertical}
+.modal textarea.small{min-height:90px}
+.json-box{max-height:320px;overflow:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--rs);padding:10px;font-size:var(--fs-xs);white-space:pre-wrap;word-break:break-all;color:var(--ink-700)}
+.modal .field{margin-bottom:var(--s3)}
+.modal .field label{display:block;font-size:var(--fs-xs);color:var(--ink-600);margin-bottom:5px;font-weight:600}
+.ev-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.ev-col h4{margin:0 0 6px;font-size:var(--fs-xs);color:var(--ink-700)}
+.confirm-text{color:var(--ink-700);font-size:var(--fs-sm)}
+.match-badge{display:inline-block;font-size:var(--fs-xs);padding:3px 9px;border-radius:20px;margin-bottom:var(--s3)}
+.match-badge.yes{color:var(--ok);background:var(--ok-bg);border:1px solid var(--ok-line)}
+.match-badge.no{color:var(--danger);background:var(--danger-bg);border:1px solid var(--danger-line)}
+
+/* Toast */
+#toasts{position:fixed;right:var(--s5);bottom:calc(76px + var(--s4));z-index:60;display:flex;flex-direction:column;gap:var(--s2)}
+.toast{background:var(--ink-900);color:#fff;font-size:var(--fs-xs);padding:9px 13px;border-radius:var(--rs);box-shadow:var(--sh2);max-width:380px;animation:tin .2s var(--ease)}
+.toast.ok{background:var(--ok)}.toast.warn{background:var(--warn)}.toast.err{background:var(--danger)}
+@keyframes tin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+@media(max-width:1180px){ .shell{grid-template-columns:210px minmax(0,1fr) 300px} .base-input{width:190px} }
+@media(max-width:900px){
+  .shell{grid-template-columns:1fr;height:auto}
+  .panel.left,.panel.right{border:0;border-bottom:1px solid var(--line)}
+  .canvas-wrap,.timeline{min-height:460px}
+  .controlbar{flex-wrap:wrap;height:auto;padding:var(--s3)}
+  .brand-sub{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">A</div>
+    <span>Agent 编排控制面</span>
+    <span class="brand-sub">企业智能协同平台 · 人工画布</span>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-view="author">编排画布</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="runtime">运行回看</button>
+  </div>
+  <div class="spacer"></div>
+  <input id="baseInput" class="base-input" value="" data-dev-note aria-label="服务端地址（同源派生）" placeholder="服务端地址（同源）">
+  <button class="btn sm" id="probeBtn">检测连接</button>
+  <span class="conn-chip" id="connChip">未检测</span>
+</header>
+
+<div class="offline-banner" id="offlineBanner" hidden>
+  <span><b>服务端未就绪。</b>当前为只读降级展示，未加载任何能力或执行数据。请在右上角确认端口并点击「检测连接」，启动服务端后再操作。</span>
+  <span id="fileHint" hidden>· 若从本地文件打开且服务端未开放跨域，请通过本地 HTTP 服务访问本页。</span>
+</div>
+
+<div class="shell">
+  <!-- 左：能力目录 -->
+  <aside class="panel left">
+    <div class="panel-head">
+      <h2>能力目录</h2>
+      <p>消费者唯一入口 · 来自服务端发现</p>
+      <button class="btn sm" id="regCapBtn" style="margin-top:9px">注册新能力</button>
+    </div>
+    <div class="panel-body" id="capList"></div>
+  </aside>
+
+  <!-- 中：画布 / 运行 -->
+  <main class="panel">
+    <div class="canvas-wrap" id="authorView">
+      <div class="def-bar">
+        <label>流程 ID</label>
+        <input id="flowIdInput" class="flowid-input" value="flow.canvas.draft">
+        <span class="status-chip draft" id="statusChip">draft</span>
+        <label>v</label><span id="versionLabel" style="font-weight:600;color:var(--ink-800)">1</span>
+        <div class="ctrl-sep"></div>
+        <label>预算上限</label><input id="budgetInput" class="num-input" type="number" min="0" value="2000000">
+        <label>币种 CNY · 轮次</label><input id="roundsInput" class="num-input" type="number" min="1" value="1">
+      </div>
+      <div class="ai-entry-bar" id="aiEntryBar">
+        <span class="ai-entry-label">入口</span>
+        <button class="btn sm" id="entryManualBtn" title="入口①：从空白画布开始，自行选择能力/模板/工具/人工节点">① 自主编排</button>
+        <button class="btn sm" id="aiNewTaskBtn" title="入口②：自然语言任务目标，AI 拆解生成可编辑画布">② AI 辅助编排</button>
+        <button class="btn sm" id="aiStrategyBtn" title="入口③：选择已有策略，查看内容后人工编排或 AI 生成">③ 从策略创建</button>
+        <span class="ctrl-sep"></span>
+        <button class="btn sm" id="aiEditBtn" title="画布内编辑辅助：AI 修改建议 + 差异，人工决定是否采纳">AI 修改画布</button>
+        <span class="ai-model-chip" id="aiModelChip">模型：未检测</span>
+        <input id="aiBaseInput" class="base-input" value="" data-dev-note aria-label="AI 服务地址（同源派生）" placeholder="AI 服务地址（同源）" style="max-width:190px">
+        <span class="hint" style="font-size:11px">AI 仅产出草稿，发布权在人 · 模拟模型非真实AI · 未接企业AI大脑</span>
+      </div>
+      <div class="canvas-toolbar">
+        <button class="btn sm" id="addGateBtn">+ 人工审批节点</button>
+        <button class="btn sm" id="addTaskBtn" title="人工处理：由人实际完成业务并提交处理结果（不同于审批）">+ 人工处理节点</button>
+        <button class="btn sm" id="connectBtn">添加连线</button>
+        <button class="btn sm" id="removeNodeBtn">删除选中节点</button>
+        <div class="ctrl-sep"></div>
+        <button class="btn sm" id="validateBtn">校验 DAG</button>
+        <button class="btn sm" id="saveBtn">保存草稿</button>
+        <button class="btn sm primary" id="publishBtn">发布版本</button>
+        <div class="ctrl-sep"></div>
+        <select class="sel" id="versionSel" aria-label="历史版本"><option value="">历史版本</option></select>
+        <button class="btn sm" id="viewVersionBtn">查看版本</button>
+        <button class="btn sm" id="backDraftBtn">返回草稿</button>
+      </div>
+      <div class="validation-box" id="validationBox" hidden></div>
+      <div class="canvas-box">
+        <svg class="topo" id="topo" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet" role="img" aria-label="人工编排 DAG 画布"></svg>
+        <div class="canvas-hint" id="canvasHint">点击左侧能力卡或拖入画布添加节点 · 双击节点配置参数映射与条件 · 拖动节点仅改布局</div>
+        <details class="strategy-info" id="strategyInfo" hidden>
+          <summary id="strategyInfoSummary">来源策略</summary>
+          <div id="strategyInfoBody"></div>
+        </details>
+      </div>
+      <div class="run-bar">
+        <textarea id="runInput" placeholder='运行参数 JSON，例如 {"sku":"...","qty":0}' aria-label="运行参数"></textarea>
+        <button class="btn" id="trialBtn">试算运行（trial）</button>
+        <button class="btn execute" id="executeBtn">正式执行（execute）</button>
+      </div>
+      <div class="layer-note">定义层 / 布局层 / 运行层分离：拖动与保存布局属于布局层，不触发发布；执行只认已发布版本。</div>
+    </div>
+
+    <div class="timeline" id="runtimeView" hidden>
+      <div class="runtime-toolbar">
+        <button class="btn sm" id="reviewBtn">回看（只读）</button>
+        <button class="btn sm" id="replayBtn">重演（另建运行）</button>
+        <button class="btn sm" id="evidenceBtn">导出证据</button>
+        <span class="run-meta" id="runMeta">暂无运行实例</span>
+      </div>
+      <div class="run-banner" id="runBanner" hidden></div>
+      <div id="timelineList"></div>
+    </div>
+  </main>
+
+  <!-- 右：门控 + 检查器 -->
+  <aside class="panel right">
+    <div class="panel-head">
+      <h2>步骤检查器</h2>
+      <p>输入 / 输出 · 边界证据 · 结果可见性</p>
+    </div>
+    <div class="gate-panel" id="gatePanel" hidden></div>
+    <div class="gate-panel" id="taskPanel" hidden></div>
+    <div class="inspector" id="inspector"></div>
+  </aside>
+</div>
+
+<footer class="controlbar">
+  <div class="ctrl-btns">
+    <button class="icon-btn" id="resetBtn" title="回到起点" aria-label="回到起点"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+    <button class="icon-btn" id="prevBtn" title="回退一步" aria-label="回退一步"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+    <button class="icon-btn play" id="playBtn" title="播放/暂停" aria-label="播放"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="icon-btn" id="nextBtn" title="单步前进" aria-label="单步前进"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 6l8.5 6L6 18z"/></svg></button>
+  </div>
+  <div class="step-counter" id="stepCounter">00 / 00</div>
+  <div class="ctrl-sep"></div>
+  <div class="scrub">
+    <div class="scrub-top"><span>事件时间轴（按事件重建）</span><span id="scrubLabel">—</span></div>
+    <input type="range" id="scrub" min="0" max="0" value="0" step="1">
+  </div>
+  <div class="ctrl-sep"></div>
+  <select class="speed" id="speed" aria-label="播放速度">
+    <option value="1.6">0.5×</option>
+    <option value="1" selected>1×</option>
+    <option value="0.55">2×</option>
+  </select>
+</footer>
+
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+
+<script>
+/* ============================================================
+   企业智能协同平台 · Agent 编排人工画布
+   单文件 / 零外部依赖 / 双击即用
+   数据全部来自服务端契约端点；服务端未就绪时只读降级，不注入假数据
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+const enc = s => encodeURIComponent(String(s));
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const S = {
+  base: (location.origin && location.origin !== 'null') ? location.origin : '',
+  online: false,
+  capabilities: [],
+  flow: {
+    flowId: 'flow.canvas.draft', version: 1, status: 'draft',
+    budget: { maxAmount: 2000000, currency: 'CNY', maxRounds: 1 },
+    nodes: [
+      { id:'start', type:'start', title:'开始', paramMap:{}, condition:'' },
+      { id:'end', type:'end', title:'结束', paramMap:{}, condition:'' }
+    ],
+    edges: [ { from:'start', to:'end' } ]
+  },
+  layout: {},              // 布局层：nodeId -> {x,y}
+  versions: [],
+  validation: null,
+  selectedNode: null,
+  connectMode: false,
+  connectFrom: null,
+  drag: null,
+  viewedVersion: null,     // 只读快照
+  nodeSeq: 0,
+  run: { id:null, mode:null, status:null, steps:[], error:null, flowVersion:null, externalCallCount:null, originalRunId:null },
+  cursor: -1, playing:false, speed:1, timer:null,
+  view: 'author',
+  dirty: false,            // 定义层是否有未保存改动（用于生成新草稿前确认）
+  sampleStrategies: [      // 样例策略（明确标注，非企业AI大脑真实接口）
+    {
+      id: 'sample-001', name: 'ZERO 18 双十一备料节奏确认（样例）',
+      goal: '按 W40–W43 启动、W42–W45 入库节奏备齐 W45 末 200 台',
+      objective: '核对 10000003 物料库存与缺口，计划员确认后下发联动计划',
+      constraints: ['只读模拟，不写真实业务系统', '周产能上限 150 台/周（额外 50 台/周）'],
+      basis: ['雷神产销·双十一备料周计划', '周产能与物料清单'],
+      version: 'sample-v1', source: 'SAMPLE（本地样例，模拟规则）',
+      text: '查询物料可用库存，测算周计划缺口，计划员复核确认后下发'
+    },
+    {
+      id: 'sample-002', name: 'ZERO Air 15 试产订单排产（样例）',
+      goal: '按试产确认订单 W44=200、W48=100 排产，不串用双十一促销增量',
+      objective: '核对物料 10000005 试产订单与库存，计划员确认排产结果',
+      constraints: ['只读模拟，不命中 W46 促销增量', '人工确认后记录'],
+      basis: ['雷神产销·试产ZERO15周计划', '试产确认订单口径'],
+      version: 'sample-v1', source: 'SAMPLE（本地样例，模拟规则）',
+      text: '核对试产确认订单与可用库存，计划员确认后生成排产结果'
+    }
+  ]
+};
+function markDirty(){ S.dirty = true; }
+
+/* ---------- 统一响应处理 ---------- */
+async function api(path, opts){
+  opts = opts || {};
+  const url = S.base.replace(/\/$/,'') + path;
+  const init = { method: opts.method || 'GET', headers:{ 'Accept':'application/json' }, cache:'no-store' };
+  if (opts.body !== undefined){ init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+  let res;
+  try { res = await fetch(url, init); }
+  catch(e){ throw new Error('无法连接服务端（' + S.base + '）：' + e.message); }
+  let j;
+  try { j = await res.json(); }
+  catch(e){ throw new Error('服务端返回非 JSON 内容（HTTP ' + res.status + '）'); }
+  if (!j || typeof j !== 'object') throw new Error('服务端响应格式异常');
+  // 契约包：{ok,data,error,meta}；无 ok 字段时按裸数据处理
+  if (typeof j.ok !== 'boolean') return opts.raw ? j : j;
+  if (opts.raw) return j;
+  if (j.ok === false) throw new Error(j.error || '服务端返回失败');
+  return (j.data !== undefined) ? j.data : j;
+}
+
+function toast(msg, type){
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || '');
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); }, 4200);
+}
+
+function protoBadge(p){
+  if(p==='A2A') return '<span class="badge b-a2a">A2A</span>';
+  if(p==='MCP') return '<span class="badge b-mcp">MCP</span>';
+  if(p==='human') return '<span class="badge b-gate">human</span>';
+  return '<span class="badge b-internal">'+esc(p||'internal')+'</span>';
+}
+function visBadge(v){
+  if(!v || v==='visible') return '<span class="badge b-vis-visible">visible</span>';
+  return '<span class="badge b-vis-warn">'+esc(v)+'</span>';
+}
+function fmtJSON(o){
+  let s = JSON.stringify(o, null, 2);
+  if (s === undefined) s = 'null';
+  s = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return s.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?)/g, m=>{
+    let c='num';
+    if(/^"/.test(m)) c=/:$/.test(m)?'key':'str';
+    else if(/true|false/.test(m)) c='bool';
+    else if(/null/.test(m)) c='null';
+    return '<span class="j-'+c+'">'+m+'</span>';
+  });
+}
+function agentName(id){
+  if(!id) return '—';
+  if(id==='orch'||id==='user') return id==='user'?'用户':'编排控制面';
+  const c = S.capabilities.find(x=>x.capabilityId===id);
+  return c ? (c.name||id) : id;
+}
+
+/* ---------- 连接探测 ---------- */
+async function probe(){
+  const chip = $('connChip'), banner = $('offlineBanner');
+  try {
+    const d = await api('/api/health');
+    S.online = true;
+    chip.textContent = '服务端在线';
+    chip.className = 'conn-chip live';
+    banner.hidden = true;
+    $('fileHint').hidden = (location.protocol !== 'file:');
+    await Promise.all([loadCapabilities(), refreshVersions(), loadLayout()]);
+  } catch(e){
+    S.online = false;
+    chip.textContent = '服务端离线';
+    chip.className = 'conn-chip off';
+    banner.hidden = false;
+    $('fileHint').hidden = (location.protocol !== 'file:');
+    S.capabilities = [];
+    S.versions = [];
+    renderCapabilities(); renderVersions();
+  }
+}
+
+/* ---------- 能力目录 ---------- */
+function renderCapabilities(){
+  const box = $('capList');
+  if (!S.capabilities.length){
+    box.innerHTML = '<div class="empty">' + (S.online
+      ? '能力目录为空。点击「注册新能力」提交 Capability Card。'
+      : '服务端未就绪，能力目录暂不可用。<br>请在右上角确认端口并检测连接。') + '</div>';
+    return;
+  }
+  box.innerHTML = S.capabilities.map(c=>{
+    const g = c.guarantees || {};
+    const dis = c.visibility === 'disabled';
+    const gt = k => '<span class="cap '+(g[k]?'t':'f')+'">'+k+'='+(g[k]?'是':'否')+'</span>';
+    const wsCls = c.writeScope==='production'?'production':(c.writeScope==='sandbox'?'sandbox':'');
+    return '<div class="cap-card '+(dis?'disabled':'')+'" draggable="'+(!dis)+'" data-cap="'+esc(c.capabilityId)+'">'
+      + '<div class="ac-top"><span class="ac-dot" style="background:'+(dis?'var(--danger)':'var(--brand-500)')+'"></span>'
+      + '<span class="ac-name">'+esc(c.name||c.capabilityId)+'</span></div>'
+      + '<div class="ac-role">'+esc(c.kind||'—')+' · '+esc(c.provider||'—')+' · v'+esc(c.version||'—')+'</div>'
+      + '<div class="ac-caps"><span class="cap '+wsCls+'">writeScope='+esc(c.writeScope||'none')+'</span>'
+      + '<span class="cap '+(dis?'disabled-cap':'')+'">visibility='+esc(c.visibility||'enabled')+'</span>'
+      + '<span class="cap">'+esc(c.discovery||'custom_http')+'</span>'
+      + gt('query')+gt('idempotent')+gt('cancel')+gt('compensate')+'</div>'
+      + '<div class="cap-actions"><button class="btn sm" data-act="add" data-cap="'+esc(c.capabilityId)+'" '+(dis?'disabled':'')+'>加入画布</button>'
+      + '<button class="btn sm danger" data-act="disable" data-cap="'+esc(c.capabilityId)+'" '+(dis?'disabled':'')+'>停用</button></div>'
+      + '</div>';
+  }).join('');
+
+  box.querySelectorAll('.cap-card').forEach(el=>{
+    const id = el.dataset.cap;
+    el.addEventListener('click', e=>{
+      if (e.target.closest('[data-act]')) return;
+      if (c_disabled(id)) return;
+      addCapabilityNode(id);
+    });
+    el.addEventListener('dragstart', e=>{
+      if (c_disabled(id)){ e.preventDefault(); return; }
+      e.dataTransfer.setData('text/capability-id', id);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+  });
+  box.querySelectorAll('[data-act="add"]').forEach(b=>b.onclick=()=>addCapabilityNode(b.dataset.cap));
+  box.querySelectorAll('[data-act="disable"]').forEach(b=>b.onclick=()=>disableCapability(b.dataset.cap));
+}
+function c_disabled(id){
+  const c = S.capabilities.find(x=>x.capabilityId===id);
+  return !c || c.visibility==='disabled';
+}
+async function loadCapabilities(){
+  try { S.capabilities = (await api('/api/capabilities')) || []; }
+  catch(e){ S.capabilities = []; toast('能力目录加载失败：'+e.message,'err'); }
+  renderCapabilities();
+}
+async function disableCapability(id){
+  confirmModal('停用能力', '确认停用「'+id+'」？停用后引擎禁止对其新派发，已在途动作按契约处理。', async()=>{
+    try {
+      await api('/api/capabilities/'+enc(id)+'/disable', {method:'POST', body:{}});
+      toast('已停用：'+id,'ok');
+      await loadCapabilities();
+    } catch(e){ toast('停用失败：'+e.message,'err'); }
+  });
+}
+
+/* ---------- 模态框 ---------- */
+function openModal(title, bodyHtml, footHtml){
+  $('modalRoot').innerHTML = '<div class="modal-mask"><div class="modal">'
+    + '<div class="modal-head"><h3>'+esc(title)+'</h3><button class="modal-x" id="modalX" aria-label="关闭">×</button></div>'
+    + '<div class="modal-body">'+bodyHtml+'</div>'
+    + (footHtml ? '<div class="modal-foot">'+footHtml+'</div>' : '')
+    + '</div></div>';
+  $('modalX').onclick = closeModal;
+}
+function closeModal(){ $('modalRoot').innerHTML = ''; }
+function confirmModal(title, text, onYes){
+  openModal(title, '<p class="confirm-text">'+esc(text)+'</p>',
+    '<button class="btn" id="cfNo">取消</button><button class="btn primary" id="cfYes">确认</button>');
+  $('cfNo').onclick = closeModal;
+  $('cfYes').onclick = async()=>{ closeModal(); await onYes(); };
+}
+
+function openRegisterCapability(){
+  const skeleton = JSON.stringify({
+    capabilityId:'cap.xxx.readonly', name:'能力名称', kind:'legacy_api',
+    provider:'提供方', version:'1.0.0', endpoint:'/api/demo/capability',
+    discovery:'custom_http', inputSchema:{type:'object',properties:{},required:[]},
+    outputSchema:{type:'object',properties:{}},
+    guarantees:{query:true,idempotent:true,cancel:false,compensate:false,minProtocolVersion:'1.0'},
+    writeScope:'none', visibility:'enabled', evidence:{heartbeat:'/health',callLog:'/evidence/calls'}
+  }, null, 2);
+  openModal('注册新能力 · Capability Card',
+    '<div class="field"><label>请按实际能力填写以下模板（首期新增测试能力 writeScope 建议为 none）</label>'
+    + '<textarea id="capJson">'+esc(skeleton)+'</textarea></div>',
+    '<button class="btn" id="capCancel">取消</button><button class="btn primary" id="capSubmit">提交注册</button>');
+  $('capCancel').onclick = closeModal;
+  $('capSubmit').onclick = async()=>{
+    let card;
+    try { card = JSON.parse($('capJson').value); }
+    catch(e){ toast('JSON 解析失败：'+e.message,'err'); return; }
+    try {
+      const data = await api('/api/capabilities', {method:'POST', body:card});
+      closeModal();
+      toast('注册成功：'+((data&&data.capabilityId)||card.capabilityId),'ok');
+      await loadCapabilities();
+    } catch(e){ toast('注册失败：'+e.message,'err'); }
+  };
+}
+
+/* ---------- 画布节点 / 连线 ---------- */
+function nextNodeId(){
+  let max = S.nodeSeq;
+  S.flow.nodes.forEach(n=>{ const m=/^n(\d+)$/.exec(n.id); if(m) max = Math.max(max, parseInt(m[1],10)); });
+  S.nodeSeq = max + 1;
+  return 'n' + S.nodeSeq;
+}
+function addCapabilityNode(capId, pos){
+  const c = S.capabilities.find(x=>x.capabilityId===capId);
+  if (!c){ toast('目录中未找到该能力','warn'); return; }
+  const id = nextNodeId();
+  S.flow.nodes.push({ id, type:'capability', capabilityId:c.capabilityId, capabilityVersion:c.version,
+    title:c.name||c.capabilityId, paramMap:{}, condition:'' });
+  if (pos) S.layout[id] = pos;
+  S.selectedNode = id; markDirty();
+  renderCanvas();
+  toast('已加入能力节点：'+(c.name||capId),'ok');
+}
+function addGateNode(pos){
+  const id = nextNodeId();
+  S.flow.nodes.push({ id, type:'human_gate', title:'人工审批', paramMap:{}, condition:'',
+    gate:{ mode:'approve_reject', bindTo:'candidate.digest' } });
+  if (pos) S.layout[id] = pos;
+  S.selectedNode = id; markDirty();
+  renderCanvas();
+  toast('已加入人工审批节点（批准/拒绝/退回）：'+id,'ok');
+}
+function addTaskNode(pos){
+  const id = nextNodeId();
+  s_flow_task_defaults();
+  S.flow.nodes.push({
+    id, type:'human_task', title:'人工处理', paramMap:{}, condition:'', required:true,
+    instruction:'请在此说明人工需要完成的具体业务工作（如：查询库存并填写结果）',
+    outputs:[
+      {name:'result', type:'string', required:true, description:'处理结果'},
+      {name:'note', type:'string', required:false, description:'备注'}
+    ]
+  });
+  if (pos) S.layout[id] = pos;
+  S.selectedNode = id; markDirty();
+  renderCanvas();
+  toast('已加入人工处理节点（提交业务结果，不同于审批）：'+id+'，双击配置任务说明与输出字段','ok');
+}
+function s_flow_task_defaults(){ /* 占位：保留扩展点，未来可注入默认字段模板 */ }
+function removeSelectedNode(){
+  if (!S.selectedNode){ toast('请先选中节点','warn'); return; }
+  const id = S.selectedNode;
+  if (id==='start'||id==='end'){ toast('开始/结束节点不可删除','warn'); return; }
+  S.flow.nodes = S.flow.nodes.filter(n=>n.id!==id);
+  S.flow.edges = S.flow.edges.filter(e=>e.from!==id && e.to!==id);
+  delete S.layout[id];
+  S.selectedNode = null; markDirty();
+  renderCanvas();
+  toast('已删除节点：'+id,'ok');
+}
+function nodePos(id, idx){
+  if (S.layout[id]) return S.layout[id];
+  const i = (idx===undefined) ? S.flow.nodes.findIndex(n=>n.id===id) : idx;
+  const n = S.flow.nodes[i] || {};
+  if (n.type==='start') return { x:500, y:90 };
+  if (n.type==='end') return { x:500, y:470 };
+  const mids = S.flow.nodes.filter(x=>x.type==='capability'||x.type==='human_gate');
+  const mi = Math.max(0, mids.findIndex(x=>x.id===id));
+  const gap = mids.length>1 ? Math.min(230, 620/(mids.length-1)) : 0;
+  const span = (mids.length-1)*gap;
+  const x = mids.length===1 ? 500 : Math.round(500 - span/2 + mi*gap);
+  return { x, y:280 };
+}
+function svgPoint(evt){
+  const svg = $('topo');
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const m = svg.getScreenCTM();
+  return m ? pt.matrixTransform(m.inverse()) : {x:pt.x,y:pt.y};
+}
+function badNodeIds(){
+  const set = new Set();
+  const errs = (S.validation && S.validation.errors) || [];
+  errs.forEach(e=>{
+    const t = typeof e==='string' ? e : ((e && (e.message||e.error)) || JSON.stringify(e));
+    S.flow.nodes.forEach(n=>{
+      if (t.indexOf(n.id)>=0 || (n.capabilityId && t.indexOf(n.capabilityId)>=0)) set.add(n.id);
+    });
+  });
+  return set;
+}
+function renderCanvas(def){
+  const nodes = def ? (def.nodes||[]) : S.flow.nodes;
+  const edges = def ? (def.edges||[]) : S.flow.edges;
+  const readonly = !!def;
+  const bad = readonly ? new Set() : badNodeIds();
+  const N = nodes.length;
+  let out = '';
+  out += '<defs>'
+    + '<marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5.8" markerHeight="5.8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-400)"/></marker>'
+    + '<marker id="ah-b" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5.8" markerHeight="5.8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--danger)"/></marker>'
+    + '</defs>';
+  out += '<text x="30" y="30" font-size="12" font-weight="600" fill="var(--ink-500)">'
+    + (readonly ? '历史版本快照（只读）' : '流程定义 DAG') + '</text>';
+  out += '<line x1="30" y1="38" x2="970" y2="38" stroke="var(--line)" stroke-width="1"/>';
+
+  edges.forEach((e,i)=>{
+    const ia = nodes.findIndex(n=>n.id===e.from), ib = nodes.findIndex(n=>n.id===e.to);
+    if (ia<0||ib<0) return;
+    const a = nodePos(e.from, ia), b = nodePos(e.to, ib);
+    const y1=a.y+34, y2=b.y-34, my=(y1+y2)/2;
+    const d = 'M '+a.x+' '+y1+' C '+a.x+' '+my+', '+b.x+' '+my+', '+b.x+' '+y2;
+    const isBad = !readonly && bad.has(e.from) && bad.has(e.to);
+    out += '<path class="edge '+(isBad?'bad':'')+'" data-edge="'+i+'" d="'+d+'" marker-end="url(#ah)"/>';
+    if (e.condition) out += '<text x="'+((a.x+b.x)/2)+'" y="'+(my-4)+'" font-size="10" fill="var(--ink-500)" text-anchor="middle">'+esc(e.condition)+'</text>';
+  });
+
+  nodes.forEach((n,i)=>{
+    const p = nodePos(n.id, i);
+    const isBad = bad.has(n.id);
+    const isGap = !!n.unresolved && n.type==='capability';
+    const sel = (!readonly && S.selectedNode===n.id);
+    const tag = n.type==='start'?'START':(n.type==='end'?'END':(n.type==='human_gate'?'人工审批':(n.type==='human_task'?'人工处理':(isGap?'缺能力':'能力'))));
+    const color = isGap?'var(--danger)':(n.type==='human_gate'?'var(--purple)':(n.type==='human_task'?'var(--warn)':(n.type==='capability'?'var(--teal)':'var(--brand-600)')));
+    const label = n.title || (n.type==='human_gate'?'人工审批':(n.type==='human_task'?'人工处理':n.id));
+    const role = isGap ? ('缺少：'+(n.gapReason||'未匹配能力')) : (n.type==='capability' ? (n.capabilityId||'') : (n.type==='human_gate' ? (n.gate&&n.gate.mode||'approve_reject') : (n.type==='human_task' ? ((n.outputs||[]).length+' 个结果字段') : n.type)));
+    const reqBadge = n.required===false ? ' [可选]' : '';
+    out += '<g class="node '+((isBad||isGap)?'bad':'')+' '+(sel?'selected':'')+'" data-node="'+esc(n.id)+'" style="cursor:pointer">'
+      + '<rect class="node-box" x="'+(p.x-86)+'" y="'+(p.y-34)+'" width="172" height="68" rx="12"'
+      + (isGap?' stroke="var(--danger)" stroke-dasharray="5 3" stroke-width="2"':'')+'/>'
+      + '<circle cx="'+(p.x-70)+'" cy="'+(p.y-16)+'" r="5" fill="'+color+'"/>'
+      + '<text class="node-title" x="'+(p.x-58)+'" y="'+(p.y-12)+'">'+esc(String(label).slice(0,14))+'</text>'
+      + '<text class="node-role" x="'+(p.x-74)+'" y="'+(p.y+9)+'">'+esc(String(role).slice(0,24))+'</text>'
+      + '<text class="node-tag" x="'+(p.x-74)+'" y="'+(p.y+25)+'">'+tag+reqBadge+'</text>'
+      + '<text class="node-num" x="'+(p.x+74)+'" y="'+(p.y-16)+'" text-anchor="end">'+esc(n.id)+'</text>'
+      + (isGap?'<text x="'+(p.x+74)+'" y="'+(p.y+26)+'" text-anchor="end" font-size="11" fill="var(--danger)" font-weight="700">双击解决缺口</text>':'')
+      + (isBad&&!isGap?'<text x="'+(p.x+74)+'" y="'+(p.y+26)+'" text-anchor="end" font-size="11" fill="var(--danger)" font-weight="700">引用/校验异常</text>':'')
+      + '</g>';
+  });
+  $('topo').innerHTML = out;
+
+  $('topo').querySelectorAll('[data-node]').forEach(g=>{
+    const id = g.dataset.node;
+    g.addEventListener('pointerdown', ev=>{ if(!readonly) startDrag(ev, id); });
+    g.addEventListener('click', ev=>{
+      if (readonly) return;
+      if (S.drag && S.drag.moved) return;
+      if (S.connectMode){ handleConnectClick(id); return; }
+      S.selectedNode = id;
+      renderCanvas();
+    });
+    g.addEventListener('dblclick', ev=>{ if(!readonly) openNodeConfig(id); });
+  });
+  $('topo').querySelectorAll('[data-edge]').forEach(p=>{
+    p.onclick = ()=>{
+      if (readonly) return;
+      const e = edges[parseInt(p.dataset.edge,10)];
+      confirmModal('删除连线', '删除连线 '+e.from+' → '+e.to+'？', async()=>{
+        S.flow.edges = S.flow.edges.filter(x=>!(x.from===e.from&&x.to===e.to));
+        renderCanvas(); toast('连线已删除','ok');
+      });
+    };
+  });
+  $('canvasHint').textContent = readonly
+    ? '历史版本只读快照 · 点击「返回草稿」继续编辑'
+    : (S.connectMode
+      ? ('连线模式：'+(S.connectFrom?('已选 '+S.connectFrom+'，请点击目标节点'):'请点击起点节点'))
+      : '点击左侧能力卡或拖入画布添加节点 · 双击节点配置参数映射与条件 · 拖动节点仅改布局');
+}
+function startDrag(ev, id){
+  ev.preventDefault();
+  const p = svgPoint(ev);
+  const cur = nodePos(id);
+  S.drag = { id, ox: p.x-cur.x, oy: p.y-cur.y, moved:false };
+  $('topo').setPointerCapture(ev.pointerId);
+  const move = e=>{
+    if(!S.drag) return;
+    const q = svgPoint(e);
+    S.drag.moved = true;
+    S.layout[id] = { x: Math.max(100, Math.min(900, q.x-S.drag.ox)), y: Math.max(70, Math.min(500, q.y-S.drag.oy)) };
+    renderCanvas();
+  };
+  const up = ()=>{
+    if (S.drag && S.drag.moved){ saveLayout(false); }
+    S.drag = null;
+    $('topo').removeEventListener('pointermove', move);
+    $('topo').removeEventListener('pointerup', up);
+  };
+  $('topo').addEventListener('pointermove', move);
+  $('topo').addEventListener('pointerup', up);
+}
+function handleConnectClick(id){
+  if (!S.connectFrom){ S.connectFrom = id; renderCanvas(); return; }
+  const from = S.connectFrom, to = id;
+  S.connectFrom = null; S.connectMode = false;
+  $('connectBtn').classList.remove('primary');
+  if (from===to){ toast('不能连接到自身','warn'); renderCanvas(); return; }
+  if (S.flow.edges.some(e=>e.from===from&&e.to===to)){ toast('该连线已存在','warn'); renderCanvas(); return; }
+  S.flow.edges.push({ from, to, condition:'' }); markDirty();
+  renderCanvas();
+  toast('已添加连线：'+from+' → '+to,'ok');
+}
+/* P0 修复：能力缺口解决面板。四种方式写回 resolution，并在画布/草稿/服务端保持一致。 */
+function setGapResolution(id, resolution, extra){
+  const n = S.flow.nodes.find(x=>x.id===id);
+  if(!n) return;
+  n.resolution = resolution;
+  if(resolution==='substituted'){
+    n.capabilityId = (extra&&extra.capabilityId)||n.capabilityId;
+    n.capabilityVersion = (extra&&extra.capabilityVersion)||n.capabilityVersion;
+    n.unresolved = false; delete n.gapReason;
+    n.title = String(n.title||'').replace(/^\[缺能力\]\s*/,'') || n.capabilityId;
+  } else if(resolution==='registered'){
+    n.capabilityId = (extra&&extra.capabilityId)||n.capabilityId;
+    n.capabilityVersion = (extra&&extra.capabilityVersion)||n.capabilityVersion||'1.0.0';
+    n.unresolved = false; delete n.gapReason;
+    n.title = String(n.title||'').replace(/^\[缺能力\]\s*/,'');
+  } else if(resolution==='manual'){
+    n.type = 'human_gate'; n.unresolved = false; delete n.capabilityId; delete n.capabilityVersion; delete n.gapReason;
+    n.gate = { mode:'approve_reject', bindTo:'candidate.digest' };
+    n.title = String(n.title||'').replace(/^\[缺能力\]\s*/,'')+'（人工处理）';
+  } else if(resolution==='goal_changed'){
+    n.optionalReason = (extra&&extra.reason)||'人工确认修改目标后取消该步骤';
+    n.required = false;
+  }
+  (S.flow.missingCapabilities||[]).forEach(m=>{
+    if(m.stepId===id){ m.resolution = resolution; if(extra&&extra.reason) m.optionalReason = extra.reason; }
+  });
+  S.flow.goalStatus = (S.flow.missingCapabilities||[]).some(m=>m.required&&m.resolution==='unresolved') ? 'blocked' : 'partial';
+  closeModal(); renderCanvas();
+  toast('缺口已标记为「'+resolution+'」，请保存草稿；未解决的必要缺口仍会被服务端拒绝发布','info');
+}
+function openGapResolve(id){
+  const n = S.flow.nodes.find(x=>x.id===id);
+  const cards = (S.capabilities||[]).filter(c=>c&&c.capabilityId);
+  const opts = cards.map(c=>'<option value="'+esc(c.capabilityId)+'|'+esc(c.version||'1.0.0')+'">'+esc(c.name||c.capabilityId)+' · '+esc(c.capabilityId)+'</option>').join('');
+  const html = '<div class="hint" style="margin-bottom:10px">业务步骤「'+esc(n.title||id)+'」缺少可匹配能力。'
+    + '这是<strong>必要步骤</strong>，未解决前禁止发布与执行。请选择一种处理方式：</div>'
+    + '<div class="field"><label>① 替代能力：从能力目录选择</label>'
+    + '<select class="sel" id="gapSub" style="width:100%"><option value="">— 请选择能力 —</option>'+opts+'</select>'
+    + '<button class="btn" id="gapSubBtn" style="margin-top:6px">用该能力替代</button></div>'
+    + '<div class="field"><label>② 登记新能力：填写新能力 ID / 版本（先到能力目录登记）</label>'
+    + '<input id="gapRegId" placeholder="capabilityId，如 automation:inventory-summary" style="width:100%;height:32px;padding:0 9px">'
+    + '<input id="gapRegVer" placeholder="版本，如 v1" style="width:100%;height:32px;padding:0 9px;margin-top:5px">'
+    + '<button class="btn" id="gapRegBtn" style="margin-top:6px">登记引用并补齐</button></div>'
+    + '<div class="field"><label>③ 改为人工处理：降级为人工节点</label>'
+    + '<button class="btn" id="gapManualBtn" style="margin-top:4px">改为人工处理节点</button></div>'
+    + '<div class="field"><label>④ 修改目标：取消该步骤（须填写依据）</label>'
+    + '<input id="gapGoalReason" placeholder="取消依据，如：目标已改为仅查询库存" style="width:100%;height:32px;padding:0 9px">'
+    + '<button class="btn" id="gapGoalBtn" style="margin-top:6px">按修改目标取消</button></div>';
+  openModal('解决能力缺口 · '+id, html, '<button class="btn" id="gapCancel">暂不处理</button>');
+  $('gapCancel').onclick = closeModal;
+  $('gapSubBtn').onclick = ()=>{
+    const v = ($('gapSub').value||'').split('|');
+    if(!v[0]){ toast('请先选择一个能力','warn'); return; }
+    setGapResolution(id,'substituted',{capabilityId:v[0],capabilityVersion:v[1]});
+  };
+  $('gapRegBtn').onclick = ()=>{
+    const cid=($('gapRegId').value||'').trim();
+    if(!cid){ toast('请填写新能力 ID','warn'); return; }
+    setGapResolution(id,'registered',{capabilityId:cid,capabilityVersion:($('gapRegVer').value||'').trim()});
+  };
+  $('gapManualBtn').onclick = ()=> setGapResolution(id,'manual',{});
+  $('gapGoalBtn').onclick = ()=>{
+    const reason=($('gapGoalReason').value||'').trim();
+    if(!reason){ toast('请填写取消依据（可选步骤省略必须有依据）','warn'); return; }
+    setGapResolution(id,'goal_changed',{reason});
+  };
+}
+function openNodeConfig(id){
+  const n = S.flow.nodes.find(x=>x.id===id);
+  if(!n) return;
+  // P0 修复：缺口节点提供四种解决方式，未解决前不可发布/执行。
+  if(n.unresolved && n.type==='capability'){ openGapResolve(id); return; }
+  const mapLines = Object.keys(n.paramMap||{}).map(k=>k+' = '+n.paramMap[k]).join('\n');
+  let extra = '';
+  if (n.type==='capability'){
+    extra = '<div class="field"><label>能力 ID / 版本（引用，禁止内嵌端点）</label>'
+      + '<input class="cap" id="cfgCapId" value="'+esc(n.capabilityId||'')+'" readonly style="width:100%;height:32px;padding:0 9px">'
+      + '<input class="cap" id="cfgCapVer" value="'+esc(n.capabilityVersion||'')+'" readonly style="width:100%;height:32px;padding:0 9px;margin-top:5px"></div>';
+  }
+  if (n.type==='human_gate'){
+    extra = '<div class="hint" style="font-size:11px;margin-bottom:6px">人工审批：只做批准/拒绝/退回已有方案，不产生业务结果。业务工作请用「人工处理节点」。</div>'
+      + '<div class="field"><label>门控模式</label><select class="sel" id="cfgGateMode" style="width:100%">'
+      + '<option value="approve_reject"'+((n.gate&&n.gate.mode)==='approve_reject'?' selected':'')+'>approve_reject</option>'
+      + '<option value="acknowledge"'+((n.gate&&n.gate.mode)==='acknowledge'?' selected':'')+'>acknowledge</option></select></div>'
+      + '<div class="field"><label>绑定候选摘要 bindTo</label><input id="cfgBindTo" value="'+esc((n.gate&&n.gate.bindTo)||'candidate.digest')+'" style="width:100%;height:32px;padding:0 9px"></div>';
+  }
+  if (n.type==='human_task'){
+    const outLines = (n.outputs||[]).map(o=>[o.name,o.type,(o.required!==false?'必填':'选填'),o.description||''].join(' | ')).join('\n');
+    extra = '<div class="hint" style="font-size:11px;margin-bottom:6px">人工处理：由人实际完成业务并提交处理结果（如库存数量/单位/来源）。结果写入 context，供后续节点用 $.节点ID.字段名 映射。</div>'
+      + '<div class="field"><label>任务说明 instruction</label><textarea id="cfgInstruction" class="small">'+esc(n.instruction||'')+'</textarea></div>'
+      + '<div class="field"><label>必要输出字段（每行：字段名 | 类型 | 必填/选填 | 说明；类型 string/number/integer/boolean）</label>'
+      + '<textarea id="cfgOutputs" class="small">'+esc(outLines)+'</textarea></div>';
+  }
+  openModal('节点配置 · '+id,
+    '<div class="field"><label>参数映射 paramMap（每行：参数名 = $.start.xxx）</label>'
+    + '<textarea id="cfgMap" class="small">'+esc(mapLines)+'</textarea></div>'
+    + '<div class="field"><label>条件 condition（如 $.n1.gap &gt; 0）</label>'
+    + '<input id="cfgCond" value="'+esc(n.condition||'')+'" placeholder="留空表示无条件" style="width:100%;height:32px;padding:0 9px"></div>'
+    + extra,
+    '<button class="btn" id="cfgCancel">取消</button><button class="btn primary" id="cfgSave">保存配置</button>');
+  $('cfgCancel').onclick = closeModal;
+  $('cfgSave').onclick = ()=>{
+    const pm = {};
+    $('cfgMap').value.split('\n').forEach(line=>{
+      const t = line.trim(); if(!t || t.charAt(0)==='#') return;
+      const i = t.indexOf('=');
+      if (i>0) pm[t.slice(0,i).trim()] = t.slice(i+1).trim();
+    });
+    n.paramMap = pm;
+    n.condition = $('cfgCond').value.trim();
+    if (n.type==='human_gate') n.gate = { mode:$('cfgGateMode').value, bindTo:$('cfgBindTo').value.trim() };
+    if (n.type==='human_task' && $('cfgOutputs')){
+      n.instruction = $('cfgInstruction').value.trim();
+      const outs = [];
+      $('cfgOutputs').value.split('\n').forEach(line=>{
+        const t = line.trim(); if(!t || t.charAt(0)==='#') return;
+        const p = t.split('|').map(x=>x.trim());
+        if(!p[0]) return;
+        outs.push({ name:p[0], type:(['string','number','integer','boolean'].includes(p[1])?p[1]:'string'),
+          required: (p[2]!=='选填'), description:p[3]||'' });
+      });
+      n.outputs = outs;
+    }
+    markDirty(); closeModal(); renderCanvas();
+    toast('节点配置已更新（定义层，需保存/发布后生效）','info');
+  };
+}
+
+/* ---------- 定义层 / 布局层 ---------- */
+function buildDefinition(status){
+  const flowId = ($('flowIdInput').value||'').trim() || S.flow.flowId;
+  const def = {
+    flowId, version:S.flow.version, status: status || S.flow.status,
+    budget:{ maxAmount:Number($('budgetInput').value)||0, currency:'CNY', maxRounds:Number($('roundsInput').value)||1 },
+    nodes: S.flow.nodes.map(n=>Object.assign({},n)),
+    edges: S.flow.edges.map(e=>Object.assign({},e))
+  };
+  // P0 修复：前端重建流程定义时不得丢弃能力缺口等关键信息，
+  // 否则服务端发布校验看不到缺口，前端「静默删除」会再次变成虚假完整方案。
+  if(S.flow.goal !== undefined) def.goal = S.flow.goal;
+  if(S.flow.goalStatus !== undefined) def.goalStatus = S.flow.goalStatus;
+  if(Array.isArray(S.flow.requiredSteps)) def.requiredSteps = S.flow.requiredSteps.slice();
+  if(Array.isArray(S.flow.optionalSteps)) def.optionalSteps = S.flow.optionalSteps.slice();
+  if(Array.isArray(S.flow.missingCapabilities)) def.missingCapabilities = JSON.parse(JSON.stringify(S.flow.missingCapabilities));
+  if(Array.isArray(S.flow.suggestedGates)) def.suggestedGates = JSON.parse(JSON.stringify(S.flow.suggestedGates));
+  if(Array.isArray(S.flow.warnings)) def.warnings = S.flow.warnings.slice();
+  // 第四批：来源策略关联必须在保存/发布/重开/回看中全程保留
+  if(S.flow.sourceStrategy) def.sourceStrategy = JSON.parse(JSON.stringify(S.flow.sourceStrategy));
+  if(S.flow._mock) def._mock = true;
+  if(S.flow.modelNotice) def.modelNotice = S.flow.modelNotice;
+  return def;
+}
+function renderFlowMeta(){
+  $('flowIdInput').value = S.flow.flowId;
+  $('versionLabel').textContent = S.flow.version;
+  const chip = $('statusChip');
+  chip.textContent = S.flow.status;
+  chip.className = 'status-chip '+S.flow.status;
+  $('budgetInput').value = S.flow.budget.maxAmount;
+  $('roundsInput').value = S.flow.budget.maxRounds;
+  renderStrategyInfo();
+}
+/* 第四批：来源策略快照展示。保存/发布/重开/查看版本均经 renderFlowMeta 同步。 */
+function renderStrategyInfo(){
+  const box = $('strategyInfo');
+  if(!box) return;
+  const ss = S.flow && S.flow.sourceStrategy;
+  if(!ss){ box.hidden = true; $('strategyInfoBody').innerHTML = ''; return; }
+  box.hidden = false;
+  $('strategyInfoSummary').textContent = '来源策略 · ' + (ss.name || ss.strategyId || '未命名');
+  const lines = [];
+  const meta = [];
+  if(ss.strategyId) meta.push('ID: '+esc(ss.strategyId));
+  if(ss.version) meta.push('版本: '+esc(ss.version));
+  if(meta.length) lines.push('<div>'+meta.join(' · ')+'</div>');
+  const g = ss.goal || ss.objective;
+  if(g) lines.push('<div>目标：'+esc(g)+'</div>');
+  if(Array.isArray(ss.constraints) && ss.constraints.length)
+    lines.push('<div>约束：<ul>'+ss.constraints.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>');
+  if(Array.isArray(ss.basis) && ss.basis.length)
+    lines.push('<div>依据：<ul>'+ss.basis.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>');
+  if(ss.source) lines.push('<div class="src-note">来源：'+esc(ss.source)+'</div>');
+  if(ss.note) lines.push('<div class="src-note">'+esc(ss.note)+'</div>');
+  $('strategyInfoBody').innerHTML = lines.join('');
+}
+async function saveDraft(){
+  const def = buildDefinition('draft');
+  try {
+    const d = await api('/api/flows', {method:'POST', body:def});
+    if (d && d.flowId) S.flow.flowId = d.flowId;
+    if (d && d.version) S.flow.version = d.version;
+    S.flow.status = 'draft';
+    S.validation = null; $('validationBox').hidden = true;
+    S.dirty = false;
+    renderFlowMeta(); renderCanvas();
+    toast('草稿已保存：'+S.flow.flowId+' · v'+S.flow.version,'ok');
+    await refreshVersions();
+  } catch(e){ toast('保存草稿失败：'+e.message,'err'); }
+}
+async function publishFlow(){
+  try {
+    // 发布前先保存草稿：服务端 publish 依赖已保存的 draft.json，避免"直接点发布失败"
+    const def = buildDefinition('draft');
+    const sd = await api('/api/flows', {method:'POST', body:def});
+    if (sd && sd.flowId) S.flow.flowId = sd.flowId;
+    if (sd && sd.version) S.flow.version = sd.version;
+    const d = await api('/api/flows/'+enc(S.flow.flowId)+'/publish', {method:'POST', body:{}});
+    if (d && d.version) S.flow.version = d.version;
+    S.flow.status = 'published';
+    S.dirty = false;
+    if (d && d.publishedAt) S.flow.publishedAt = d.publishedAt;
+    renderFlowMeta();
+    toast('已发布版本 v'+S.flow.version,'ok');
+    await refreshVersions();
+  } catch(e){ toast('发布失败：'+e.message,'err'); }
+}
+async function validateFlow(){
+  const def = buildDefinition(S.flow.status);
+  try {
+    const d = await api('/api/flows/'+enc(def.flowId)+'/validate', {method:'POST', body:def}) || {};
+    S.validation = d;
+    const box = $('validationBox');
+    box.hidden = false;
+    const errs = d.errors || [];
+    if (d.valid){
+      box.className = 'validation-box ok';
+      box.innerHTML = '校验通过：DAG 无环、能力引用有效、参数映射格式正确。';
+      toast('校验通过','ok');
+    } else {
+      box.className = 'validation-box err';
+      box.innerHTML = '校验未通过（'+errs.length+' 项）：<ul>'+errs.map(e=>'<li>'+esc(typeof e==='string'?e:(e.message||JSON.stringify(e)))+'</li>').join('')+'</ul>';
+      toast('校验未通过：'+errs.length+' 项问题','err');
+    }
+    renderCanvas();
+  } catch(e){ toast('校验请求失败：'+e.message,'err'); }
+}
+async function saveLayout(notify){
+  const payload = { flowId:S.flow.flowId, nodes:S.layout, edges:[] };
+  try {
+    await api('/api/flows/'+enc(S.flow.flowId)+'/layout', {method:'PUT', body:payload});
+    if (notify!==false) toast('布局已保存（布局层变更，不影响执行，无需发布）','info');
+  } catch(e){
+    if (notify!==false) toast('布局已在本地调整；服务端保存失败：'+e.message,'warn');
+  }
+}
+async function loadLayout(){
+  try {
+    const d = await api('/api/flows/'+enc(S.flow.flowId)+'/layout');
+    if (d && d.nodes && typeof d.nodes==='object') S.layout = d.nodes;
+  } catch(e){ /* 无布局时使用自动排布 */ }
+}
+async function refreshVersions(){
+  try {
+    S.versions = (await api('/api/flows/'+enc(S.flow.flowId)+'/versions')) || [];
+  } catch(e){ S.versions = []; }
+  renderVersions();
+}
+function renderVersions(){
+  const sel = $('versionSel');
+  sel.innerHTML = '<option value="">历史版本</option>'
+    + S.versions.map(v=>'<option value="'+esc(v.version)+'">v'+esc(v.version)+(v.publishedAt?' · '+esc(String(v.publishedAt).slice(11,19)):'')+'</option>').join('');
+}
+async function viewVersion(){
+  const v = $('versionSel').value;
+  if(!v){ toast('请先选择历史版本','warn'); return; }
+  const item = S.versions.find(x=>String(x.version)===String(v)) || {};
+  let def = item.definition || (item.nodes ? item : null);
+  if(!def){
+    // 契约仅规定版本元数据列表；尝试读取详情扩展端点（若服务端提供）
+    try { def = await api('/api/flows/'+enc(S.flow.flowId)+'/versions/'+enc(v)); }
+    catch(e){ toast('服务端仅返回版本元数据，未提供 v'+v+' 的定义详情','warn'); return; }
+  }
+  if(!def || !def.nodes){ toast('版本定义格式异常','err'); return; }
+  S.viewedVersion = def;
+  switchView('author');
+  renderCanvas(def);
+  toast('正在查看 v'+v+' 只读快照','info');
+}
+function backToDraft(){
+  S.viewedVersion = null;
+  renderCanvas();
+  toast('已返回当前草稿','info');
+}
+
+/* ---------- 运行 ---------- */
+function parseRunInput(){
+  const raw = $('runInput').value.trim();
+  if(!raw) return {};
+  try { return JSON.parse(raw); }
+  catch(e){ throw new Error('运行参数 JSON 解析失败：'+e.message); }
+}
+async function startRun(mode){
+  if(!S.online){ toast('服务端未就绪，无法发起运行','warn'); return; }
+  if(S.viewedVersion){ toast('当前为历史版本只读快照，请返回草稿后再运行','warn'); return; }
+  let input;
+  try { input = parseRunInput(); } catch(e){ toast(e.message,'err'); return; }
+  const body = { flowId:S.flow.flowId, version:S.flow.version, mode:mode, input:input };
+  try {
+    const j = await api('/api/runs', {method:'POST', body, raw:true});
+    if (j.ok === false){
+      adoptRun({ runId:null, status:'blocked', steps:(j.data&&j.data.steps)||[], error:j.error||'未说明原因' }, mode);
+      switchView('runtime'); handleRunStatus();
+      return;
+    }
+    adoptRun(j.data || {}, mode);
+    switchView('runtime');
+    if(!S.run.id){ toast('服务端未返回 runId','err'); return; }
+    toast('已发起'+(mode==='trial'?'试算':'正式执行')+'：'+S.run.id,'ok');
+    handleRunStatus();
+  } catch(e){ toast('发起运行失败：'+e.message,'err'); }
+}
+function adoptRun(d, mode){
+  S.run = {
+    id: d.runId || null, mode: mode || d.mode || null, status: d.status || null,
+    steps: d.steps || [], error: d.error || null, flowVersion: d.flowVersion || null,
+    externalCallCount: (d.externalCallCount!==undefined?d.externalCallCount:null),
+    originalRunId: d.originalRunId || null
+  };
+  S.cursor = -1; pause();
+}
+function handleRunStatus(){
+  renderRuntime(); renderAll();
+  if (S.run.status==='waiting_gate') toast('流程停在人工确认节点，请查看右侧门控面板','warn');
+  if (S.run.status==='blocked') toast('运行已阻止：'+(S.run.error||'见红色提示'),'err');
+}
+function gateNodeId(){
+  const d = S.run;
+  if (d.gateNode || d.nodeId || d.waitingNode) return d.gateNode||d.nodeId||d.waitingNode;
+  const gates = d.steps.filter(s=>s && (s.gate===true || s.phase==='gate'));
+  const last = gates[gates.length-1];
+  if (last) return last.nodeId || last.agent || 'human_gate';
+  return 'human_gate';
+}
+function candidateInfo(){
+  const steps = S.run.steps.filter(Boolean);
+  const gates = steps.filter(s=>s.gate===true || s.phase==='gate');
+  const last = gates[gates.length-1] || steps[steps.length-1] || {};
+  const o = last.output || {}, i = last.input || {};
+  const pick = (...keys)=>{ for(const k of keys){ if(o[k]!==undefined&&o[k]!==null) return o[k]; if(i[k]!==undefined&&i[k]!==null) return i[k]; } return ''; };
+  return {
+    digest: pick('candidateDigest','digest','paramsDigest'),
+    amount: pick('amount','total','finalAmount'),
+    currency: pick('currency') || 'CNY',
+    version: last.sourceVersion || S.run.flowVersion || ('v'+S.flow.version),
+    note: last.note || ''
+  };
+}
+function renderGatePanel(){
+  const box = $('gatePanel'), tbox = $('taskPanel');
+  // 第四批：人工处理节点（提交业务结果）与人工审批节点（批准/拒绝）严格分离。
+  if (S.run.status==='waiting_task'){
+    box.hidden = true; box.innerHTML='';
+    tbox.hidden = false;
+    const node = S.run.taskNodeId || (S.run.steps||[]).filter(s=>s.phase==='task').slice(-1)[0]?.nodeId || '人工任务';
+    const tn = (S.flow.nodes||[]).find(n=>n.id===node) || {};
+    const outs = tn.outputs || [];
+    let fields = '';
+    outs.forEach(f=>{
+      const req = f.required!==false ? ' <span style="color:var(--danger)">必填</span>' : ' <span style="color:var(--ink-500)">选填</span>';
+      const label = esc(f.name)+' <small style="color:var(--ink-500)">('+esc(f.type||'string')+')</small>'+req;
+      if (f.type==='boolean'){
+        fields += '<label>'+label+'</label><select id="taskF_'+esc(f.name)+'" style="width:100%;height:32px"><option value="">—</option><option value="true">是</option><option value="false">否</option></select>';
+      } else {
+        const typ = (f.type==='number'||f.type==='integer')?'number':'text';
+        fields += '<label>'+label+'</label><input id="taskF_'+esc(f.name)+'" type="'+typ+'" placeholder="'+esc(f.description||'')+'" style="width:100%;height:32px;padding:0 9px">';
+      }
+    });
+    tbox.innerHTML = '<h3>人工处理 · '+esc(node)+'</h3>'
+      + '<div class="sub">'+esc(tn.instruction||'请完成业务工作并提交处理结果')+'</div>'
+      + '<div class="gate-fields">'+fields
+      + '<label>备注（选填）</label><input id="taskNote" placeholder="处理说明 / 依据" style="width:100%;height:32px;padding:0 9px"></div>'
+      + '<div class="gate-actions"><button class="btn approve" id="taskSubmit">提交处理结果并继续</button></div>'
+      + '<div class="hint" style="font-size:11px;margin-top:6px">未提交符合字段要求的处理结果前，不会报告业务目标完成。</div>';
+    $('taskSubmit').onclick = submitTaskResult;
+    return;
+  }
+  tbox.hidden = true; tbox.innerHTML='';
+  if (S.run.status!=='waiting_gate'){ box.hidden = true; box.innerHTML=''; return; }
+  const info = candidateInfo(), node = gateNodeId();
+  box.hidden = false;
+  box.innerHTML = '<h3>人工确认 · '+esc(node)+'</h3>'
+    + '<div class="sub">按契约：批准凭证须绑定候选摘要、金额、币种、流程版本等；拒绝或候选摘要变更不得生成提交事件。</div>'
+    + '<div class="gate-fields">'
+    + '<label>候选摘要 candidateDigest（批准必填）</label><input id="gateDigest" value="'+esc(info.digest)+'" placeholder="sha256:...">'
+    + '<label>候选金额 / 币种</label><input value="'+esc(info.amount)+' '+esc(info.currency)+'" readonly>'
+    + '<label>流程版本 / 候选版本</label><input value="'+esc(info.version)+'" readonly>'
+    + (info.note?'<label>候选说明</label><input value="'+esc(info.note)+'" readonly>':'')
+    + '<label>拒绝原因（拒绝时填写）</label><input id="gateReason" placeholder="可选项">'
+    + '</div>'
+    + '<div class="gate-actions"><button class="btn danger" id="gateReject">拒绝</button><button class="btn approve" id="gateApprove">批准并继续</button></div>';
+  $('gateApprove').onclick = ()=>submitGate('approved');
+  $('gateReject').onclick = ()=>submitGate('rejected');
+}
+async function submitGate(decision){
+  if(!S.run.id){ toast('暂无运行实例','warn'); return; }
+  const digest = ($('gateDigest') && $('gateDigest').value.trim()) || '';
+  if(decision==='approved' && !digest){ toast('批准需填写候选摘要 candidateDigest','warn'); return; }
+  const node = gateNodeId();
+  const body = { decision:decision };
+  if(digest) body.candidateDigest = digest;
+  if(decision==='rejected' && $('gateReason')) body.reason = $('gateReason').value.trim();
+  try {
+    const j = await api('/api/runs/'+enc(S.run.id)+'/gate/'+enc(node), {method:'POST', body, raw:true});
+    if(j.ok===false){ toast('门控操作失败：'+j.error,'err'); return; }
+    const d = j.data || {};
+    S.run.status = d.status || 'running';
+    S.run.steps = d.steps || S.run.steps;
+    S.run.error = d.error || null;
+    renderRuntime(); renderGatePanel(); renderAll();
+    if(S.run.status==='waiting_gate') toast('仍有待确认门控节点','warn');
+    else toast(decision==='approved'?'已批准，流程继续':'已拒绝，流程终止','ok');
+  } catch(e){ toast('门控操作失败：'+e.message,'err'); }
+}
+
+/* 人工处理节点：提交业务结果（与 submitGate 审批分离）。
+   从节点 outputs 定义读取字段，组装 result 提交到 /task/{node}。 */
+async function submitTaskResult(){
+  if(!S.run.id){ toast('暂无运行实例','warn'); return; }
+  const node = S.run.taskNodeId || (S.run.steps||[]).filter(s=>s.phase==='task').slice(-1)[0]?.nodeId;
+  if(!node){ toast('未找到待处理的人工任务节点','err'); return; }
+  const tn = (S.flow.nodes||[]).find(n=>n.id===node) || {};
+  const result = {};
+  for(const f of (tn.outputs||[])){
+    const el = document.getElementById('taskF_'+f.name);
+    if(!el) continue;
+    const v = el.value;
+    if(v!=='' && v!==undefined && v!==null) result[f.name]=v;
+  }
+  const note = ($('taskNote')&&$('taskNote').value.trim())||'';
+  try {
+    const j = await api('/api/runs/'+enc(S.run.id)+'/task/'+enc(node), {method:'POST', body:{result, note}, raw:true});
+    if(j.ok===false){ toast('提交失败：'+j.error,'err'); return; }
+    const d = j.data || {};
+    S.run.status = d.status || 'running';
+    S.run.steps = d.steps || S.run.steps;
+    S.run.error = d.error || null;
+    renderRuntime(); renderGatePanel(); renderAll();
+    const bo = d.businessOutcome || {};
+    toast('处理结果已提交，流程继续（当前业务状态：'+bo.outcome+'）','ok');
+  } catch(e){ toast('提交失败：'+e.message,'err'); }
+}
+
+async function reviewRun(){
+  if(!S.run.id){ toast('暂无运行实例，请先试算或执行','warn'); return; }
+  try {
+    const d = await api('/api/runs/'+enc(S.run.id)+'/steps') || {};
+    S.run.steps = d.steps || [];
+    S.run.flowVersion = d.flowVersion || S.run.flowVersion;
+    S.run.externalCallCount = (d.externalCallCount!==undefined?d.externalCallCount:null);
+    S.run.status = 'review'; S.run.error = null; S.run.mode = 'review';
+    S.cursor = -1; pause();
+    renderRuntime(); renderAll();
+    toast('回看已载入：'+S.run.steps.length+' 步 · 只读，外部调用 '+(S.run.externalCallCount===null?'—':S.run.externalCallCount)+' 次','ok');
+  } catch(e){ toast('回看失败：'+e.message,'err'); }
+}
+async function replayRun(){
+  if(!S.run.id){ toast('暂无运行实例','warn'); return; }
+  confirmModal('重演 · 另建运行',
+    '重演会创建一个新的运行实例（新的 runId），指向原步骤与快照，不会覆盖当前运行。是否继续？', async()=>{
+    try {
+      const j = await api('/api/runs/'+enc(S.run.id)+'/replay', {method:'POST', body:{}, raw:true});
+      if(j.ok===false){ toast('重演失败：'+j.error,'err'); return; }
+      const d = j.data || {};
+      const orig = S.run.id;
+      adoptRun({ runId:d.runId, mode:'replay', status:d.status||'running', steps:d.steps||[],
+        originalRunId:d.originalRunId||orig, error:d.error }, 'replay');
+      switchView('runtime'); renderRuntime(); renderAll();
+      toast('已另建运行：'+(d.runId||'—')+'（原运行 '+orig+' 保留）','ok');
+    } catch(e){ toast('重演失败：'+e.message,'err'); }
+  });
+}
+async function showEvidence(){
+  if(!S.run.id){ toast('暂无运行实例','warn'); return; }
+  try {
+    const d = await api('/api/runs/'+enc(S.run.id)+'/evidence') || {};
+    const caller = d.caller || [], provider = d.provider || [], matched = d.matched;
+    const mb = '<span class="match-badge '+(matched?'yes':'no')+'">配对结果：'+(matched?'一致':'不一致 / 未配对')+'</span>';
+    openModal('证据导出 · '+S.run.id,
+      mb + '<div class="ev-cols"><div class="ev-col"><h4>调用方请求（caller）</h4><pre class="json">'+fmtJSON(caller)+'</pre></div>'
+      + '<div class="ev-col"><h4>提供方请求（provider）</h4><pre class="json">'+fmtJSON(provider)+'</pre></div></div>',
+      '<button class="btn" id="evClose">关闭</button>');
+    $('evClose').onclick = closeModal;
+  } catch(e){ toast('导出证据失败：'+e.message,'err'); }
+}
+
+/* ---------- 运行区渲染 ---------- */
+function renderRuntime(){
+  const meta = $('runMeta');
+  meta.textContent = S.run.id
+    ? ('运行 '+S.run.id+' · 模式 '+(S.run.mode||'—')+' · 状态 '+(S.run.status||'—')+(S.run.originalRunId?' · 原运行 '+S.run.originalRunId:''))
+    : '暂无运行实例';
+  const banner = $('runBanner');
+  if(S.run.status==='blocked'){
+    banner.hidden = false;
+    banner.className = 'run-banner blocked';
+    const reason = S.run.error || '预算超限 / 拒绝 / 候选摘要变更 / 能力停用等原因之一';
+    banner.textContent = '运行已阻止（blocked）：'+reason+'。终态不回退，不生成提交事件。';
+  } else if(S.run.status==='waiting_gate'){
+    banner.hidden = false; banner.className='run-banner gate';
+    banner.textContent = '流程停在人工确认节点（waiting_gate），未继续。请在右侧面板批准后继续或拒绝终止。';
+  } else if(S.run.status==='review'){
+    banner.hidden = false; banner.className='run-banner review';
+    banner.textContent = '当前为回看模式：按事件重建运行轨迹，只读不发调用。外部调用次数：'+(S.run.externalCallCount===null?'—':S.run.externalCallCount);
+  } else if(S.run.status==='done' && S.run.businessOutcome){
+    // P0 修复：done 只代表流程拓扑走完，不代表业务目标完成。
+    const bo = S.run.businessOutcome;
+    const map = {
+      goal_completed: ['ok','业务目标完成：全部必要业务步骤成功执行。'],
+      partial: ['gate','部分完成：必要步骤已完成，但存在被省略的可选步骤。'],
+      not_completed: ['blocked','未完成：流程已结束，但业务目标未落地（存在未解决缺口或必要步骤未执行）。'],
+      flow_ended_only: ['review','仅流程结束：引擎走完，但未承载可核验的业务目标。']
+    };
+    const m = map[bo.outcome] || map.flow_ended_only;
+    banner.hidden = false; banner.className = 'run-banner '+m[0];
+    banner.textContent = '流程状态 done；'+m[1]+'（'+esc(bo.reason||'')+'）'
+      + ' · 必要步骤 '+(bo.requiredCompleted||[]).length+'/'+(bo.requiredSteps||[]).length
+      + (bo.unresolvedCount?(' · 未解决缺口 '+bo.unresolvedCount):'');
+  } else { banner.hidden = true; }
+
+  const list = $('timelineList');
+  if(!S.run.steps.length){
+    list.innerHTML = '<div class="empty">暂无步骤。请先在编排画布发起试算或正式执行。</div>';
+    return;
+  }
+  list.innerHTML = S.run.steps.map((s,i)=>{
+    let cls = i<S.cursor?'done':(i===S.cursor?'active':'');
+    const badges = protoBadge(s.proto)
+      + (s.sideEffect?'<span class="badge b-effect">有副作用</span>':'')
+      + (s.gate?'<span class="badge b-gate">人工门控</span>':'')
+      + visBadge(s.resultVisibility);
+    const vis = s.resultVisibility && s.resultVisibility!=='visible'
+      ? '<div class="tl-note" style="color:var(--warn)">结果可见性：'+esc(s.resultVisibility)+'（不可当作成功处理）</div>' : '';
+    return '<div class="tl-item '+cls+'" data-i="'+i+'">'
+      + '<div class="tl-num">'+(i<S.cursor?'✓':(i+1))+'</div>'
+      + '<div class="tl-card"><div class="tl-row1">'
+      + '<span class="tl-title">#'+esc(s.id!==undefined?s.id:(i+1))+' '+esc(s.title||s.phase||'步骤')+'</span>'
+      + '<span class="tl-agent">'+esc(s.agentName||agentName(s.agent))+'</span>'
+      + '<span class="tl-time">'+esc(s.realTimestamp||s.ts||'')+'</span></div>'
+      + '<div class="tl-note">'+esc(s.note||'')+'</div>'+vis
+      + '<div class="tl-badges">'+badges+'</div></div></div>';
+  }).join('');
+  list.querySelectorAll('.tl-item').forEach(it=>{ it.onclick = ()=>seek(parseInt(it.dataset.i,10)); });
+}
+
+/* ---------- 检查器 ---------- */
+function renderInspector(){
+  const box = $('inspector');
+  if(S.cursor<0 || !S.run.steps[S.cursor]){
+    box.innerHTML = '<div class="insp-empty">点击「播放」或时间轴上的步骤<br>查看输入 / 输出与边界证据</div>';
+    return;
+  }
+  const s = S.run.steps[S.cursor];
+  const sent = s.sent || {}, received = s.received || {};
+  box.innerHTML = '<h3 class="insp-title">#'+esc(s.id!==undefined?s.id:(S.cursor+1))+' '+esc(s.title||s.phase||'步骤')+'</h3>'
+    + '<div class="insp-meta">'+protoBadge(s.proto)+visBadge(s.resultVisibility)
+    + (s.sideEffect?'<span class="badge b-effect">有副作用</span>':'')
+    + (s.gate?'<span class="badge b-gate">人工门控</span>':'')+'</div>'
+    + (s.note?'<div class="insp-note">'+esc(s.note)+'</div>':'')
+    + '<div class="audit"><h3>边界证据</h3>'
+    + kv('真实时间 realTimestamp', s.realTimestamp||'—')
+    + kv('事件 ID', s.eventId||'—') + kv('操作 ID', s.operationId||'—')
+    + kv('重试次数 attempt', s.attempt!==undefined?s.attempt:'—') + kv('因果事件', s.causalEventId||'—')
+    + kv('来源版本', s.sourceVersion||'—') + kv('节点', s.nodeId||'—')
+    + kv('发送摘要', sent.paramsDigest||'—') + kv('发送参数键', (sent.paramKeys||[]).join(', ')||'—')
+    + kv('回执摘要', received.digest||'—') + kv('回执状态', received.status||'—')
+    + kv('结果可见性', s.resultVisibility||'—')
+    + '</div>'
+    + '<div class="io-block" style="margin-top:16px"><div class="io-head"><span class="dir">输入</span><span>input · '+esc(s.from||'—')+' → '+esc(s.to||'—')+'</span></div>'
+    + '<pre class="json">'+fmtJSON(s.input!==undefined?s.input:{})+'</pre></div>'
+    + '<div class="io-block"><div class="io-head"><span class="dir out">输出</span><span>output</span></div>'
+    + '<pre class="json">'+fmtJSON(s.output!==undefined?s.output:{})+'</pre></div>';
+}
+function kv(k,v){ return '<div class="kv-row"><span class="k">'+esc(k)+'</span><span class="v">'+esc(v)+'</span></div>'; }
+
+/* ---------- 回放引擎 ---------- */
+function stepCount(){ return S.run.steps.length; }
+function seek(i){
+  pause();
+  S.cursor = Math.max(-1, Math.min(stepCount()-1, i));
+  renderTimelineState();
+}
+function stepNext(){
+  if(S.cursor>=stepCount()-1){ pause(); return; }
+  S.cursor++; renderTimelineState();
+}
+function stepPrev(){ if(S.cursor<=0) return; S.cursor--; renderTimelineState(); }
+function play(){
+  if(S.playing || !stepCount()) return;
+  if(S.cursor>=stepCount()-1) S.cursor=-1;
+  S.playing = true; renderControls(); tick();
+}
+function pause(){ S.playing=false; if(S.timer){ clearTimeout(S.timer); S.timer=null; } renderControls(); }
+function tick(){
+  if(!S.playing) return;
+  if(S.cursor>=stepCount()-1){ pause(); return; }
+  stepNext();
+  const s = S.run.steps[S.cursor] || {};
+  const dur = (s.dur || 800) * S.speed;
+  S.timer = setTimeout(tick, dur);
+}
+function renderTimelineState(){
+  // 仅刷新时间轴高亮与检查器，避免整页重绘打断播放
+  const items = $('timelineList').querySelectorAll('.tl-item');
+  items.forEach((it,i)=>{
+    it.className = 'tl-item '+(i<S.cursor?'done':(i===S.cursor?'active':''));
+    const num = it.querySelector('.tl-num');
+    if(num) num.textContent = i<S.cursor?'✓':(i+1);
+  });
+  renderInspector(); renderControls();
+}
+function renderControls(){
+  const n = stepCount();
+  $('stepCounter').textContent = String(Math.max(0,S.cursor+1)).padStart(2,'0')+' / '+String(n).padStart(2,'0');
+  $('scrub').max = String(Math.max(0,n-1));
+  $('scrub').value = String(Math.max(0,S.cursor));
+  $('scrubLabel').textContent = (S.cursor<0||!S.run.steps[S.cursor])?'未开始':(S.run.steps[S.cursor].ts||S.run.steps[S.cursor].realTimestamp||'—');
+  $('prevBtn').disabled = S.cursor<=0;
+  $('nextBtn').disabled = S.cursor>=n-1;
+  $('playBtn').disabled = n===0;
+  $('playIcon').innerHTML = S.playing?'<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+  $('playBtn').setAttribute('aria-label', S.playing?'暂停':'播放');
+}
+function renderAll(){ renderCanvas(); renderRuntime(); renderGatePanel(); renderInspector(); renderControls(); }
+
+/* ---------- 视图切换 ---------- */
+function switchView(v){
+  S.view = v;
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.view===v)));
+  $('authorView').hidden = v!=='author';
+  $('runtimeView').hidden = v!=='runtime';
+}
+
+/* ---------- 事件绑定 ---------- */
+/* ---------- AI 三入口（模型适配层，仅产草稿，发布权在人） ---------- */
+function aiBase(){ return ($('aiBaseInput').value||'').trim() || ((location.origin && location.origin !== 'null') ? location.origin : ''); }
+async function aiApi(path, body){
+  const res = await fetch(aiBase()+path, {
+    method: body? 'POST':'GET',
+    headers: {'Content-Type':'application/json'},
+    body: body? JSON.stringify(body): undefined
+  });
+  return await res.json();
+}
+function modelChip(){ return $('aiModelChip'); }
+async function probeAI(){
+  try {
+    const j = await aiApi('/health');
+    if(j.ok!==false && j.data){
+      const d=j.data;
+      modelChip().textContent = '模型：'+(d.is_mock?'模拟（非真实AI）':(d.adapter||'未授权'))+(d.authorized?' · 已授权':'');
+      modelChip().classList.toggle('mock', !!d.is_mock);
+    } else { modelChip().textContent='模型：未就绪'; modelChip().classList.remove('mock'); }
+  } catch(e){ modelChip().textContent='模型：未就绪'; modelChip().classList.remove('mock'); }
+}
+function noticeOf(j){
+  const d=j.data||{};
+  return d.modelNotice || (d.decomposition&&d.decomposition.modelNotice) || '';
+}
+/* 生成新草稿前：若当前画布有未保存改动，提供保存/另建/替换确认，避免丢失工作。
+   返回 Promise<boolean>：true=可以继续生成，false=取消。 */
+function confirmReplaceDirty(nextFlowId){
+  if(!S.dirty) return Promise.resolve(true);
+  return new Promise(resolve=>{
+    openModal('当前画布有未保存的改动',
+      '<p class="confirm-text">生成新草稿会覆盖当前画布。请选择如何处理未保存的改动：</p>',
+      '<button class="btn" id="crCancel">取消</button>'
+      + '<button class="btn" id="crSave">先保存草稿</button>'
+      + '<button class="btn" id="crNew">另建新流程</button>'
+      + '<button class="btn primary" id="crReplace">直接替换</button>');
+    const done = v=>{ closeModal(); resolve(v); };
+    $('crCancel').onclick = ()=>done(false);
+    $('crSave').onclick = async()=>{
+      await saveDraft();
+      if(S.dirty){ toast('保存失败，已取消生成','err'); return; } // 保存未成功则不继续
+      done(true);
+    };
+    $('crNew').onclick = ()=>{
+      $('flowIdInput').value = nextFlowId || ('flow.canvas.'+Date.now().toString().slice(-6));
+      S.flow.flowId = $('flowIdInput').value;
+      done(true);
+    };
+    $('crReplace').onclick = ()=>done(true);
+  });
+}
+/* 入口①：自主编排——从空白画布开始，自行选择能力/模板/工具/人工节点。 */
+/* 从策略对象提取可追溯的来源策略元数据（版本/目标/约束/依据/来源引用）。 */
+function sourceStrategyOf(s){
+  if(!s) return null;
+  return JSON.parse(JSON.stringify({
+    strategyId:s.id||'', name:s.name||'', version:s.version||'',
+    goal:s.goal||'', objective:s.objective||'',
+    constraints:s.constraints||[], basis:s.basis||[],
+    source:s.source||'', referencedAt:new Date().toISOString(),
+    note:'来源策略快照；后续策略版本变更不得静默改变已发布编排版本'
+  }));
+}
+async function entryManual(strategy){
+  const ok = await confirmReplaceDirty(strategy?'flow.canvas.strategy':'flow.canvas.manual');
+  if(!ok) return;
+  closeModal();  // 修正：从策略详情进入时正确关闭详情弹窗
+  const ss = sourceStrategyOf(strategy);
+  S.flow = {
+    flowId: strategy?'flow.canvas.strategy':'flow.canvas.manual', version:1, status:'draft',
+    budget:{maxAmount:2000000,currency:'CNY',maxRounds:1},
+    nodes:[
+      {id:'start',type:'start',title:'开始',paramMap:{},condition:''},
+      {id:'end',type:'end',title:'结束',paramMap:{},condition:''}
+    ],
+    edges:[{from:'start',to:'end'}],
+    warnings:['空白画布：请从左侧能力目录选择能力，或添加人工节点，自行连线编排']
+  };
+  if(ss) S.flow.sourceStrategy = ss;
+  S.selectedNode=null; S.connectMode=false; S.connectFrom=null; S.viewedVersion=null;
+  S.layout={}; S.validation=null; S.dirty=false;
+  $('validationBox').hidden = true;
+  switchView('author'); renderFlowMeta(); renderCanvas(); renderVersions(); renderStrategyInfo();
+  toast(ss?('已按策略「'+ss.name+'」进入空白画布，来源策略已保留（'+ss.version+'）'):'已切换到空白画布：自主编排','ok');
+}
+function adoptAIDraft(draft, title){
+  // 把 AI 草稿装进画布（定义层），不自动发布；保留 flowId 由用户确认。
+  if(!draft || !Array.isArray(draft.nodes)){ toast('草稿结构不合法','err'); return false; }
+  S.flow = JSON.parse(JSON.stringify(draft));
+  S.flow.status = 'draft';
+  S.selectedNode = null; S.connectMode = false; S.connectFrom = null; S.viewedVersion = null;
+  S.layout = {}; S.dirty = true;
+  switchView('author');
+  renderFlowMeta(); renderCanvas(); renderVersions();
+  toast((title||'AI 草稿')+' 已装入画布，请人工核对后保存/发布','ok');
+  return true;
+}
+async function aiNewTask(){
+  if(!(await confirmReplaceDirty('flow.ai.task'))){ toast('已取消，当前画布未改动','info'); return; }
+  const html = '<div class="field"><label>用自然语言描述任务目标（模拟模型按关键词规则拆解，非真实AI）</label>'
+    + '<textarea id="aiTaskText" class="small" placeholder="例如：查询库存，人工确认后汇总生成采购建议"></textarea></div>'
+    + '<div class="hint" id="aiMockNote" style="margin-top:8px"></div>';
+  openModal('入口② · AI 辅助编排', html,
+    '<button class="btn" id="aiCancel">取消</button><button class="btn primary" id="aiRun">生成草稿</button>');
+  try { const h=await aiApi('/health'); const n=noticeOf(h); if(n) $('aiMockNote').textContent=n; } catch(e){}
+  $('aiCancel').onclick=closeModal;
+  $('aiRun').onclick=async()=>{
+    const text=($('aiTaskText').value||'').trim();
+    if(!text){ toast('请输入任务描述','warn'); return; }
+    try {
+      const cards = S.capabilities||[];
+      const j = await aiApi('/api/decompose', {text, capabilityCards:cards, flowId:S.flow.flowId});
+      if(j.ok===false){ toast(j.error||'拆解失败','err'); return; }
+      const notice=noticeOf(j);
+      const d=j.data||{};
+      const miss=(d.decomposition&&d.decomposition.missingCapabilities)||[];
+      const gates=(d.decomposition&&d.decomposition.suggestedGates)||[];
+      let info='AI 草稿已生成（模拟模型）。';
+      if(miss.length) info+=' 缺失能力 '+miss.length+' 项（未编造）。';
+      if(gates.length) info+=' 建议人工节点 '+gates.length+' 处。';
+      if(notice) info+=' '+notice;
+      if(adoptAIDraft(d.flowDraft,'AI 拆解草稿')){
+        closeModal(); openModal('拆解结果', '<pre class="json-box">'+fmtJSON(d.decomposition)+'</pre>'
+          + '<div class="hint">'+esc(info)+'</div>', '<button class="btn primary" id="aiAck">知道了</button>');
+        $('aiAck').onclick=closeModal;
+      }
+    } catch(e){ toast('AI 服务未就绪：'+e.message,'err'); }
+  };
+}
+/* 入口③：从策略创建。查看策略内容/目标/约束/依据/版本，进入后两种编排方式。
+   企业AI大脑正式策略接口未完成前，只用明确标注的样例策略或导入文件验证交互。 */
+async function aiStrategy(){
+  if(!(await confirmReplaceDirty('flow.ai.strategy'))){ toast('已取消，当前画布未改动','info'); return; }
+  const list = (S.sampleStrategies||[]).map((s,i)=>
+    '<div class="strategy-row" data-si="'+i+'" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:7px;cursor:pointer">'
+    + '<div style="font-weight:600;color:var(--ink-800)">'+esc(s.name)+'</div>'
+    + '<div class="hint" style="font-size:11px">'+esc(s.goal)+' · '+esc(s.version)+'</div>'
+    + '<div class="hint" style="font-size:10px;color:var(--warn)">'+esc(s.source)+'</div></div>').join('');
+  const html = '<div class="hint" style="margin-bottom:9px">选择一条策略查看内容后，选择「人工自主编排」或「AI 生成流程后人工调整」。'
+    + '以下为<strong>本地样例策略</strong>，非企业AI大脑真实接口。</div>'
+    + list
+    + '<div class="field" style="margin-top:10px"><label>或导入策略文件 / 粘贴策略文本</label>'
+    + '<textarea id="aiStrategyText" class="small" placeholder="粘贴 JSON 策略或纯文本目标"></textarea></div>'
+    + '<div class="hint" id="strategyNotice" style="font-size:11px"></div>';
+  openModal('入口③ · 从策略创建', html,
+    '<button class="btn" id="aiCancel">取消</button><button class="btn primary" id="strategyImport">查看导入策略</button>');
+  $('aiCancel').onclick=closeModal;
+  // 点击样例策略 → 查看详情
+  document.querySelectorAll('.strategy-row').forEach(row=>{
+    row.onclick = ()=> showStrategyDetail(S.sampleStrategies[parseInt(row.dataset.si,10)]);
+  });
+  $('strategyImport').onclick = ()=>{
+    const txt = ($('aiStrategyText').value||'').trim();
+    if(!txt){ toast('请先选择样例策略或粘贴策略文本','warn'); return; }
+    let obj = null;
+    try { const p = JSON.parse(txt); obj = { id:'imported', name:p.name||'导入策略', goal:p.goal||p.objective||txt,
+      objective:p.objective||'', constraints:p.constraints||[], basis:p.basis||[], version:p.version||'imported-v1',
+      source:'IMPORTED（用户导入，未接企业AI大脑）', text:p.text||p.goal||txt }; }
+    catch(e){ obj = { id:'imported', name:'导入策略（文本）', goal:txt, objective:'', constraints:[], basis:[],
+      version:'imported-v1', source:'IMPORTED（用户导入文本，未接企业AI大脑）', text:txt }; }
+    showStrategyDetail(obj);
+  };
+}
+function showStrategyDetail(s){
+  const kv = (k,v)=>'<div style="margin:4px 0"><span style="color:var(--ink-500);font-size:11px">'+esc(k)+'：</span><span>'+esc(v)+'</span></div>';
+  let body = '<div class="hint" style="color:var(--warn);font-size:11px;margin-bottom:8px">'+esc(s.source)+'</div>'
+    + kv('策略名称', s.name) + kv('目标', s.goal) + kv('意图', s.objective||'—')
+    + kv('版本', s.version)
+    + '<div style="margin-top:8px"><span style="color:var(--ink-500);font-size:11px">约束：</span><ul>'
+    + (s.constraints||[]).map(c=>'<li>'+esc(c)+'</li>').join('') + '</ul></div>'
+    + '<div><span style="color:var(--ink-500);font-size:11px">依据：</span><ul>'
+    + (s.basis||[]).map(b=>'<li>'+esc(b)+'</li>').join('') + '</ul></div>';
+  openModal('策略详情 · '+s.name, body,
+    '<button class="btn" id="sdBack">返回列表</button>'
+    + '<button class="btn" id="sdManual">① 人工自主编排</button>'
+    + '<button class="btn primary" id="sdAi">② AI 生成流程（人工调整）</button>');
+  $('sdBack').onclick = aiStrategy;
+  $('sdManual').onclick = ()=>{
+    entryManual();
+    toast('已按策略「'+s.name+'」目标进入空白画布：目标='+s.goal+'；请人工选择能力编排','info');
+  };
+  $('sdAi').onclick = async()=>{
+    closeModal();
+    try {
+      const j = await aiApi('/api/decompose', {text:s.text||s.goal, capabilityCards:S.capabilities||[], flowId:'flow.ai.strategy'});
+      if(j.ok===false){ toast(j.error||'生成失败','err'); return; }
+      const d=j.data||{};
+      if(adoptAIDraft(d.flowDraft,'策略草稿（'+s.name+'）')){
+        toast('已按策略生成草稿并装入画布。模拟模型不直接发布，请人工核对；'
+          +(noticeOf(j)?' '+noticeOf(j):''),'ok');
+      }
+    } catch(e){ toast('AI 服务未就绪：'+e.message,'err'); }
+  };
+}
+async function aiEdit(){
+  const html = '<div class="field"><label>描述要修改的内容（模拟模型按规则生成差异）</label>'
+    + '<textarea id="aiEditInstr" class="small" placeholder="例如：在人工确认前增加一个库存汇总节点"></textarea></div>'
+    + '<div class="hint">AI 只给出修改建议与差异，需你确认后才会覆盖画布。</div>';
+  openModal('AI 修改画布', html,
+    '<button class="btn" id="aiCancel">取消</button><button class="btn primary" id="aiRun">生成差异</button>');
+  $('aiCancel').onclick=closeModal;
+  $('aiRun').onclick=async()=>{
+    const instruction=($('aiEditInstr').value||'').trim();
+    if(!instruction){ toast('请输入修改说明','warn'); return; }
+    try {
+      const j = await aiApi('/api/ai-edit', {instruction, currentFlow:S.flow, capabilityCards:S.capabilities||[]});
+      if(j.ok===false){ toast(j.error||'修改失败','err'); return; }
+      const d=j.data||{}, diff=d.diff||{};
+      const summary=diff.summary||'（无差异摘要）';
+      openModal('AI 修改差异（待确认）', '<div class="hint">'+esc(summary)+'</div>'
+        + '<pre class="json-box">'+fmtJSON(diff)+'</pre>'
+        + (noticeOf(j)?'<div class="hint">'+esc(noticeOf(j))+'</div>':''),
+        '<button class="btn" id="aiCancel2">取消</button><button class="btn primary" id="aiApply">应用修改</button>');
+      $('aiCancel2').onclick=closeModal;
+      $('aiApply').onclick=()=>{ adoptAIDraft(d.flow,'AI 修改结果'); closeModal(); };
+    } catch(e){ toast('AI 服务未就绪：'+e.message,'err'); }
+  };
+}
+
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>switchView(t.dataset.view));
+$('probeBtn').onclick = ()=>{ $('connChip').textContent='检测中…'; $('connChip').className='conn-chip'; probe(); };
+$('baseInput').addEventListener('change', e=>{ S.base = e.target.value.trim() || ((location.origin && location.origin !== 'null') ? location.origin : ''); probe(); });
+$('baseInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ S.base=e.target.value.trim()||((location.origin && location.origin !== 'null') ? location.origin : ''); probe(); } });
+
+$('regCapBtn').onclick = openRegisterCapability;
+$('entryManualBtn').onclick = entryManual;
+$('aiNewTaskBtn').onclick = aiNewTask;
+$('aiStrategyBtn').onclick = aiStrategy;
+$('aiEditBtn').onclick = aiEdit;
+$('aiBaseInput').addEventListener('change', probeAI);
+$('addGateBtn').onclick = addGateNode;
+$('addTaskBtn').onclick = addTaskNode;
+$('connectBtn').onclick = ()=>{
+  S.connectMode = !S.connectMode; S.connectFrom = null;
+  $('connectBtn').classList.toggle('primary', S.connectMode);
+  renderCanvas();
+};
+$('removeNodeBtn').onclick = removeSelectedNode;
+$('validateBtn').onclick = validateFlow;
+$('saveBtn').onclick = saveDraft;
+// 产品入口验收补齐：发布属受控动作，须人工显式确认后才执行（复用现有确认模态，不改信息架构）。
+$('publishBtn').onclick = ()=>{
+  const fid = ($('flowIdInput').value||'').trim() || S.flow.flowId;
+  confirmModal('人工确认发布',
+    '即将发布流程 '+fid+' 的 v'+S.flow.version+' 为可执行版本。发布后该版本不可就地修改，运行只认已发布版本。确认继续？',
+    publishFlow);
+};
+$('viewVersionBtn').onclick = viewVersion;
+$('backDraftBtn').onclick = backToDraft;
+$('trialBtn').onclick = ()=>startRun('trial');
+$('executeBtn').onclick = ()=>startRun('execute');
+$('reviewBtn').onclick = reviewRun;
+$('replayBtn').onclick = replayRun;
+$('evidenceBtn').onclick = showEvidence;
+
+$('resetBtn').onclick = ()=>{ pause(); S.cursor=-1; renderTimelineState(); };
+$('prevBtn').onclick = stepPrev;
+$('nextBtn').onclick = stepNext;
+$('playBtn').onclick = ()=>S.playing?pause():play();
+$('scrub').oninput = e=>seek(parseInt(e.target.value,10));
+$('speed').onchange = e=>S.speed=parseFloat(e.target.value);
+
+// 拖拽能力卡到画布
+const canvasBox = document.querySelector('.canvas-box');
+canvasBox.addEventListener('dragover', e=>{ e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+canvasBox.addEventListener('drop', e=>{
+  e.preventDefault();
+  const id = e.dataTransfer.getData('text/capability-id');
+  if(!id) return;
+  const p = svgPoint(e);
+  addCapabilityNode(id, { x:Math.max(100,Math.min(900,p.x)), y:Math.max(70,Math.min(500,p.y)) });
+});
+
+document.addEventListener('keydown', e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
+  if(e.code==='Space'){ e.preventDefault(); S.playing?pause():play(); }
+  if(e.code==='ArrowRight') stepNext();
+  if(e.code==='ArrowLeft') stepPrev();
+});
+
+/* ---------- 启动 ---------- */
+renderFlowMeta();
+renderCanvas();
+renderCapabilities();
+renderVersions();
+renderRuntime();
+renderInspector();
+renderControls();
+/* 演示适配：支持 ?flowId= 打开指定已发布流程画布（不指定时保留原默认草稿画布）；先装布局再 probe 避免空布局覆盖 */
+(function(){
+  const qid = new URLSearchParams(location.search).get('flowId');
+  const startProbe = ()=>{ probe(); };
+  if(!qid || !/^[a-zA-Z0-9_.-]+$/.test(qid)){ startProbe(); return; }
+  (async()=>{
+    try {
+      const def = await api('/api/flows/' + encodeURIComponent(qid) + '/published/1');
+      if(def && Array.isArray(def.nodes)){
+        S.flow = def;
+        S.viewedVersion = null;
+        $('flowIdInput').value = def.flowId || qid;
+        try { const ld = await api('/api/flows/' + encodeURIComponent(qid) + '/layout?scope=v1'); if(ld && ld.nodes) S.layout = ld.nodes; } catch(_){}
+        switchView('author');
+        renderFlowMeta(); renderCanvas(); renderVersions();
+      }
+    } catch(_){}
+    startProbe();
+  })();
+})();
+/* 模型/AI 服务状态改为按需探测：初始加载不自动请求 AI 端点，由用户手动连接或触发动作时再 probeAI()。 */
+</script>
+</body>
+</html>

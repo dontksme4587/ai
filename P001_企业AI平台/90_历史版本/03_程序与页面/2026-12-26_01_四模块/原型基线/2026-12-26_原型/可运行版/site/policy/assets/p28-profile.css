@@ -1,0 +1,30 @@
+/* 任务 28B · 实体画像：最小样式，全部沿用主题变量与既有控件类（bz-* / desc / mono） */
+.p28-panel .p28-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.p28-panel .p28-source-note{display:flex;flex-wrap:wrap;gap:10px;color:var(--ink-3);font-size:12px;margin:2px 0 10px}
+.p28-panel .p28-pin{border-left:2px solid var(--line-2);padding-left:6px}
+.p28-form{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0}
+.p28-lab{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-2);min-width:200px}
+.p28-lab .bz-inp,.p28-lab .bz-sel{min-width:200px}
+.p28-actions{align-items:center;gap:10px;margin:12px 0 8px}
+.p28-out{margin-top:6px}
+.p28-res{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);padding:10px 12px}
+.p28-res .p28-line{color:var(--ink-2);font-size:13px}
+.p28-res .p28-val{margin-top:4px;font-size:20px;color:var(--ink)}
+.p28-res .p28-val b{font-weight:650}
+.p28-adv{margin-top:8px}
+.p28-src{font-size:12px;color:var(--ink-2);padding:3px 0;border-top:1px dashed var(--line)}
+.p28-hint,.p28-err{font-size:13px;color:var(--ink-3);padding:6px 0}
+.p28-err{color:var(--bad)}
+.p28-reason{color:var(--warn);margin-left:6px}
+.p28-wrap{padding:0}
+.p28-wrap .p28-bar{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.p28-hist{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.p28-row{border-bottom:1px solid var(--line);padding:8px 12px}
+.p28-row:last-child{border-bottom:0}
+.p28-rowh{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;font-size:13px}
+.p28-rowh .p28-rid{color:var(--ink-3);font-size:12px}
+.p28-rowh .p28-ent{font-weight:600}
+.p28-rowh .p28-mt{color:var(--ink-2)}
+.p28-rowh .p28-v{color:var(--ink)}
+.p28-rowh .p28-at{margin-left:auto;color:var(--ink-3);font-size:12px}
+.p28-rowb{margin-top:4px}

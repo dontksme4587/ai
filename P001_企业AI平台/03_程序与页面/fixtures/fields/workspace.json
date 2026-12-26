@@ -1,0 +1,32 @@
+{
+  "home": [
+    "id",
+    "title",
+    "hint"
+  ],
+  "flow": [
+    "title",
+    "description",
+    "steps"
+  ],
+  "source": [
+    "kind",
+    "is_simulation",
+    "connected"
+  ],
+  "graph": [
+    "identity",
+    "keys",
+    "path",
+    "problems"
+  ],
+  "legacyLabels": [
+    "演示身份",
+    "演示关系记录",
+    "演示路线",
+    "合成样例",
+    "模拟 SAP 目录",
+    "本机已登记来源（合成）",
+    "规则演示 · 未接真实大模型"
+  ]
+}

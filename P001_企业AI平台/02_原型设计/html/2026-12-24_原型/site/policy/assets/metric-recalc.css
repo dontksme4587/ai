@@ -1,0 +1,40 @@
+/* 任务 34B · 业务指标管理「重算」入口与结果批次条带（类名 .mr- 前缀，不改其他模块样式） */
+
+/* 指标卡上的重算 / 查看任务进度入口 */
+.mr-btn{margin-left:8px}
+.mr-btn[disabled]{opacity:.55;cursor:not-allowed}
+.mr-reason{font-size:12px;color:var(--warn,#d97706);margin:2px 0 0}
+
+/* 命中回跳的指标卡高亮 */
+.bm-met.mr-hit{box-shadow:inset 3px 0 0 var(--brand,#2f6fed);background:rgba(47,111,237,.06)}
+
+/* 本次重算批次条带 */
+.mr-strip{margin-top:10px;border:1px solid #bcd3f7;background:#f3f8ff;border-radius:var(--r-sm,8px);padding:10px 12px}
+.mr-strip .mr-strip-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.mr-strip .mr-strip-title{font-weight:650;color:var(--ink,#1a2233)}
+.mr-strip .mr-strip-val{font-size:18px;font-weight:650;color:var(--ink,#1a2233)}
+.mr-strip .mr-meta{font-size:12px;color:var(--ink-3,#6b7686);display:flex;flex-wrap:wrap;gap:12px;margin:4px 0}
+.mr-strip .mr-diff{margin:6px 0;font-size:13px}
+.mr-strip .mr-diff b{font-weight:600}
+.mr-strip .mr-old{color:var(--ink-3,#6b7686);text-decoration:line-through}
+.mr-strip .mr-arrow{margin:0 6px;color:var(--ink-3,#6b7686)}
+.mr-strip .mr-prevnull{color:var(--ink-3,#6b7686)}
+.mr-strip .mr-src{font-size:12px;color:var(--ink-2,#4a5568);padding:2px 0;border-top:1px dashed var(--line,#e6e9ef)}
+.mr-strip .mr-reason{margin:4px 0 0}
+
+/* 回跳未命中 / 接口异常提示条（页面顶部） */
+.mr-deepnote{margin:0 0 10px;padding:9px 12px;border:1px solid #e8c17a;background:#fff8e6;color:#7a5a10;border-radius:8px;font-size:13px;line-height:1.6}
+.mr-deepnote.err{border-color:#e5a3a3;background:#fdf3f3;color:#8a2b2b}
+
+/* 重算弹窗（沿用 p28 面板布局与主题令牌） */
+.mr-panel .mr-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.mr-panel .mr-source-note{display:flex;flex-wrap:wrap;gap:10px;color:var(--ink-3,#6b7686);font-size:12px;margin:2px 0 10px}
+.mr-panel .mr-pin{border-left:2px solid var(--line-2,#e6e9ef);padding-left:6px}
+.mr-form{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0}
+.mr-lab{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-2,#4a5568);min-width:200px}
+.mr-lab .bz-inp,.mr-lab .bz-sel{min-width:200px}
+.mr-actions{align-items:center;gap:10px;margin:12px 0 8px}
+.mr-out{margin-top:6px}
+.mr-hint,.mr-err{font-size:13px;padding:6px 0}
+.mr-hint{color:var(--ink-3,#6b7686)}
+.mr-err{color:var(--bad,#c0392b)}

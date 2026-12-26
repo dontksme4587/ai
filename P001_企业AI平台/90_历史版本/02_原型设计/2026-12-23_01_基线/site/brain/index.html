@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>企业 AI 策略平台 · 业务建模</title>
+  <link rel="stylesheet" href="/assets/ingest.css">
+</head>
+<body>
+  <header class="site-header">
+    <b class="logo">策</b>
+    <h3 class="site-title">企业 AI 策略平台</h3>
+    <span class="muted wide">　/　业务建模</span>
+    <span class="push tag warn">隔离体验站 · 合成数据 · 阶段二</span>
+  </header>
+
+  <main class="hero">
+    <h1>业务建模</h1>
+    <p>阶段二开放「数据接入」与「数据对象管理」：本机文件（XLSX / CSV）接入、字段映射与手动同步；同源多表关联、属性选择与规则校验。数据为合成测试数据，隔离存储，不接外部系统。</p>
+    <div id="platformMenu"></div>
+    <div class="box enter-card">
+      <p class="muted">已开放的业务入口：</p>
+      <p style="margin-top:10px"><a class="primary" href="/数据接入.html">进入数据接入 →</a></p>
+      <p style="margin-top:10px"><a class="primary" href="/数据对象管理.html">进入数据对象管理 →</a></p>
+    </div>
+  </main>
+
+  <footer class="foot-notes">
+    <h3>当前使用范围</h3>
+    <ul>
+      <li>其他五类来源：数据库与数据仓库、企业业务系统、API 与消息流、协同文档与知识库、网页与其他（本批未接通）。</li>
+      <li>定时调度：同步频次仅支持手动，未接定时调度。</li>
+      <li>AI 模型：规则交互，未接大模型建议；AI 反向创建（策略共建发起）本阶段未接入。</li>
+      <li>读取范围筛选：当前仅全量读取。</li>
+      <li>引用影响分析：未接引用服务，无法判断停用/变更对下游业务引用的影响。</li>
+      <li>下游业务消费：对象发布后尚未接入下游业务消费。</li>
+      
+      <li>删除来源 / 对象 / 分组：本批不提供。</li>
+    </ul>
+  </footer>
+
+  <script src="/assets/platform-nav.js"></script>
+  <script>
+    BrainSite.renderMenu(document.getElementById('platformMenu'));
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "home": [
+    "loading",
+    "empty",
+    "error",
+    "forbidden",
+    "ready"
+  ],
+  "graph": [
+    {
+      "incident": true,
+      "pending": false,
+      "label": "模拟局部恢复"
+    },
+    {
+      "incident": true,
+      "pending": true,
+      "label": "待复验"
+    },
+    {
+      "incident": false,
+      "pending": false,
+      "label": "同步演练复验通过 · 已关闭"
+    }
+  ],
+  "source": [
+    {
+      "kind": "source",
+      "is_simulation": false
+    },
+    {
+      "kind": "sap_catalog",
+      "is_simulation": true,
+      "connected": false
+    }
+  ]
+}

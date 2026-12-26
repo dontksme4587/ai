@@ -1,0 +1,2513 @@
+diff --git a/00-基线/site/ucc/assets/app.js b/04-能力中心/site/ucc/assets/app.js
+index afca071..26cf2f1 100644
+--- a/00-基线/site/ucc/assets/app.js
++++ b/04-能力中心/site/ucc/assets/app.js
+@@ -1,5 +1,6 @@
+-/* 统一能力中心 · 三菜单交互原型 v1.0 · 启动
+- * 只读取本原型自己的 localStorage 键（uccp.v1.state）；不访问基线库、不连接任何服务。
++/* 统一能力中心 · 产销滚动计划演示 v1.0 · 启动
++ * 只读取本演示副本自己的 localStorage 键（ucp.supply-demo.v1.state），不复用旧原型存储；
++ * 能力目录为页面预置（模拟），调用记录由同源 GET /demo/v1/state 的事件投影，不轮询、不写服务。
+  */
+ (function () {
+   'use strict';
+@@ -13,12 +14,24 @@
+     U.state.calls = U.state.calls || [];
+     U.state.audit = U.state.audit || [];
+     U.state.drafts = U.state.drafts || {};
++    U.state.meta = U.state.meta || {};
++  } else {
++    U.loadPreset();
+   }
++  U.demo.meta();
+   U.ensureRuleSnapshots();
+   U.on('reset', function () { U.ensureRuleSnapshots(); ui.render({ top: true }); });
+-
++  U.on('demo-sync', function (info) {
++    info = info || {};
++    const ae = document.activeElement;
++    const typing = ae && ae.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.getAttribute && ae.getAttribute('data-uk');
++    if (typing && !info.force) return; /* 不打断正在填写的页面表单；状态已更新，下次渲染生效 */
++    ui.render({ keepScroll: true });
++  });
+   if (!ui.applyHash()) { /* 沿用会话中恢复的视图 */ }
+   ui.render({ top: true });
+   if (U.testUI && U.testUI.boot) U.testUI.boot();
++  U.demo.bind();
++  U.demo.refresh({ reason: 'boot' });
+   window.UCCP_READY = true;
+-})();
++})();
+\ No newline at end of file
+diff --git a/00-基线/site/ucc/assets/core.js b/04-能力中心/site/ucc/assets/core.js
+index c07bf57..3ec60da 100644
+--- a/00-基线/site/ucc/assets/core.js
++++ b/04-能力中心/site/ucc/assets/core.js
+@@ -1,14 +1,15 @@
+-/* 统一能力中心 · 三菜单交互原型 v1.2 · 核心数据层（v1.2 = v1.1 副本 + 调用记录页真实调用追溯区块）
+- * 隔离副本：仅本目录内运行，不连接任何真实系统、不读取基线数据库、不改基线文件。
+- * 数据来源：localStorage（键 uccp.v1.state）。空库不自动填充演示数据，演示数据必须显式加载。
+- * 所有下拉选项、名称、关系、计数与结论均由当前数据或规则推导，不写死业务内容。
++/* 统一能力中心 · 产销滚动计划演示 v1.0 · 核心数据层（基于基线 site/ucc 副本增量适配）
++ * 隔离副本：仅本目录内运行，不连接任何真实系统、不直连 PG、不调用原 UCC、不读取外部夹具、不改基线文件。
++ * 数据来源：能力目录为页面内预置（模拟）并持久化到 localStorage（键 ucp.supply-demo.v1.state，不复用旧原型存储）；
++ *           调用记录由同源 GET /demo/v1/state 的事件投影（见 demo.js），能力登记与调用记录分开。
++ * 所有下拉选项、名称、关系、计数与结论均由当前数据或规则推导。
+  */
+ (function () {
+   'use strict';
+   const U = (window.UCCP = window.UCCP || {});
+-  U.VERSION = '1.2';
+-  U.STORAGE_KEY = 'uccp.v1.state';
+-  U.BASELINE = 'ucc-v1.0.1-20261220（只读基线，未改动）';
++  U.VERSION = 'demo-1.0';
++  U.STORAGE_KEY = 'ucp.supply-demo.v1.state';
++  U.BASELINE = '产销演示 00-基线 site/ucc（只读，未改动）';
+ 
+   /* ---------- 基础工具 ---------- */
+   U.uid = function (prefix) {
+@@ -117,7 +118,7 @@
+   /* ---------- 状态 ---------- */
+   U.emptyState = function () {
+     return {
+-      meta: { schema: 'uccp.v1', createdAt: U.now(), updatedAt: U.now(), demoLoadedAt: null, note: '隔离原型本地数据，全部为模拟范围' },
++      meta: { schema: 'ucp.supply-demo.v1', createdAt: U.now(), updatedAt: U.now(), demoLoadedAt: null, presetVersion: null, demo: { connected: false, status: 'idle', session_id: null, revision: null, clock: null, scenario: null, eventsCount: 0, lastSyncAt: null, error: null }, note: '产销演示隔离副本本地数据，全部为模拟范围' },
+       providers: [], instances: [], standards: [], capabilities: [], rules: [],
+       references: [], tests: [], calls: [], audit: [], drafts: {}
+     };
+@@ -196,143 +197,141 @@
+     return { valid: true, count: list.length, headHash: prev };
+   };
+ 
+-  /* ---------- 演示数据（必须显式加载，全部为模拟） ---------- */
++/* ---------- 产销演示预置数据（模拟；页面内预置，不读取任何外部夹具/真实系统） ---------- */
++  U.PRESET = { version: 'supply-demo-v1.0', label: '产销滚动计划演示 v1.0 · 预置能力与模拟实例' };
+   U.demoData = function () {
+-    const t = U.now();
++    const t = '2026-12-23T09:00:00+08:00';
++    const mkCircuit = function () { return { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 300, lastProbeAt: t, openedAt: null, reason: null }; };
++    const mkAdv = function (lat) { return { probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: lat || 600, simulatedWriteOutcome: 'success' }; };
++    const mkAuth = function (id, name, kind, accountRef, credentialRef, isDefault) {
++      return { id: id, name: name, kind: kind, accountRef: accountRef, credentialRef: credentialRef, status: 'valid', isDefault: !!isDefault, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } };
++    };
++    const mkInst = function (id, providerId, name, env, endpoint, auths, extra) {
++      return Object.assign({ id: id, providerId: providerId, name: name, env: env, endpoint: endpoint, health: 'normal', manualDisabled: false,
++        circuit: mkCircuit(), authConfigs: auths, advanced: mkAdv(600), healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t }, extra || {});
++    };
+     const providers = [
+-      { id: 'p_sap', name: 'SAP 采购与库存系统', type: '内部系统', systemName: 'SAP S/4HANA', maintainer: '（演示）计划与采购组', connection: '内网 HTTPS · 受控网关', status: 'active', revision: 1, createdAt: t, updatedAt: t },
+-      { id: 'p_ext', name: '外部库存数据服务', type: '外部服务', systemName: '第三方库存 API', maintainer: '（演示）外部对接人', connection: '公网 HTTPS · 需人工确认', status: 'active', revision: 1, createdAt: t, updatedAt: t },
+-      { id: 'p_mes', name: '设备点检系统', type: '内部系统', systemName: 'MES 点检模块', maintainer: '（演示）设备管理组', connection: '内网 HTTPS', status: 'active', revision: 1, createdAt: t, updatedAt: t }
++      { id: 'p_demo_brain', name: '企业 AI 大脑 · 演示能力（模拟）', type: '内部系统', systemName: 'demo-brain-sim', maintainer: '（演示）企业大脑能力组', connection: '同源演示服务 · 内存事件投影（模拟）', status: 'active', revision: 1, createdAt: t, updatedAt: t },
++      { id: 'p_demo_snapshot', name: '演示只读快照服务（模拟）', type: '内部系统', systemName: 'demo-snapshot-sim', maintainer: '（演示）计划与数据组', connection: '演示会话内存 · 只读快照（模拟）', status: 'active', revision: 1, createdAt: t, updatedAt: t }
+     ];
+     const instances = [
+-      { id: 'i_sap_east', providerId: 'p_sap', name: 'SAP 华东生产实例', env: 'production', endpoint: 'https://sap-east.example.internal', health: 'normal', manualDisabled: false,
+-        circuit: { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 300, lastProbeAt: t, openedAt: null, reason: null },
+-        authConfigs: [
+-          { id: 'a_sap_east_read', name: '查询账号（只读）', kind: 'api_key', accountRef: 'svc-stock-read', credentialRef: 'cred-ref://sap-east/read#1', status: 'valid', isDefault: true, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } },
+-          { id: 'a_sap_east_write', name: '写入账号（内部写）', kind: 'oauth2', accountRef: 'svc-followup-write', credentialRef: 'cred-ref://sap-east/write#1', status: 'valid', isDefault: false, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } }
+-        ],
+-        advanced: { probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' },
+-        healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t },
+-      { id: 'i_sap_east_dr', providerId: 'p_sap', name: 'SAP 华东灾备实例', env: 'production', endpoint: 'https://sap-east-dr.example.internal', health: 'normal', manualDisabled: false,
+-        circuit: { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 300, lastProbeAt: t, openedAt: null, reason: null },
+-        authConfigs: [{ id: 'a_sap_east_dr_read', name: '查询账号（只读）', kind: 'api_key', accountRef: 'svc-stock-read-dr', credentialRef: 'cred-ref://sap-east-dr/read#1', status: 'valid', isDefault: true, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } }],
+-        advanced: { probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' },
+-        healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t },
+-      { id: 'i_sap_south', providerId: 'p_sap', name: 'SAP 华南生产实例', env: 'production', endpoint: 'https://sap-south.example.internal', health: 'normal', manualDisabled: false,
+-        circuit: { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 300, lastProbeAt: t, openedAt: null, reason: null },
+-        authConfigs: [{ id: 'a_sap_south_read', name: '查询账号（只读）', kind: 'api_key', accountRef: 'svc-stock-read-south', credentialRef: 'cred-ref://sap-south/read#1', status: 'valid', isDefault: true, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } }],
+-        advanced: { probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' },
+-        healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t },
+-      { id: 'i_ext_sandbox', providerId: 'p_ext', name: '外部库存沙箱实例', env: 'sandbox', endpoint: 'https://sandbox.ext-inventory.example', health: 'normal', manualDisabled: false,
+-        circuit: { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 600, lastProbeAt: t, openedAt: null, reason: null },
+-        authConfigs: [{ id: 'a_ext_sandbox', name: '沙箱调用账号', kind: 'api_key', accountRef: 'ext-sandbox-app', credentialRef: 'cred-ref://ext/sandbox#1', status: 'valid', isDefault: true, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } }],
+-        advanced: { probeIntervalSec: 600, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' },
+-        healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t },
+-      { id: 'i_mes_prod', providerId: 'p_mes', name: 'MES 点检生产实例', env: 'production', endpoint: 'https://mes.example.internal', health: 'normal', manualDisabled: false,
+-        circuit: { state: 'closed', failCount: 0, threshold: 3, probeIntervalSec: 300, lastProbeAt: t, openedAt: null, reason: null },
+-        authConfigs: [{ id: 'a_mes_read', name: '点检查询账号', kind: 'basic', accountRef: 'svc-inspect-read', credentialRef: 'cred-ref://mes/read#1', status: 'valid', isDefault: true, lastVerifiedAt: t, invalidReason: null, rotation: { state: 'none' } }],
+-        advanced: { probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' },
+-        healthCheck: { lastAt: t, result: 'ok', reason: null }, createdAt: t, updatedAt: t }
++      mkInst('i_demo_core', 'p_demo_brain', '演示核心实例（模拟）', 'production', 'demo://supply/core', [
++        mkAuth('a_demo_core_read', '演示只读认证（模拟）', 'api_key', 'demo-svc-read', 'cred-ref://demo/core/read#1', true),
++        mkAuth('a_demo_core_job', '演示作业认证（模拟）', 'oauth2', 'demo-svc-job', 'cred-ref://demo/core/job#1', false)
++      ], {}),
++      mkInst('i_demo_sandbox', 'p_demo_brain', '演示沙箱实例（模拟）', 'sandbox', 'demo://supply/sandbox', [
++        mkAuth('a_demo_sandbox', '演示沙箱认证（模拟）', 'api_key', 'demo-svc-sandbox', 'cred-ref://demo/sandbox/read#1', true)
++      ], { advanced: mkAdv(800) }),
++      mkInst('i_demo_disabled', 'p_demo_brain', '演示停用实例（模拟）', 'production', 'demo://supply/off', [
++        mkAuth('a_demo_disabled', '演示停用实例认证（模拟）', 'api_key', 'demo-svc-off', 'cred-ref://demo/off/read#1', true)
++      ], { manualDisabled: true, manualDisabledReason: '演示预置：人工停用（用于验证停用阻断，不随健康检查恢复自动解除）', manualDisabledAt: t }),
++      mkInst('i_demo_snapshot', 'p_demo_snapshot', '演示快照只读实例（模拟）', 'test', 'demo://supply/snapshot', [
++        mkAuth('a_demo_snapshot', '演示快照只读认证（模拟）', 'api_key', 'demo-svc-snapshot', 'cred-ref://demo/snapshot/read#1', true)
++      ], { advanced: mkAdv(400) })
+     ];
+     const standards = [
+-      { id: 's_stock', name: '库存可用量查询', semantics: '按工厂与物料查询当前可用库存，用于缺料判断与跟催决策', contractVersion: '1.0', effect: 'read',
+-        dataScope: '指定工厂的可用库存', caliber: '可用量＝现有量＋在途−预留',
+-        inputSchema: { type: 'object', required: ['factory', 'material'], properties: { factory: { type: 'string' }, material: { type: 'string' }, date: { type: 'string' } } },
+-        outputSchema: { type: 'object', properties: { available: { type: 'number' }, unit: { type: 'string' }, asOf: { type: 'string' } } },
+-        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['stock.read'], createdAt: t, updatedAt: t },
+-      { id: 's_followup', name: '缺料跟进单创建', semantics: '对同一偏差事件创建内部跟进任务，同事件同动作同参数只建一次', contractVersion: '1.0', effect: 'internal_write',
+-        dataScope: '内部跟进单', caliber: '同偏差事件、同动作、同参数合并为一次跟进',
+-        inputSchema: { type: 'object', required: ['orderId', 'line', 'factory', 'material', 'qty', 'assignee', 'deadline'], properties: { orderId: { type: 'string' }, line: { type: 'string' }, factory: { type: 'string' }, material: { type: 'string' }, qty: { type: 'number' }, requiredDate: { type: 'string' }, promisedDate: { type: 'string' }, assignee: { type: 'string' }, deadline: { type: 'string' } } },
+-        outputSchema: { type: 'object', properties: { taskId: { type: 'string' }, operationId: { type: 'string' } } },
+-        allowedEnvs: ['production', 'sandbox'], requiredPermissions: ['followup.write'], createdAt: t, updatedAt: t },
+-      { id: 's_inspect', name: '设备点检记录查询', semantics: '按设备与时间窗口查询点检记录，用于设备状态复核', contractVersion: '1.0', effect: 'read',
+-        dataScope: '指定设备的点检记录', caliber: '按设备＋时间倒序返回，缺记录标注为未点检',
+-        inputSchema: { type: 'object', required: ['deviceId'], properties: { deviceId: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } },
+-        outputSchema: { type: 'object', properties: { records: { type: 'array' }, missing: { type: 'array' } } },
+-        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['inspect.read'], createdAt: t, updatedAt: t }
++      { id: 'std_profile_query', name: '画像查询', semantics: '按成品、工厂、OEM、周读取画像属性、指标与来源；只读，不改变画像草稿', contractVersion: '1.0', effect: 'read',
++        dataScope: '演示快照：成品 × 工厂 × OEM × 周', caliber: '画像指标口径（与产销工作台演示口径一致，模拟）',
++        inputSchema: { type: 'object', required: ['material', 'plant'], properties: { material: { type: 'string' }, plant: { type: 'string' }, vendor: { type: 'string' }, week_label: { type: 'string' } } },
++        outputSchema: { type: 'object', properties: { profile: { type: 'object' }, asOf: { type: 'string' } } },
++        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['profile.read'], ruleVersion: 1, ruleSnapshots: [], createdAt: t, updatedAt: t },
++      { id: 'std_graph_query', name: '图谱取数', semantics: '按业务事实线路读取图谱节点与边（活动范围、OEM 产能、订单行、BOM 等），不写成业务取数路线', contractVersion: '1.0', effect: 'read',
++        dataScope: '演示图谱快照（锁定模型版本）', caliber: '只读图谱快照口径，缺键留待确认',
++        inputSchema: { type: 'object', required: ['material', 'plant'], properties: { material: { type: 'string' }, plant: { type: 'string' }, vendor: { type: 'string' }, week_label: { type: 'string' }, route: { type: 'string' } } },
++        outputSchema: { type: 'object', properties: { nodes: { type: 'array' }, edges: { type: 'array' } } },
++        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['graph.read'], ruleVersion: 1, ruleSnapshots: [], createdAt: t, updatedAt: t },
++      { id: 'std_supply_trial', name: '供需试算', semantics: '按周试算供需余缺、峰值增量与倒排启动周；计划余缺与订单保障分开计算', contractVersion: '1.0', effect: 'read',
++        dataScope: '演示周计划：2026-W39 至 W50', caliber: '计划余缺＝期初＋本周预计入库−销售计划−安全库存；不得拿订单余额冒充计划余缺',
++        inputSchema: { type: 'object', required: ['material', 'plant'], properties: { material: { type: 'string' }, plant: { type: 'string' }, vendor: { type: 'string' }, scenario: { type: 'string' } } },
++        outputSchema: { type: 'object', properties: { weeks: { type: 'array' }, gap: { type: 'number' }, unit: { type: 'string' } } },
++        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['trial.read'], ruleVersion: 1, ruleSnapshots: [], createdAt: t, updatedAt: t },
++      { id: 'std_bom_expand', name: 'BOM 展开', semantics: '按锁定 BOM 版本与基数展开组件毛需求；缺组件库存、在途或损耗时只给毛需求', contractVersion: '1.0', effect: 'read',
++        dataScope: '演示 BOM 版本（模拟）', caliber: '毛需求＝新增产量 × 组件用量 ÷ BOM 基数',
++        inputSchema: { type: 'object', required: ['material', 'plant'], properties: { material: { type: 'string' }, plant: { type: 'string' }, qty: { type: 'number' } } },
++        outputSchema: { type: 'object', properties: { components: { type: 'array' } } },
++        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['bom.read'], ruleVersion: 1, ruleSnapshots: [], createdAt: t, updatedAt: t },
++      { id: 'std_strategy_read', name: '策略读取', semantics: '按场景、角色、物料、工厂、周与版本读取已发布策略，返回正文、锁定版本与匹配依据', contractVersion: '1.0', effect: 'read',
++        dataScope: '演示已发布策略投影', caliber: '策略正文仅以 strategy 为准；页面只消费 01 的消费投影，不直连 PG',
++        inputSchema: { type: 'object', required: ['material', 'plant', 'role'], properties: { material: { type: 'string' }, plant: { type: 'string' }, role: { type: 'string' }, strategy_id: { type: 'string' }, revision_no: { type: 'number' } } },
++        outputSchema: { type: 'object', properties: { strategy: { type: 'string' }, strategy_id: { type: 'string' }, revision_no: { type: 'number' } } },
++        allowedEnvs: ['production', 'sandbox', 'test'], requiredPermissions: ['strategy.read'], ruleVersion: 1, ruleSnapshots: [], createdAt: t, updatedAt: t }
+     ];
++    const mkVer = function (version, state, note, digest) {
++      return { version: version, state: state, supersedes: null, supersededBy: null, createdAt: t, publishedAt: state === 'draft' ? null : t, disabledAt: state === 'disabled' ? t : null, contractDigest: digest, inputSchema: null, outputSchema: null, note: note || '', evidence: null };
++    };
++    const mkAdmission = function () { return { status: 'admitted', basis: ['产销演示预置登记（模拟）', '准入核对通过（模拟）'], decidedAt: t, decidedBy: '演示预置（模拟）', autoAdmit: false }; };
++    const mkDep = function (id, instanceId, authConfigId, note) { return { id: id, instanceId: instanceId, authConfigId: authConfigId, addedAt: t, note: note || '' }; };
++    const mkCap = function (o) {
++      return Object.assign({ kind: 'concrete', type: 'api_tool', source: 'manual', origin: 'internal', sourceModule: '产销演示预置（模拟）', discoveredAt: t,
++        interface: { protocol: '演示事件投影', method: 'READ', path: '', operationId: '' },
++        deployments: [], mapping: { input: [], output: [] },
++        effect: 'read', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: true, timeoutMs: 5000,
++        admission: mkAdmission(), updatedAt: t }, o);
++    };
+     const capabilities = [
+-      { id: 'c_stock_east_a', name: 'SAP 华东库存查询（主）', kind: 'concrete', type: 'api_tool', standardId: 's_stock', source: 'internal_discovery', origin: 'internal',
+-        sourceModule: '企业 AI 大脑 · 数据接入', sourceRef: 'sap-east/stock-available', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'GET', path: '/api/stock/available', operationId: 'getAvailableStock' },
+-        deployments: [{ id: 'd_stock_east_a', instanceId: 'i_sap_east', authConfigId: 'a_sap_east_read', addedAt: t, note: '默认实例' }],
+-        mapping: { input: [{ from: 'factory', to: 'plant', transform: '原值' }, { from: 'material', to: 'materialNo', transform: '原值' }], output: [{ from: 'availableQty', to: 'available', transform: '数值' }, { from: 'unit', to: 'unit', transform: '原值' }] },
+-        effect: 'read', dataScope: '华东工厂可用库存', caliber: '可用量＝现有量＋在途−预留', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: false, timeoutMs: 5000,
+-        admission: { status: 'admitted', basis: ['内部正式发布', '准入核对通过（模拟）'], decidedAt: t, decidedBy: '原型操作者（隔离模拟）', autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'published', supersedes: null, supersededBy: null, createdAt: t, publishedAt: t, disabledAt: null, contractDigest: 'demo-digest-stock-east-a-v1', inputSchema: null, outputSchema: null, note: '首版', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t },
+-      { id: 'c_stock_east_b', name: 'SAP 华东库存查询（备）', kind: 'concrete', type: 'api_tool', standardId: 's_stock', source: 'internal_discovery', origin: 'internal',
+-        sourceModule: '企业 AI 大脑 · 数据接入', sourceRef: 'sap-east-dr/stock-available', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'GET', path: '/api/stock/available', operationId: 'getAvailableStock' },
+-        deployments: [{ id: 'd_stock_east_b', instanceId: 'i_sap_east_dr', authConfigId: 'a_sap_east_dr_read', addedAt: t, note: '灾备实例' }],
+-        mapping: { input: [{ from: 'factory', to: 'plant', transform: '原值' }, { from: 'material', to: 'materialNo', transform: '原值' }], output: [{ from: 'availableQty', to: 'available', transform: '数值' }, { from: 'unit', to: 'unit', transform: '原值' }] },
+-        effect: 'read', dataScope: '华东工厂可用库存', caliber: '可用量＝现有量＋在途−预留', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: false, timeoutMs: 5000,
+-        admission: { status: 'admitted', basis: ['内部正式发布', '准入核对通过（模拟）'], decidedAt: t, decidedBy: '原型操作者（隔离模拟）', autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'published', supersedes: null, supersededBy: null, createdAt: t, publishedAt: t, disabledAt: null, contractDigest: 'demo-digest-stock-east-b-v1', inputSchema: null, outputSchema: null, note: '首版', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t },
+-      { id: 'c_stock_south', name: 'SAP 华南库存查询', kind: 'concrete', type: 'api_tool', standardId: 's_stock', source: 'internal_discovery', origin: 'internal',
+-        sourceModule: '企业 AI 大脑 · 数据接入', sourceRef: 'sap-south/stock-available', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'GET', path: '/api/stock/available', operationId: 'getAvailableStock' },
+-        deployments: [{ id: 'd_stock_south', instanceId: 'i_sap_south', authConfigId: 'a_sap_south_read', addedAt: t, note: '华南实例' }],
+-        mapping: { input: [{ from: 'factory', to: 'plant', transform: '原值' }, { from: 'material', to: 'materialNo', transform: '原值' }], output: [{ from: 'onHandQty', to: 'available', transform: '数值' }] },
+-        effect: 'read', dataScope: '华南工厂可用库存', caliber: '可用量＝现有量−预留（不含在途）', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: false, timeoutMs: 5000,
+-        admission: { status: 'admitted', basis: ['内部正式发布', '准入核对通过（模拟）'], decidedAt: t, decidedBy: '原型操作者（隔离模拟）', autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'published', supersedes: null, supersededBy: null, createdAt: t, publishedAt: t, disabledAt: null, contractDigest: 'demo-digest-stock-south-v1', inputSchema: null, outputSchema: null, note: '首版', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t },
+-      { id: 'c_ext_stock', name: '外部库存查询（沙箱）', kind: 'concrete', type: 'api_tool', standardId: 's_stock', source: 'external_discovery', origin: 'external',
+-        sourceModule: '外部系统同步', sourceRef: 'ext-inventory/v1/stock', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'GET', path: '/v1/stock', operationId: 'queryStock' },
+-        deployments: [{ id: 'd_ext_stock', instanceId: 'i_ext_sandbox', authConfigId: 'a_ext_sandbox', addedAt: t, note: '沙箱实例' }],
+-        mapping: { input: [{ from: 'factory', to: 'siteCode', transform: '映射表' }, { from: 'material', to: 'sku', transform: '映射表' }], output: [{ from: 'bookQty', to: 'available', transform: '数值' }] },
+-        effect: 'read', dataScope: '全国账面库存（含冻结）', caliber: '账面库存口径，与可用量口径不同', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: false, timeoutMs: 8000,
+-        admission: { status: 'pending_confirm', basis: ['外部新接口默认待确认'], decidedAt: null, decidedBy: null, autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'draft', supersedes: null, supersededBy: null, createdAt: t, publishedAt: null, disabledAt: null, contractDigest: 'demo-digest-ext-stock-v1', inputSchema: null, outputSchema: null, note: '外部发现草稿', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t },
+-      { id: 'c_followup', name: 'SAP 内部跟进单创建', kind: 'concrete', type: 'api_tool', standardId: 's_followup', source: 'manual', origin: 'internal',
+-        sourceModule: '手动登记', sourceRef: 'sap-east/followup-create', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'POST', path: '/api/followup/tasks', operationId: 'createFollowupTask' },
+-        deployments: [{ id: 'd_followup', instanceId: 'i_sap_east', authConfigId: 'a_sap_east_write', addedAt: t, note: '写入账号' }],
+-        mapping: { input: [{ from: 'orderId', to: 'orderNo', transform: '原值' }, { from: 'line', to: 'lineNo', transform: '原值' }, { from: 'factory', to: 'plant', transform: '原值' }, { from: 'material', to: 'materialNo', transform: '原值' }, { from: 'qty', to: 'quantity', transform: '数值' }, { from: 'assignee', to: 'owner', transform: '原值' }, { from: 'deadline', to: 'dueDate', transform: '日期' }], output: [{ from: 'taskNo', to: 'taskId', transform: '原值' }, { from: 'opId', to: 'operationId', transform: '原值' }] },
+-        effect: 'internal_write', dataScope: '内部跟进单', caliber: '同偏差事件、同动作、同参数合并为一次跟进', idempotent: true, reversible: false, requiresHumanAuth: true, supportsCancel: false, supportsReceiptQuery: true, timeoutMs: 8000,
+-        admission: { status: 'admitted', basis: ['手动登记', '测试通过后人工发布（模拟）'], decidedAt: t, decidedBy: '原型操作者（隔离模拟）', autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'published', supersedes: null, supersededBy: null, createdAt: t, publishedAt: t, disabledAt: null, contractDigest: 'demo-digest-followup-v1', inputSchema: null, outputSchema: null, note: '首版', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t },
+-      { id: 'c_mes_inspect', name: 'MES 点检记录查询', kind: 'concrete', type: 'api_tool', standardId: 's_inspect', source: 'manual', origin: 'internal',
+-        sourceModule: '手动登记', sourceRef: 'mes/inspect-records', discoveredAt: t,
+-        interface: { protocol: 'HTTP', method: 'GET', path: '/api/inspect/records', operationId: 'listInspectRecords' },
+-        deployments: [{ id: 'd_mes_inspect', instanceId: 'i_mes_prod', authConfigId: 'a_mes_read', addedAt: t, note: '生产实例' }],
+-        mapping: { input: [{ from: 'deviceId', to: 'deviceNo', transform: '原值' }, { from: 'from', to: 'startTime', transform: '时间' }], output: [{ from: 'items', to: 'records', transform: '数组' }] },
+-        effect: 'read', dataScope: '指定设备的点检记录', caliber: '按设备＋时间倒序返回，缺记录标注为未点检', idempotent: true, reversible: true, requiresHumanAuth: false, supportsCancel: false, supportsReceiptQuery: false, timeoutMs: 5000,
+-        admission: { status: 'admitted', basis: ['手动登记', '测试通过后人工发布（模拟）'], decidedAt: t, decidedBy: '原型操作者（隔离模拟）', autoAdmit: false },
+-        versions: [{ version: 'v1', state: 'published', supersedes: null, supersededBy: null, createdAt: t, publishedAt: t, disabledAt: null, contractDigest: 'demo-digest-inspect-v1', inputSchema: null, outputSchema: null, note: '首版', evidence: null }],
+-        currentVersion: 'v1', updatedAt: t }
+-    ];
+-    const rules = [
+-      { id: 'r_stock_sh', standardId: 's_stock', order: 1, name: '上海工厂 → 华东主实现', conditions: [{ field: 'factory', op: 'eq', value: '上海' }], targetCapabilityId: 'c_stock_east_a', targetVersion: 'v1', fallback: { enabled: true, capabilityId: 'c_stock_east_b', version: 'v1', note: '同契约、同范围、同口径的灾备实现' }, ruleVersion: 1, updatedAt: t, note: '演示：与下一条规则在“上海＋华东”时重叠' },
+-      { id: 'r_stock_ec', standardId: 's_stock', order: 2, name: '华东大区 → 华东主实现', conditions: [{ field: 'region', op: 'eq', value: '华东' }], targetCapabilityId: 'c_stock_east_a', targetVersion: 'v1', fallback: { enabled: false, capabilityId: null, version: null, note: '默认关闭备用' }, ruleVersion: 1, updatedAt: t, note: '演示：与上一条规则重叠' },
+-      { id: 'r_stock_sc', standardId: 's_stock', order: 3, name: '华南大区 → 华南实现', conditions: [{ field: 'region', op: 'eq', value: '华南' }], targetCapabilityId: 'c_stock_south', targetVersion: 'v1', fallback: { enabled: true, capabilityId: 'c_ext_stock', version: 'v1', note: '口径不同，用于演示阻断' }, ruleVersion: 1, updatedAt: t, note: '演示：备用口径不兼容应被阻断' },
+-      { id: 'r_inspect', standardId: 's_inspect', order: 1, name: '设备点检 → MES 点检查询（单一实现）', conditions: [{ field: 'deviceId', op: 'neq', value: '' }], targetCapabilityId: 'c_mes_inspect', targetVersion: 'v1', fallback: { enabled: false, capabilityId: null, version: null, note: '默认关闭备用' }, ruleVersion: 1, updatedAt: t, note: '非采购场景：验证通用性；设备标识非空即命中' }
++      mkCap({ id: 'cap_profile_query', name: '画像查询', standardId: 'std_profile_query', sourceRef: 'demo/preset/profile-query',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/profile/query', operationId: 'queryProfile' },
++        deployments: [mkDep('dep_profile_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）'), mkDep('dep_profile_disabled', 'i_demo_disabled', 'a_demo_disabled', '演示停用实例（模拟）')],
++        mapping: { input: [{ from: 'material', to: 'material', transform: '原值' }, { from: 'plant', to: 'plant', transform: '原值' }, { from: 'vendor', to: 'vendor', transform: '原值' }, { from: 'week_label', to: 'week_label', transform: '原值' }], output: [{ from: 'profile', to: 'profile', transform: '对象' }, { from: 'asOf', to: 'asOf', transform: '原值' }] },
++        dataScope: '演示快照：成品 × 工厂 × OEM × 周', caliber: '画像指标口径（与产销工作台演示口径一致，模拟）',
++        versions: [mkVer('v1', 'published', '演示预置首版', 'demo-digest-profile-query-v1')], currentVersion: 'v1',
++        aliases: ['profile_query', 'cap_profile', '画像查询'] }),
++      mkCap({ id: 'cap_graph_query', name: '图谱取数', standardId: 'std_graph_query', sourceRef: 'demo/preset/graph-query',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/graph/query', operationId: 'queryGraph' },
++        deployments: [mkDep('dep_graph_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）')],
++        mapping: { input: [{ from: 'material', to: 'material', transform: '原值' }, { from: 'plant', to: 'plant', transform: '原值' }, { from: 'route', to: 'route', transform: '原值' }], output: [{ from: 'nodes', to: 'nodes', transform: '数组' }, { from: 'edges', to: 'edges', transform: '数组' }] },
++        dataScope: '演示图谱快照（锁定模型版本）', caliber: '只读图谱快照口径，缺键留待确认',
++        versions: [mkVer('v1', 'published', '演示预置首版', 'demo-digest-graph-query-v1')], currentVersion: 'v1',
++        aliases: ['graph_query', 'cap_graph', '图谱取数'] }),
++      mkCap({ id: 'cap_supply_trial', name: '供需试算', standardId: 'std_supply_trial', sourceRef: 'demo/preset/supply-trial',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/trial/run', operationId: 'runSupplyTrial' },
++        deployments: [mkDep('dep_trial_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）'), mkDep('dep_trial_sandbox', 'i_demo_sandbox', 'a_demo_sandbox', '演示沙箱实例（模拟）')],
++        mapping: { input: [{ from: 'material', to: 'material', transform: '原值' }, { from: 'plant', to: 'plant', transform: '原值' }, { from: 'scenario', to: 'scenario', transform: '原值' }], output: [{ from: 'weeks', to: 'weeks', transform: '数组' }, { from: 'gap', to: 'gap', transform: '数值' }] },
++        dataScope: '演示周计划：2026-W39 至 W50', caliber: '计划余缺＝期初＋本周预计入库−销售计划−安全库存；不得拿订单余额冒充计划余缺',
++        versions: [mkVer('v1', 'published', '演示预置首版（已发布）', 'demo-digest-supply-trial-v1'), mkVer('v2', 'draft', '演示预置：v2 草稿未发布（用于验证版本不符/未发布阻断）', 'demo-digest-supply-trial-v2')], currentVersion: 'v1',
++        aliases: ['supply_trial', 'cap_trial', '供需试算'] }),
++      mkCap({ id: 'cap_bom_expand', name: 'BOM 展开', standardId: 'std_bom_expand', sourceRef: 'demo/preset/bom-expand',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/bom/expand', operationId: 'expandBom' },
++        deployments: [mkDep('dep_bom_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）')],
++        mapping: { input: [{ from: 'material', to: 'material', transform: '原值' }, { from: 'qty', to: 'qty', transform: '数值' }], output: [{ from: 'components', to: 'components', transform: '数组' }] },
++        dataScope: '演示 BOM 版本（模拟）', caliber: '毛需求＝新增产量 × 组件用量 ÷ BOM 基数',
++        versions: [mkVer('v1', 'published', '演示预置首版', 'demo-digest-bom-expand-v1')], currentVersion: 'v1',
++        aliases: ['bom_expand', 'cap_bom', 'BOM展开', 'BOM 展开'] }),
++      mkCap({ id: 'cap_strategy_read', name: '策略读取', standardId: 'std_strategy_read', sourceRef: 'demo/preset/strategy-read',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/strategy/read', operationId: 'readStrategy' },
++        deployments: [mkDep('dep_strategy_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）')],
++        mapping: { input: [{ from: 'strategy_id', to: 'strategy_id', transform: '原值' }, { from: 'role', to: 'role', transform: '原值' }], output: [{ from: 'strategy', to: 'strategy', transform: '策略正文（消费投影）' }, { from: 'revision_no', to: 'revision_no', transform: '原值' }] },
++        dataScope: '演示已发布策略投影', caliber: '策略正文仅以 strategy 为准；页面只消费 01 的消费投影，不直连 PG',
++        versions: [mkVer('v1', 'published', '演示预置首版', 'demo-digest-strategy-read-v1')], currentVersion: 'v1',
++        aliases: ['strategy_read', 'cap_strategy', '策略读取'] }),
++      mkCap({ id: 'cap_legacy_export', name: '旧版产销导出（已停用）', standardId: null, sourceRef: 'demo/preset/legacy-export',
++        interface: { protocol: '演示事件投影', method: 'READ', path: 'demo://supply/legacy/export', operationId: 'legacyExport' },
++        deployments: [mkDep('dep_legacy_core', 'i_demo_core', 'a_demo_core_read', '演示核心实例（模拟）')],
++        dataScope: '旧版导出快照（已停用）', caliber: '已停用版本口径，仅历史参考',
++        versions: [mkVer('v1', 'disabled', '演示预置：已停用（用于验证停用阻断）', 'demo-digest-legacy-export-v1')], currentVersion: 'v1',
++        aliases: ['legacy_export', '旧版产销导出'] })
+     ];
++    const rules = [];
+     const references = [
+-      { id: 'ref_flow_stock', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '缺料风险日检', assetVersion: 'v3', nodeId: 'node_query_stock', binding: 'abstract', standardId: 's_stock', capabilityId: 'c_stock_east_a', version: 'v1', instanceId: 'i_sap_east', authConfigId: 'a_sap_east_read', ruleVersion: 1, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
+-      { id: 'ref_tpl_stock', consumerModule: 'automation', consumerId: 'automation', assetType: 'template', assetId: '库存快照模板', assetVersion: 'v2', nodeId: 'step_call', binding: 'direct', standardId: null, capabilityId: 'c_stock_east_a', version: 'v1', instanceId: 'i_sap_east', authConfigId: 'a_sap_east_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
+-      { id: 'ref_strategy_followup', consumerModule: 'strategy', consumerId: 'strategy', assetType: 'strategy', assetId: '履约改善策略', assetVersion: 'v2', nodeId: 'measure_followup', binding: 'direct', standardId: null, capabilityId: 'c_followup', version: 'v1', instanceId: 'i_sap_east', authConfigId: 'a_sap_east_write', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
+-      { id: 'ref_flow_inspect', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '设备点检周报', assetVersion: 'v1', nodeId: 'node_query_inspect', binding: 'abstract', standardId: 's_inspect', capabilityId: 'c_mes_inspect', version: 'v1', instanceId: 'i_mes_prod', authConfigId: 'a_mes_read', ruleVersion: 1, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null }
++      { id: 'ref_profile_build', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '策略共建', assetVersion: 'v1', nodeId: 'step_evidence_parallel', binding: 'direct', standardId: null, capabilityId: 'cap_profile_query', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_graph_build', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '策略共建', assetVersion: 'v1', nodeId: 'step_evidence_parallel', binding: 'direct', standardId: null, capabilityId: 'cap_graph_query', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_trial_build', consumerModule: 'automation', consumerId: 'automation', assetType: 'template', assetId: '产能倒排试算', assetVersion: 'v1', nodeId: 'step_trial', binding: 'direct', standardId: null, capabilityId: 'cap_supply_trial', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_bom_build', consumerModule: 'automation', consumerId: 'automation', assetType: 'template', assetId: 'BOM 试算', assetVersion: 'v1', nodeId: 'step_bom', binding: 'direct', standardId: null, capabilityId: 'cap_bom_expand', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_strategy_consume', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '策略匹配与消费', assetVersion: 'v1', nodeId: 'step_consume_strategy', binding: 'direct', standardId: null, capabilityId: 'cap_strategy_read', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_strategy_monitor', consumerModule: 'orchestration', consumerId: 'orchestration', assetType: 'flow', assetId: '策略运行监控', assetVersion: 'v1', nodeId: 'step_monitor_evidence', binding: 'direct', standardId: null, capabilityId: 'cap_supply_trial', version: 'v1', instanceId: 'i_demo_sandbox', authConfigId: 'a_demo_sandbox', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_profile_snapshot', consumerModule: 'strategy', consumerId: 'strategy', assetType: 'strategy', assetId: '试产订单保障', assetVersion: 'v1', nodeId: 'step_profile_snapshot', binding: 'direct', standardId: null, capabilityId: 'cap_profile_query', version: 'v1', instanceId: 'i_demo_disabled', authConfigId: 'a_demo_disabled', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null },
++      { id: 'ref_legacy_export', consumerModule: 'automation', consumerId: 'automation', assetType: 'template', assetId: '旧版产销导出（历史引用）', assetVersion: 'v1', nodeId: 'step_export', binding: 'direct', standardId: null, capabilityId: 'cap_legacy_export', version: 'v1', instanceId: 'i_demo_core', authConfigId: 'a_demo_core_read', ruleVersion: null, usageStatus: 'active', source: 'simulated', createdAt: t, updatedAt: t, draft: null }
+     ];
+     return { providers: providers, instances: instances, standards: standards, capabilities: capabilities, rules: rules, references: references, tests: [], calls: [] };
+   };
+   U.loadDemo = function () {
+     const d = U.demoData();
+-    Object.keys(d).forEach((k) => { U.state[k] = d[k]; });
+-    /* 演示用的高级配置：慢实例用于验证“慢项进度不虚增”，可在实例高级设置中修改 */
+-    U.state.instances.forEach(function (i) {
+-      i.advanced = Object.assign({ probeIntervalSec: 300, failThreshold: 3, autoRecover: true, simulatedLatencyMs: 600, simulatedWriteOutcome: 'success' }, i.advanced || {});
+-    });
+-    const dr = U.state.instances.find((i) => i.id === 'i_sap_east_dr');
+-    if (dr) dr.advanced.simulatedLatencyMs = 4000;
+-    U.state.meta.demoLoadedAt = U.now();
+-    U.audit('load_demo_data', 'prototype', 'demo', null, { note: '显式加载演示数据（全部为模拟）' });
++    Object.keys(d).forEach(function (k) { U.state[k] = d[k]; });
++    U.state.meta.presetVersion = U.PRESET.version;
++    U.state.meta.demoLoadedAt = U.state.meta.demoLoadedAt || null;
++    U.audit('load_preset', 'demo', 'supply-demo-v1.0', null, { note: '重新载入产销演示预置能力目录与模拟实例（不产生调用记录）' });
+     U.persist();
+     U.emit('reset');
+   };
+-})();
++  U.loadPreset = U.loadDemo;
++})();
+\ No newline at end of file
+diff --git a/04-能力中心/site/ucc/assets/demo.js b/04-能力中心/site/ucc/assets/demo.js
+new file mode 100644
+index 0000000..5f8dfd4
+--- /dev/null
++++ b/04-能力中心/site/ucc/assets/demo.js
+@@ -0,0 +1,446 @@
++/* 统一能力中心 · 产销滚动计划演示 v1.0 · 演示会话同步与事件投影
++ * 数据来源：同源 GET /demo/v1/state（由 01 演示服务提供）与页面内预置能力目录（core.js）。
++ * 本文件只读演示状态，不写服务、不直连 PG、不调用原 UCC、不读外部夹具；
++ * 调用记录只由演示事件投影得出：查询、筛选、打开详情、回放均不会新增调用；也不为事件重复登记能力。
++ */
++(function () {
++  'use strict';
++  const U = window.UCCP;
++  const D = (U.demo = {});
++  const API = '/demo/v1/state';
++  D.API = API;
++  D.inflight = false;
++
++  D.meta = function () {
++    U.state.meta = U.state.meta || {};
++    U.state.meta.demo = U.state.meta.demo || { connected: false, status: 'idle', session_id: null, revision: null, clock: null, scenario: null, eventsCount: 0, lastSyncAt: null, error: null };
++    return U.state.meta.demo;
++  };
++  function isHttp() { return window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:'); }
++  D.isHttp = isHttp;
++  D.scenarioLabel = function (s) {
++    return ({ promo: 'A 双十一备料（ZERO 18）', trial: 'B 新品试产（ZERO Air 15）' })[s] || (s || '—');
++  };
++  function payloadOf(ev) { return (ev && ev.payload && typeof ev.payload === 'object') ? ev.payload : {}; }
++  function pick(obj, keys) {
++    for (let i = 0; i < keys.length; i++) {
++      const v = obj[keys[i]];
++      if (v !== undefined && v !== null && v !== '') return v;
++    }
++    return null;
++  }
++  function jsonText(v) {
++    if (v === null || v === undefined) return '';
++    if (typeof v === 'string') return v;
++    try { return JSON.stringify(v, null, 2); } catch (e) { return String(v); }
++  }
++  D.jsonText = jsonText;
++
++  /* ---------- 事件字段归一（兼容契约下划线字段与常见驼峰） ---------- */
++  function extract(ev) {
++    const p = payloadOf(ev);
++    const evd = (p.evidence && typeof p.evidence === 'object') ? p.evidence : {};
++    const x = {
++      phase: String(ev.phase || p.phase || ''),
++      capId: pick(p, ['capability_id', 'capabilityId', 'cap_id', 'capId']),
++      instId: pick(p, ['instance_id', 'instanceId', 'inst_id', 'instId']),
++      opId: pick(p, ['operation_id', 'operationId', 'op_id', 'opId']),
++      rcptId: pick(p, ['receipt_id', 'receiptId', 'receipt_no', 'receiptNo']),
++      jobId: pick(p, ['job_id', 'jobId']),
++      flowRun: pick(p, ['flow_run_id', 'flowRunId']),
++      flowName: pick(p, ['flow_name', 'flowName', 'source_flow']),
++      flowVer: pick(p, ['flow_version', 'flowVersion']),
++      stepId: pick(p, ['step_id', 'stepId', 'node_id', 'nodeId']),
++      stdId: pick(p, ['standard_id', 'standardId']),
++      version: pick(p, ['version', 'capability_version', 'capabilityVersion', 'version_no', 'versionNo']),
++      capabilityName: pick(p, ['capability_name', 'capabilityName', 'cap_name']),
++      instanceName: pick(p, ['instance_name', 'instanceName', 'inst_name']),
++      authConfigId: pick(p, ['auth_config_id', 'authConfigId']),
++      attempt: pick(p, ['attempt', 'attempt_no', 'attemptNo']),
++      binding: pick(p, ['binding']),
++      ruleVersion: pick(p, ['rule_version', 'ruleVersion']),
++      module: pick(p, ['consumer_module', 'source_module', 'sourceModule', 'module']),
++      strategyId: pick(p, ['strategy_id', 'strategyId']),
++      revisionNo: pick(p, ['revision_no', 'revisionNo']),
++      role: pick(p, ['role']),
++      planVersion: pick(p, ['plan_version', 'planVersion']),
++      material: pick(p, ['material']),
++      plant: pick(p, ['plant']),
++      vendor: pick(p, ['vendor']),
++      weekLabel: pick(p, ['week_label', 'weekLabel']),
++      detailId: pick(p, ['detail_id', 'detailId']),
++      blockCode: pick(p, ['block_code', 'blockCode', 'block']) || pick(evd, ['block_code', 'blockCode', 'code']),
++      reason: pick(p, ['reason', 'block_reason', 'blockReason', 'message']) || pick(evd, ['reason', 'message']),
++      blocked: p.blocked === true || p.match === 'no_match' || p.matched === false,
++      declaredResult: pick(p, ['result', 'outcome']),
++      degraded: p.degraded === true,
++      durationMs: (typeof p.duration_ms === 'number') ? p.duration_ms : (typeof p.durationMs === 'number' ? p.durationMs : null),
++      evidence: (p.evidence !== undefined) ? p.evidence : (p.basis !== undefined ? p.basis : null),
++      inputs: (p.inputs !== undefined) ? p.inputs : null,
++      outputs: (p.outputs !== undefined) ? p.outputs : null,
++      strategy: (p.strategy !== undefined && p.strategy !== null && p.strategy !== '') ? p.strategy : ((ev.strategy !== undefined && ev.strategy !== null && ev.strategy !== '') ? ev.strategy : null)
++    };
++    x.relevant = !!(x.capId || x.instId || x.opId || x.rcptId || x.jobId || x.stdId || x.blockCode || x.blocked);
++    return x;
++  }
++
++  /* ---------- 目录查询（按标识或预置别名；只读目录，不新增登记） ---------- */
++  D.findCap = function (raw) {
++    if (raw === null || raw === undefined || raw === '') return null;
++    const id = String(raw);
++    return U.cap(id) || (U.state.capabilities || []).find(function (c) { return (c.aliases || []).indexOf(id) >= 0; }) || null;
++  };
++  D.findInst = function (raw) {
++    if (raw === null || raw === undefined || raw === '') return null;
++    const id = String(raw);
++    return U.inst(id) || (U.state.instances || []).find(function (i) { return (i.aliases || []).indexOf(id) >= 0; }) || null;
++  };
++  function findDep(cap, instRaw, authRaw) {
++    const deps = cap.deployments || [];
++    if (instRaw) {
++      const hit = deps.find(function (d) { return d.instanceId === instRaw; });
++      if (!hit) return null;
++      return authRaw ? Object.assign({}, hit, { authConfigId: authRaw }) : hit;
++    }
++    if (deps.length === 1) return deps[0];
++    if (deps.length > 1) {
++      const okd = deps.find(function (d) { return U.deploymentState(cap, d).state === 'normal'; });
++      return okd || deps[0];
++    }
++    return null;
++  }
++
++  /* ---------- 目录闸门：按当前目录判断可调用性（不以事件自称成功为准） ---------- */
++  function gate(x) {
++    const cap = D.findCap(x.capId);
++    const inst = x.instId ? D.findInst(x.instId) : null;
++    const version = x.version || (cap ? cap.currentVersion : null);
++    const base = { cap: cap, inst: inst, version: version, versionFromCatalog: !x.version && !!cap, dep: null, auth: null };
++    if (x.blockCode || x.blocked) {
++      return Object.assign(base, { blocked: true, blockCode: String(x.blockCode || 'BLOCKED_BY_EVENT'), reason: x.reason || '演示事件标记为阻断（未命中 / 被拒绝）', source: 'event' });
++    }
++    if (!x.capId) {
++      return Object.assign(base, { blocked: true, blockCode: 'CAPABILITY_MISSING', reason: '事件未携带 capability_id，无法确定命中的具体能力', source: 'catalog' });
++    }
++    if (!cap) {
++      return Object.assign(base, { blocked: true, blockCode: 'CAPABILITY_NOT_REGISTERED', reason: '事件引用的能力编号「' + x.capId + '」未在能力目录登记：不自动登记、不视为成功', source: 'catalog' });
++    }
++    if (x.instId && !inst) {
++      return Object.assign(base, { blocked: true, blockCode: 'INSTANCE_NOT_REGISTERED', reason: '事件引用的实例编号「' + x.instId + '」未在提供方目录登记', source: 'catalog' });
++    }
++    if (x.instId && !(cap.deployments || []).some(function (d) { return d.instanceId === x.instId; })) {
++      return Object.assign(base, { blocked: true, blockCode: 'INSTANCE_NOT_BOUND', reason: '实例「' + x.instId + '」未绑定在能力「' + cap.name + '」上：不猜测其他实例', source: 'catalog' });
++    }
++    const dep = findDep(cap, x.instId, x.authConfigId);
++    const call = U.capabilityCallable(cap, version, dep, {});
++    const resolvedInst = inst || (dep ? U.inst(dep.instanceId) : null);
++    const auth = resolvedInst && dep ? U.auth(resolvedInst, dep.authConfigId || x.authConfigId) : null;
++    const out = Object.assign(base, { inst: resolvedInst, dep: dep, auth: auth, version: version, versionFromCatalog: !x.version });
++    if (!call.ok) {
++      return Object.assign(out, { blocked: true, blockCode: call.code, reason: call.reason, source: 'catalog' });
++    }
++    return Object.assign(out, { blocked: false, blockCode: null, reason: call.reason, source: 'catalog-ok', superseded: !!call.superseded });
++  }
++
++  const RESULT_LABEL = { success: '成功', degraded_success: '降级成功', failed: '失败', blocked: '被阻断', unknown: '结果未知', running: '进行中', cancelled: '已取消' };
++  D.resultLabel = function (r) { return RESULT_LABEL[r] || r || '—'; };
++
++  function declaredResultOf(items) {
++    const last = items[items.length - 1];
++    const stMap = { succeeded: 'success', success: 'success', failed: 'failed', failure: 'failed', blocked: 'blocked', unknown: 'unknown', cancelled: 'cancelled', pending: 'running', running: 'running', waiting: 'running' };
++    let r;
++    if (last.x.declaredResult) {
++      const v = String(last.x.declaredResult);
++      r = stMap[v] || v;
++    } else {
++      r = stMap[String(last.ev.status || '').toLowerCase()] || 'unknown';
++    }
++    if (r === 'success' && items.some(function (it) { return it.x.degraded; })) r = 'degraded_success';
++    return r;
++  }
++
++  function callKey(ev, x) {
++    const tr = ev.trace_id || '(无 trace_id)';
++    if (x.stepId) return tr + '|step:' + x.stepId + '|' + (x.capId || 'none');
++    if (x.opId) return tr + '|op:' + x.opId;
++    return tr + '|evt:' + (ev.event_id !== undefined ? ev.event_id : ev.seq);
++  }
++
++  function buildAttempt(n, items, callKeyStr) {
++    const last = items[items.length - 1];
++    let x = last.x;
++    /* 跨事件合并：后出现的非空字段覆盖（例如回执、结果在后续事件补全） */
++    const merged = {};
++    ['capId', 'instId', 'opId', 'rcptId', 'jobId', 'version', 'capabilityName', 'instanceName', 'authConfigId', 'stdId', 'reason', 'blockCode', 'blocked', 'flowRun', 'flowName', 'flowVer', 'stepId', 'strategyId', 'revisionNo', 'role', 'planVersion', 'material', 'plant', 'vendor', 'weekLabel', 'detailId', 'module'].forEach(function (k) {
++      let v = null;
++      items.forEach(function (it) { if (it.x[k] !== null && it.x[k] !== undefined && it.x[k] !== '') v = it.x[k]; });
++      merged[k] = v;
++    });
++    const g = gate(merged);
++    const declared = declaredResultOf(items);
++    const blockByEvent = g.source === 'event';
++    let result;
++    let reason;
++    let blockCode = g.blockCode;
++    let gateNote = null;
++    if (g.blocked) {
++      result = 'blocked';
++      reason = g.reason;
++      if (!blockByEvent && declared && declared !== 'blocked' && declared !== 'failed' && declared !== 'unknown' && declared !== 'running' && declared !== 'cancelled') {
++        gateNote = '事件声明为「' + D.resultLabel(declared) + '」，但按能力目录校验被阻断：不采信为成功（不自设成功）';
++      }
++    } else {
++      result = declared;
++      reason = result === 'success' ? (g.superseded ? '按锁定版本调用已替代版本（可调用）' : '按目录校验可调用；按事件记录为成功')
++        : result === 'degraded_success' ? '事件记录为降级成功'
++        : result === 'unknown' ? '事件记录结果未知：优先按原操作号核实，禁止直接重试或切换'
++        : result === 'failed' ? (last.x.reason || '事件记录为失败')
++        : result === 'cancelled' ? '事件记录为已取消'
++        : '事件尚未给出最终结果（进行中/等待）';
++    }
++    const snapCap = g.cap;
++    const snapVer = snapCap && g.version ? U.ver(snapCap, g.version) : null;
++    const out = {
++      n: n, at: last.ev.at || null, phase: x.phase,
++      capabilityId: g.cap ? g.cap.id : merged.capId, rawCapabilityId: merged.capId,
++      capabilityName: g.cap ? g.cap.name : (merged.capabilityName || null),
++      version: g.version, versionState: snapVer ? snapVer.state : null,
++      instanceId: g.inst ? g.inst.id : merged.instId, instanceName: g.inst ? g.inst.name : (merged.instanceName || null),
++      authConfigId: g.dep ? g.dep.authConfigId : merged.authConfigId,
++      jobId: merged.jobId, operationId: merged.opId, receiptId: merged.rcptId,
++      result: result, declaredResult: declared,
++      blockCode: blockCode, reason: reason, gateNote: gateNote, gateBlocked: g.blocked, gateSource: g.source,
++      downgrade: result === 'degraded_success',
++      durationMs: last.x.durationMs,
++      evidence: last.x.evidence,
++      eventSeqs: items.map(function (it) { return it.ev.seq; }),
++      eventIds: items.map(function (it) { return it.ev.event_id; })
++    };
++    return { attempt: out, gate: g };
++  }
++
++  function buildCall(key, id, items, prev) {
++    items = items.slice().sort(function (a, b) { return (Number(a.ev.seq) || 0) - (Number(b.ev.seq) || 0); });
++    const firstEv = items[0].ev;
++    const lastEv = items[items.length - 1].ev;
++    const groups = new Map();
++    items.forEach(function (it) {
++      const k = it.x.attempt !== null ? ('n:' + it.x.attempt) : (it.x.opId ? ('op:' + it.x.opId) : (it.x.capId ? ('cap:' + it.x.capId) : 'a1'));
++      if (!groups.has(k)) groups.set(k, []);
++      groups.get(k).push(it);
++    });
++    const built = [];
++    let i = 0;
++    groups.forEach(function (gitems) { i++; built.push(buildAttempt(i, gitems, key)); });
++    /* 最后一次尝试的目录结果作为主快照来源 */
++    const lastGate = built[built.length - 1].gate;
++    const attempts = built.map(function (b) { return b.attempt; });
++    const lastAttempt = attempts[attempts.length - 1];
++    const cap = lastGate.cap;
++    const ver = cap && lastGate.version ? U.ver(cap, lastGate.version) : null;
++    const inst = lastGate.inst;
++    const auth = lastGate.auth;
++
++    /* 取最新非空的公共字段 */
++    const agg = {};
++    ['capId', 'instId', 'opId', 'rcptId', 'jobId', 'stdId', 'flowRun', 'flowName', 'flowVer', 'stepId', 'role', 'planVersion', 'material', 'plant', 'vendor', 'weekLabel', 'detailId', 'binding', 'ruleVersion', 'module', 'strategyId', 'revisionNo'].forEach(function (k) {
++      let v = null;
++      items.forEach(function (it) { if (it.x[k] !== null && it.x[k] !== undefined && it.x[k] !== '') v = it.x[k]; });
++      agg[k] = v;
++    });
++    let inputs = null, outputs = null, durationMs = null, strategyRaw = null;
++    items.forEach(function (it) {
++      if (it.x.inputs !== null) inputs = it.x.inputs;
++      if (it.x.outputs !== null) outputs = it.x.outputs;
++      if (it.x.durationMs !== null) durationMs = it.x.durationMs;
++      if (it.x.strategy !== null) strategyRaw = it.x.strategy;
++    });
++    if (durationMs === null && items.length > 1 && firstEv.at && lastEv.at) {
++      const a = Date.parse(firstEv.at), b = Date.parse(lastEv.at);
++      if (!isNaN(a) && !isNaN(b) && b >= a) durationMs = b - a;
++    }
++    let strategy = null;
++    if (strategyRaw !== null) {
++      strategy = {
++        id: agg.strategyId || null,
++        revisionNo: agg.revisionNo !== null && agg.revisionNo !== undefined ? agg.revisionNo : null,
++        text: jsonText(strategyRaw),
++        isText: typeof strategyRaw === 'string',
++        source: '01 消费投影（事件 payload.strategy）'
++      };
++    }
++    const eventRefs = items.map(function (it) {
++      return { event_id: it.ev.event_id, seq: it.ev.seq, scenario: it.ev.scenario, trace_id: it.ev.trace_id, phase: it.ev.phase, status: it.ev.status, at: it.ev.at, summary: it.ev.summary, evidence: it.x.evidence };
++    });
++    const digest = U.hash(U.canon(eventRefs) + '|' + key);
++
++    let snapshot;
++    if (prev && prev.snapshot && prev._digest === digest) snapshot = prev.snapshot;
++    else {
++      snapshot = {
++        capturedAt: U.now(),
++        capabilityName: cap ? cap.name : null,
++        rawCapabilityId: agg.capId || null,
++        version: lastGate.version || null,
++        versionState: ver ? ver.state : null,
++        instanceName: inst ? inst.name : null,
++        rawInstanceId: agg.instId || null,
++        authConfigName: auth ? auth.name : null,
++        ruleName: null, ruleVersion: agg.ruleVersion || null,
++        contractDigest: ver ? ver.contractDigest : null,
++        dataScope: cap ? cap.dataScope : null,
++        caliber: cap ? cap.caliber : null,
++        effect: cap ? cap.effect : null,
++        resultAtCapture: lastAttempt.result
++      };
++    }
++
++    const phases = [];
++    items.forEach(function (it) { const ph = it.ev.phase || it.x.phase; if (ph && phases.indexOf(ph) < 0) phases.push(ph); });
++    const scenario = lastEv.scenario || firstEv.scenario || null;
++    const rec = {
++      id: id, origin: 'demo_event', key: key,
++      traceId: lastEv.trace_id || firstEv.trace_id || '(无 trace_id)',
++      scenario: scenario,
++      at: firstEv.at || null, endAt: lastEv.at || null,
++      phase: lastEv.phase || lastAttempt.phase || '',
++      phases: phases,
++      consumer: {
++        module: agg.module || ((agg.flowRun || agg.flowName) ? '来源流程' : '事件来源'),
++        assetId: agg.flowName || agg.flowRun || '（事件未带来源流程）',
++        assetVersion: agg.flowVer || '',
++        nodeId: agg.stepId || '（事件未带节点）',
++        flowRunId: agg.flowRun || null, stepId: agg.stepId || null,
++        role: agg.role || null, planVersion: agg.planVersion || null,
++        material: agg.material || null, plant: agg.plant || null, vendor: agg.vendor || null, weekLabel: agg.weekLabel || null, detailId: agg.detailId || null
++      },
++      binding: agg.binding || (agg.stdId ? 'abstract' : 'direct'),
++      standardId: agg.stdId || (cap ? cap.standardId : null),
++      ruleId: null, ruleVersion: agg.ruleVersion || null,
++      capabilityId: cap ? cap.id : (agg.capId || null),
++      rawCapabilityId: agg.capId || null,
++      version: lastGate.version || null,
++      instanceId: inst ? inst.id : (agg.instId || null),
++      rawInstanceId: agg.instId || null,
++      authConfigId: agg.authConfigId || (lastGate.dep ? lastGate.dep.authConfigId : null),
++      jobId: agg.jobId || null,
++      operationId: agg.opId || null,
++      receiptId: agg.rcptId || null,
++      result: lastAttempt.result,
++      durationMs: durationMs,
++      attempts: attempts,
++      snapshot: snapshot,
++      snapshotMissingReason: null,
++      params: inputs || {},
++      inputs: inputs, outputs: outputs,
++      strategy: strategy,
++      evidences: eventRefs,
++      note: '演示事件投影：同一逻辑调用 ' + items.length + ' 条事件、' + attempts.length + ' 次尝试；全部为模拟，不代表真实执行。',
++      auditSeqs: [],
++      _digest: digest, _firstSeq: Number(firstEv.seq) || 0, _lastSeq: Number(lastEv.seq) || 0,
++      _scenario: scenario,
++      _capSearch: [cap ? cap.name : '', agg.capabilityName || '', agg.capId || '', lastGate.version || ''].join(' ')
++    };
++    return rec;
++  }
++
++  D.project = function (events, prevCalls) {
++    const list = (events || []).filter(function (ev) { return ev && typeof ev === 'object' && (ev.event_id !== undefined || ev.seq !== undefined); })
++      .slice().sort(function (a, b) { return (Number(a.seq) || 0) - (Number(b.seq) || 0); });
++    const prevById = {};
++    (prevCalls || []).forEach(function (c) { if (c && c.origin === 'demo_event') prevById[c.id] = c; });
++    const groups = new Map();
++    list.forEach(function (ev) {
++      const x = extract(ev);
++      if (!x.relevant) return;
++      const k = callKey(ev, x);
++      if (!groups.has(k)) groups.set(k, []);
++      groups.get(k).push({ ev: ev, x: x });
++    });
++    const calls = [];
++    groups.forEach(function (items, key) {
++      const id = 'call_' + U.hash('supply-demo|' + key).slice(0, 12);
++      calls.push(buildCall(key, id, items, prevById[id] || null));
++    });
++    calls.sort(function (a, b) { return (a._lastSeq || 0) - (b._lastSeq || 0); });
++    return calls;
++  };
++
++  D.applyState = function (data) {
++    const meta = D.meta();
++    const prevDigest = meta.eventsDigest || null;
++    const prevSession = meta.session_id || null;
++    const events = Array.isArray(data.events) ? data.events : [];
++    const dig = U.hash(U.canon(events));
++    U.state.calls = D.project(events, U.state.calls);
++    meta.connected = true;
++    meta.status = 'ok';
++    meta.session_id = data.session_id;
++    meta.revision = data.revision;
++    meta.clock = data.clock || null;
++    meta.scenario = data.scenario || null;
++    meta.eventsCount = events.length;
++    meta.lastSyncAt = U.now();
++    meta.eventsDigest = dig;
++    meta.error = null;
++    if (prevDigest !== dig || prevSession !== meta.session_id) {
++      U.audit('demo_event_sync', 'demo', String(data.session_id), 'r' + data.revision, { events: events.length, calls: U.state.calls.length, digest: dig.slice(0, 8), note: '读取演示状态并投影调用记录（只读，不写服务）' });
++    }
++    U.persist();
++  };
++
++  /* ---------- 读取：初载 / 重新激活 / 父窗口 demo.changed / 手动按钮；不轮询 ---------- */
++  D.refresh = function (opts) {
++    opts = opts || {};
++    const meta = D.meta();
++    D.lastTryAt = U.now();
++    if (!isHttp()) {
++      meta.connected = false; meta.status = 'offline';
++      meta.error = '当前以 ' + window.location.protocol + ' 打开：无法访问同源 /demo/v1/state；需由 01 演示服务托管（http/https）后读取演示状态。';
++      D.persistLight();
++      U.emit('demo-sync', { force: !!opts.manual, ok: false, reason: 'offline' });
++      return Promise.resolve({ ok: false, reason: 'offline' });
++    }
++    if (D.inflight && !opts.force) return D.inflight;
++    D.inflight = fetch(API, { method: 'GET', cache: 'no-store', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
++      .then(function (res) {
++        if (!res.ok) throw new Error('GET ' + API + ' HTTP ' + res.status);
++        return res.json();
++      })
++      .then(function (data) {
++        if (!data || typeof data !== 'object' || data.session_id === undefined || data.revision === undefined || !Array.isArray(data.events)) {
++          throw new Error('GET ' + API + ' 返回结构不符合演示契约（需要 session_id / revision / events）');
++        }
++        D.applyState(data);
++        D.lastSyncAt = U.now();
++        U.emit('demo-sync', { force: true, ok: true, reason: opts.reason || 'fetch' });
++        return { ok: true, state: data };
++      })
++      .catch(function (err) {
++        meta.connected = false; meta.status = 'error';
++        meta.error = String((err && err.message) || err);
++        U.persist();
++        U.emit('demo-sync', { force: !!opts.manual, ok: false, reason: meta.error });
++        return { ok: false, reason: meta.error };
++      })
++      .then(function (r) { D.inflight = false; return r; }, function (e) { D.inflight = false; throw e; });
++    return D.inflight;
++  };
++  D.persistLight = function () { try { U.persist(); } catch (e) { /* ignore */ } };
++
++  D.bind = function () {
++    if (D._bound) return;
++    D._bound = true;
++    window.addEventListener('message', function (e) {
++      if (!isHttp()) return;
++      if (e.origin !== window.location.origin) return;       /* 只接受同源 */
++      if (e.source !== window.parent) return;                /* 只接受父窗口白名单 */
++      const d = e.data;
++      if (d && typeof d === 'object' && d.type === 'demo.changed') D.refresh({ reason: 'demo.changed', force: true });
++    });
++    document.addEventListener('visibilitychange', function () {
++      if (!document.hidden) D.refresh({ reason: 'reactivated' });
++    });
++    window.addEventListener('pageshow', function (e) { if (e.persisted) D.refresh({ reason: 'pageshow' }); });
++  };
++})();
+\ No newline at end of file
+diff --git a/00-基线/site/ucc/assets/styles.css b/04-能力中心/site/ucc/assets/styles.css
+index 60375df..1e9130f 100644
+--- a/00-基线/site/ucc/assets/styles.css
++++ b/04-能力中心/site/ucc/assets/styles.css
+@@ -230,3 +230,14 @@ details.adv[open] > summary { color: var(--ink-2); margin-bottom: 8px; }
+   .kv { grid-template-columns: 104px 1fr; }
+   .drawer { width: 100vw; }
+ }
++
++/* ---------- 产销演示副本新增：演示状态卡、策略正文、事件依据 ---------- */
++.demo-status { border-color: var(--line-2); background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%); }
++.strategy-box {
++  margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-s);
++  background: #fbfcfd; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.65; color: var(--ink);
++}
++.jsonbox {
++  margin: 4px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: #fbfcfd;
++  white-space: pre-wrap; word-break: break-word; font: 12px/1.55 "Cascadia Mono", Consolas, "Courier New", monospace; color: var(--ink-2); max-height: 200px; overflow: auto;
++}
+diff --git a/00-基线/site/ucc/assets/ui-calls.js b/04-能力中心/site/ucc/assets/ui-calls.js
+index 87b6356..ec91d60 100644
+--- a/00-基线/site/ucc/assets/ui-calls.js
++++ b/04-能力中心/site/ucc/assets/ui-calls.js
+@@ -1,7 +1,8 @@
+-/* 统一能力中心 · 三菜单交互原型 v1.2 · 调用记录（v1.2：列表顶部新增「真实调用追溯」区块，由 ui-real-trace.js 提供）
+- * 列表按一次逻辑调用展示；详情抽屉串联策略/流程/节点、标准能力、路由版本、具体能力版本、实例与回执，
+- * 逐次展开 trace 下的 attempt。历史回放只读当时快照，不重新执行、不新增作业。
+- * 记录来源为隔离演练，与正式调用区分；正式调用记录需由正式后端提供，本原型不产生。
++/* 统一能力中心 · 产销滚动计划演示 v1.0 · 调用记录（由 01 演示状态事件投影）
++ * 数据来源：同源 GET /demo/v1/state 的 events → U.demo.project() 投影（只读；查询/筛选/详情/回放不新增调用）。
++ * 一行 = 一次逻辑调用（trace + 节点/操作号）；详情抽屉按 attempt 逐次展开，并展示命中能力版本、实例、
++ * 来源流程与节点、操作号、回执、依据，以及来自 01 消费投影的 strategy 策略正文。
++ * 能力目录与调用记录分开：本页不登记能力、不新增作业、不连接原 UCC、不直连 PG、不读取本地夹具。
+  */
+ (function () {
+   'use strict';
+@@ -10,59 +11,120 @@
+   const esc = U.esc;
+   const A = U.actions;
+ 
++  function demoMeta() { return U.demo ? U.demo.meta() : { connected: false, status: 'idle' }; }
++
+   function rows() {
+-    const f = ui.V.calls;
++    const f = ui.V.calls || {};
+     const q = (f.q || '').trim().toLowerCase();
+-    return U.state.calls.slice().reverse().filter(function (r) {
++    return (U.state.calls || []).slice().reverse().filter(function (r) {
+       if (f.result && r.result !== f.result) return false;
+-      if (f.binding && r.binding !== f.binding) return false;
++      if (f.scenario && r.scenario !== f.scenario) return false;
+       if (q) {
+-        const hay = [r.id, r.traceId, r.consumer && r.consumer.assetId, r.snapshot && r.snapshot.capabilityName, r.snapshot && r.snapshot.instanceName].join(' ').toLowerCase();
++        const hay = [r.id, r.traceId, r.key, r.capabilityId, r.rawCapabilityId, r.version, r.instanceId, r.rawInstanceId,
++          r.operationId, r.receiptId, r.jobId, r.standardId,
++          r.snapshot && r.snapshot.capabilityName, r.snapshot && r.snapshot.instanceName,
++          r.consumer && r.consumer.module, r.consumer && r.consumer.assetId, r.consumer && r.consumer.flowRunId,
++          r.consumer && r.consumer.nodeId, r.consumer && r.consumer.planVersion,
++          r.consumer && r.consumer.material, r.consumer && r.consumer.plant, r.consumer && r.consumer.vendor, r.consumer && r.consumer.weekLabel,
++          r.strategy ? r.strategy.id : '', r.strategy ? r.strategy.text : '',
++          (r.attempts || []).map(function (a) { return [a.blockCode, a.reason].join(' '); }).join(' ')].join(' ').toLowerCase();
+         if (hay.indexOf(q) < 0) return false;
+       }
+       return true;
+     });
+   }
+   function capLabel(r) {
+-    if (r.snapshot && r.snapshot.capabilityName) return r.snapshot.capabilityName + ' · ' + (r.snapshot.version || r.version || '—');
+-    if (r.capabilityId) return U.capName(r.capabilityId) + ' · ' + (r.version || '—') + '（快照缺失，按现存标识显示）';
++    const s = r.snapshot || {};
++    const name = s.capabilityName || (r.capabilityId && U.cap(r.capabilityId) ? U.cap(r.capabilityId).name : null);
++    if (name) return name + ' · ' + (s.version || r.version || '—');
++    if (r.rawCapabilityId) return r.rawCapabilityId + '（未登记）';
+     return '（未确定具体能力）';
+   }
+   function instLabel(r) {
+-    if (r.snapshot && r.snapshot.instanceName) return r.snapshot.instanceName;
+-    if (r.instanceId) return U.instName(r.instanceId) + '（快照缺失）';
++    const s = r.snapshot || {};
++    if (s.instanceName) return s.instanceName;
++    if (r.instanceId && U.inst(r.instanceId)) return U.inst(r.instanceId).name;
++    if (r.rawInstanceId) return r.rawInstanceId + '（未登记）';
+     return '—';
+   }
++  function versionBadge(vState) {
++    if (vState === 'draft') return ' <span class="badge b-amber">版本草稿</span>';
++    if (vState === 'disabled') return ' <span class="badge b-red">版本已停用</span>';
++    if (vState === 'superseded') return ' <span class="badge b-blue">已替代</span>';
++    return '';
++  }
++  function isNoRoute(r) {
++    return (r.attempts || []).some(function (a) { return a.blockCode === 'NO_ROUTE_MATCH'; });
++  }
++
++  function statusCard() {
++    const meta = demoMeta();
++    const st = meta.status || 'idle';
++    const badge = meta.connected ? '<span class="badge b-green" id="demo-status-badge">演示服务已同步</span>'
++      : (st === 'error' ? '<span class="badge b-red" id="demo-status-badge">演示服务连接失败</span>'
++        : (st === 'offline' ? '<span class="badge b-amber" id="demo-status-badge">演示服务未连接（非 http 页面）</span>'
++          : '<span class="badge b-gray" id="demo-status-badge">尚未读取演示状态</span>'));
++    let h = '<div class="card tight demo-status" id="demo-status">';
++    h += '<div class="row">' + badge;
++    if (meta.connected) {
++      h += '<span class="badge b-gray">会话 <span class="mono">' + esc(meta.session_id) + '</span></span>' +
++        '<span class="badge b-gray">场景 ' + esc(U.demo.scenarioLabel(meta.scenario)) + '</span>' +
++        '<span class="badge b-gray">revision ' + esc(meta.revision) + '</span>' +
++        '<span class="badge b-gray">时钟 ' + esc(meta.clock || '—') + '</span>' +
++        '<span class="small muted">最近同步 ' + esc(U.fmtTime(meta.lastSyncAt)) + ' · 事件 ' + esc(meta.eventsCount) + ' 条 → 投影调用 ' + (U.state.calls || []).length + ' 条</span>';
++    } else {
++      h += '<span class="small muted">' + esc(meta.error || '首次读取尚未完成') + '</span>';
++    }
++    h += '<span style="flex:1"></span><button class="btn small" data-act="demo-refresh">重新读取演示状态</button></div>';
++    if (meta.connected) {
++      h += '<div class="small muted" style="margin-top:4px">数据来源：同源 <span class="mono">GET /demo/v1/state</span>（01 演示服务提供，只读）。初载、页面重新激活、收到父窗口同源 <span class="mono">{type:"demo.changed",revision}</span> 消息或点击按钮时重读，不轮询；本页不回写演示状态。</div>';
++    } else if (st === 'error' || st === 'offline') {
++      h += '<div class="note warn" style="margin-top:6px">未读到演示服务：' + esc(meta.error || '') + ' 页面仍显示预置能力目录' + ((U.state.calls || []).length ? '与上次同步的调用记录（历史保留，不新造记录）' : '；调用记录为空，不伪造成功或样本记录') + '。</div>';
++    }
++    h += '</div>';
++    return h;
++  }
+ 
+   U.views.calls = function (root) {
+     const f = ui.V.calls;
++    const all = U.state.calls || [];
+     const list = rows();
+-    /* v1.2：真实调用追溯区块（隔离 UCC 只读，见 ui-real-trace.js）。离线打开时不发请求、不显示模拟数据代替。 */
+-    let h = (U.realTrace && U.realTrace.sectionHtml) ? U.realTrace.sectionHtml() : '';
+-    h += '<div class="section-title">模拟与隔离演练记录（本原型内，不连接真实系统）</div>' +
+-      '<div class="note">以下调用记录仅来自本原型内的<b>隔离演练</b>（浏览器本地模拟），与上方「真实调用追溯」不是同一数据源；演练不会连接任何真实系统。正式调用记录需由正式后端提供，本原型不产生。</div>' +
+-      '<div class="filters" style="margin-top:10px">' +
+-      '<label class="field" style="min-width:200px"><span>搜索</span><input class="input" data-oninput="calls-q" value="' + esc(f.q) + '" placeholder="记录 / trace / 引用方 / 能力"></label>' +
+-      '<label class="field"><span>结果</span><select class="select" data-onchange="calls-set" data-key="result">' +
+-      '<option value="">全部</option><option value="success"' + (f.result === 'success' ? ' selected' : '') + '>成功</option>' +
+-      '<option value="degraded_success"' + (f.result === 'degraded_success' ? ' selected' : '') + '>降级成功</option>' +
+-      '<option value="failed"' + (f.result === 'failed' ? ' selected' : '') + '>失败</option>' +
+-      '<option value="unknown"' + (f.result === 'unknown' ? ' selected' : '') + '>结果未知</option></select></label>' +
+-      '<label class="field"><span>绑定方式</span><select class="select" data-onchange="calls-set" data-key="binding">' +
+-      '<option value="">全部</option><option value="direct"' + (f.binding === 'direct' ? ' selected' : '') + '>直接绑定</option>' +
+-      '<option value="abstract"' + (f.binding === 'abstract' ? ' selected' : '') + '>抽象绑定</option></select></label>' +
++    const scenarios = [];
++    all.forEach(function (r) { if (r.scenario && scenarios.indexOf(r.scenario) < 0) scenarios.push(r.scenario); });
++    let h = statusCard();
++    h += '<div class="section-title">演示事件投影 · 调用记录（全部为模拟）</div>' +
++      '<div class="note">每行 = 一次逻辑调用（同一 trace 下按节点 / 操作号归并），由事件中的 capability / instance / operation / receipt / flow_run / step 字段投影；能力登记为预置目录（能力 <b>' + (U.state.capabilities || []).length + '</b> 项、标准能力 <b>' + (U.state.standards || []).length + '</b> 项），与调用记录分开，<b>不会为每次调用或点击重复登记能力</b>。筛选、搜索、打开详情、历史回放均不新增调用。</div>';
++    h += '<div class="filters" style="margin-top:10px">' +
++      '<label class="field" style="min-width:240px"><span>搜索（trace / 能力 / 实例 / 来源流程 / 节点 / 操作号 / 回执 / 策略）</span><input class="input" data-focus-key="calls-q" data-oninput="calls-q" value="' + esc(f.q || '') + '" placeholder="例如 trace-demo- 或 cap_supply_trial"></label>' +
++      '<label class="field"><span>结果</span><select class="select" data-focus-key="calls-result" data-onchange="calls-set" data-key="result">' +
++      ['', 'success', 'degraded_success', 'blocked', 'failed', 'unknown', 'running'].map(function (v) {
++        return '<option value="' + v + '"' + ((f.result || '') === v ? ' selected' : '') + '>' + (v ? U.demo.resultLabel(v) : '全部') + '</option>';
++      }).join('') + '</select></label>' +
++      '<label class="field"><span>场景</span><select class="select" data-focus-key="calls-scenario" data-onchange="calls-set" data-key="scenario">' +
++      '<option value="">全部</option>' + scenarios.map(function (s) {
++        return '<option value="' + esc(s) + '"' + (f.scenario === s ? ' selected' : '') + '>' + esc(U.demo.scenarioLabel(s)) + '</option>';
++      }).join('') + '</select></label>' +
+       '<span style="flex:1"></span>' +
+-      '<button class="btn primary" data-act="call-drill">发起隔离演练</button></div>';
+-    if (!list.length) {
+-      h += '<div class="empty">当前没有调用记录。<br><span class="small">可通过「发起隔离演练」按引用产生记录；空库不会自动填充。</span></div>';
++      '<button class="btn small" data-act="demo-refresh">重新读取演示状态</button></div>';
++    if (!all.length) {
++      h += '<div class="empty">当前没有调用记录。<br><span class="small">本页调用记录只来自演示服务 <span class="mono">GET /demo/v1/state</span> 的事件投影；未连接或事件中尚无能力调用时保持为空，不自动造记录、不提供手工发起演练。</span></div>';
++    } else if (!list.length) {
++      h += '<div class="empty">没有符合当前筛选条件的调用记录（共 ' + all.length + ' 条）。<br><span class="small">筛选不影响记录本身：调用记录仍为 ' + all.length + ' 条（查询不新增调用）。</span><br><button class="btn small" data-act="calls-clear" style="margin-top:8px">清除筛选</button></div>';
+     } else {
+-      h += '<div class="table-wrap"><table class="table"><thead><tr><th>时间</th><th>能力及版本</th><th>来源</th><th>实际实例</th><th>结果</th><th>尝试</th><th>耗时</th><th>操作</th></tr></thead><tbody>' +
++      h += '<div class="small muted" style="margin-bottom:6px">显示 ' + list.length + ' / ' + all.length + ' 条（查询不新增调用，记录数不变）</div>';
++      h += '<div class="table-wrap"><table class="table" id="calls-table"><thead><tr><th>时间 / 记录</th><th>命中能力及版本</th><th>来源流程 · 节点</th><th>实际实例</th><th>操作号 / 回执</th><th>结果</th><th>尝试</th><th>耗时</th><th></th></tr></thead><tbody>' +
+         list.map(function (r) {
+-          return '<tr class="clickable" data-act="call-open" data-id="' + r.id + '">' +
+-            '<td>' + esc(U.fmtTime(r.at)) + '<br><span class="mono muted">' + esc(r.id) + '</span></td>' +
+-            '<td>' + esc(capLabel(r)) + '</td>' +
+-            '<td>' + esc(r.consumer.module) + ' · ' + esc(r.consumer.assetId) + esc(r.consumer.assetVersion || '') + (r.consumer.nodeId ? ' · ' + esc(r.consumer.nodeId) : '') + '<br><span class="badge b-gray">' + esc(U.label('binding', r.binding)) + '</span> <span class="badge b-amber">隔离演练</span></td>' +
+-            '<td>' + esc(instLabel(r)) + '</td>' +
++          const opTxt = r.operationId ? '<span class="mono">' + esc(r.operationId) + '</span>' : '<span class="muted">—</span>';
++          const rcTxt = r.receiptId ? '<span class="mono">回执 ' + esc(r.receiptId) + '</span>' : '<span class="muted">无回执</span>';
++          const noRoute = isNoRoute(r);
++          const instObj = r.instanceId ? U.inst(r.instanceId) : null;
++          const envTxt = instObj ? U.label('envs', instObj.env) : (r.rawInstanceId ? '目录未登记' : '—');
++          return '<tr class="clickable" data-act="call-open" data-id="' + r.id + '" data-trace="' + esc(r.traceId) + '">' +
++            '<td>' + esc(U.fmtTime(r.at)) + '<br><span class="mono muted">' + esc(r.id) + '</span><br><button class="btn small" data-act="calls-trace" data-trace="' + esc(r.traceId) + '" title="按同一 trace_id 筛选" style="margin-top:2px">trace ' + esc(r.traceId) + '</button></td>' +
++            '<td>' + esc(capLabel(r)) + versionBadge(r.snapshot && r.snapshot.versionState) + (noRoute ? ' <span class="badge b-red">未匹配</span>' : '') + '</td>' +
++            '<td>' + esc(r.consumer.module) + ' · ' + esc(r.consumer.assetId) + (r.consumer.assetVersion ? ' ' + esc(r.consumer.assetVersion) : '') + '<br><span class="small muted">节点 ' + esc(r.consumer.nodeId) + (r.consumer.flowRunId ? ' · 流程实例 ' + esc(r.consumer.flowRunId) : '') + '</span></td>' +
++            '<td>' + esc(instLabel(r)) + '<br><span class="small muted">' + esc(envTxt) + '</span></td>' +
++            '<td>' + opTxt + '<br>' + rcTxt + (r.jobId ? '<br><span class="small muted mono">作业 ' + esc(r.jobId) + '</span>' : '') + '</td>' +
+             '<td>' + ui.resultBadge(r.result) + '</td>' +
+             '<td>' + r.attempts.length + ' 次</td>' +
+             '<td>' + esc(ui.fmtDur(r.durationMs)) + '</td>' +
+@@ -70,66 +132,132 @@
+         }).join('') + '</tbody></table></div>';
+     }
+     root.innerHTML = h;
+-    if (U.realTrace && U.realTrace.afterRender) U.realTrace.afterRender();
+-    if (ui.V.calls.sel) { const rec = U.by(U.state.calls, ui.V.calls.sel); if (rec) openDrawer(rec); }
++    if (f.sel) { const rec = U.by(all, f.sel); if (rec) openDrawer(rec); }
+   };
+   A['calls-q'] = function (d, el) { ui.V.calls.q = el.value; ui.saveView(); ui.render({ keepScroll: true }); };
+   A['calls-set'] = function (d, el) { ui.V.calls[d.key] = el.value; ui.saveView(); ui.render({ keepScroll: true }); };
++  A['calls-trace'] = function (d, el, ev) {
++    if (ev && ev.stopPropagation) ev.stopPropagation();
++    ui.V.calls.q = d.trace || '';
++    ui.V.calls.result = ''; ui.V.calls.scenario = '';
++    ui.saveView();
++    ui.toast('已按同一 trace_id 筛选：' + d.trace, 'ok');
++    ui.render({ keepScroll: true });
++  };
++  A['calls-clear'] = function () { ui.V.calls.q = ''; ui.V.calls.result = ''; ui.V.calls.scenario = ''; ui.saveView(); ui.render({ keepScroll: true }); };
+ 
+   /* ---------- 详情抽屉 ---------- */
+-  function attemptHtml(a, i) {
+-    const cls = a.result === 'success' ? 'ok' : (a.result === 'blocked' || a.result === 'failed' ? 'bad' : 'warn');
+-    return '<div class="attempt ' + cls + '"><div class="row tight"><span class="badge b-gray">attempt ' + a.n + '</span>' +
++  function attemptHtml(a) {
++    const cls = a.result === 'success' ? 'ok' : ((a.result === 'blocked' || a.result === 'failed') ? 'bad' : 'warn');
++    const capName = a.capabilityName || (a.capabilityId && U.cap(a.capabilityId) ? U.cap(a.capabilityId).name : null);
++    const instName = a.instanceName || (a.instanceId && U.inst(a.instanceId) ? U.inst(a.instanceId).name : null);
++    let h = '<div class="attempt ' + cls + '" data-attempt="' + a.n + '"><div class="row tight"><span class="badge b-gray">attempt ' + a.n + '</span>' +
++      ui.resultBadge(a.result) +
+       (a.downgrade ? '<span class="badge b-teal">降级</span>' : '') +
+-      (a.superseded ? '<span class="badge b-blue">按锁定版本调用已替代版本</span>' : '') +
+-      (a.result === 'blocked' ? '<span class="badge b-red">未派发</span>' : '') +
+-      '<span class="badge ' + (a.result === 'success' ? 'b-green' : (a.result === 'blocked' ? 'b-red' : 'b-amber')) + '">' + esc({ success: '成功', blocked: '被阻断', failed: '失败', unknown: '结果未知' }[a.result] || a.result) + '</span>' +
+-      '<span class="small muted">耗时 ' + esc(ui.fmtDur(a.durationMs)) + '</span></div>' +
+-      '<div class="small" style="margin-top:4px">实际目标：' + esc(a.capabilityId ? U.capName(a.capabilityId) : '（无）') + (a.version ? ' · ' + esc(a.version) : '') + (a.instanceId ? ' · 实例 ' + esc(U.instName(a.instanceId)) : '') + (a.authConfigId ? ' · 认证 ' + esc(a.authConfigId) : '') + '</div>' +
+-      '<div class="small">原因：' + esc(a.reason || '—') + (a.blockCode ? ' <span class="mono muted">' + esc(a.blockCode) + '</span>' : '') + '</div>' +
+-      (a.operationId ? '<div class="small mono muted">操作号 ' + esc(a.operationId) + (a.receiptId ? ' · 回执 ' + esc(a.receiptId) : ' · 无回执') + '</div>' : '') +
++      (a.gateBlocked && a.gateSource === 'catalog' ? '<span class="badge b-red">目录校验阻断</span>' : '') +
++      (a.gateBlocked && a.gateSource === 'event' ? '<span class="badge b-red">事件阻断</span>' : '') +
++      (a.versionState === 'superseded' ? '<span class="badge b-blue">按锁定版本调用已替代版本</span>' : '') +
++      '<span class="small muted">耗时 ' + esc(ui.fmtDur(a.durationMs)) + (a.phase ? ' · phase ' + esc(a.phase) : '') + '</span></div>' +
++      '<div class="small" style="margin-top:4px">实际目标：<b>' + esc(capName || (a.rawCapabilityId ? a.rawCapabilityId + '（未登记）' : '（无具体能力）')) + '</b>' +
++      (a.version ? ' · 版本 <span class="mono">' + esc(a.version) + '</span>' + (a.versionState ? '（' + esc(U.label('versionStates', a.versionState)) + '）' : '') : '') +
++      (instName ? ' · 实例 ' + esc(instName) : (a.instanceId ? ' · 实例 ' + esc(a.instanceId) : '')) +
++      (a.authConfigId ? ' · 认证 ' + esc(a.authConfigId) : '') + '</div>' +
++      '<div class="small">结果依据：' + esc(a.reason || '—') + (a.blockCode ? ' <span class="mono muted">[' + esc(a.blockCode) + ']</span>' : '') + '</div>' +
++      (a.gateNote ? '<div class="small" style="color:var(--red)">' + esc(a.gateNote) + '</div>' : '') +
++      '<div class="small mono muted" style="margin-top:2px">' +
++      (a.operationId ? '操作号 ' + esc(a.operationId) : '操作号 —') + ' · ' + (a.receiptId ? '回执 ' + esc(a.receiptId) : '无回执') + (a.jobId ? ' · 作业 ' + esc(a.jobId) : '') +
++      ((a.eventSeqs || []).length ? ' · 事件 seq ' + a.eventSeqs.join(',') : '') + '</div>' +
++      (a.evidence !== null && a.evidence !== undefined ? '<div class="small muted" style="margin-top:2px">依据：<span class="mono">' + esc(U.demo.jsonText(a.evidence)) + '</span></div>' : '') +
+       '</div>';
++    return h;
+   }
++
+   function chainHtml(r) {
+     const std = r.standardId ? U.std(r.standardId) : null;
+-    const rule = r.ruleId ? U.rule(r.ruleId) : null;
+     const cap = r.capabilityId ? U.cap(r.capabilityId) : null;
+     const inst = r.instanceId ? U.inst(r.instanceId) : null;
+     const auth = inst && r.authConfigId ? U.auth(inst, r.authConfigId) : null;
++    const hasReg = r.rawCapabilityId && !cap;
++    const hasUnregInst = r.rawInstanceId && !inst;
+     let h = '<div class="graph">';
+-    h += '<div class="lane"><span>引用方</span><div class="node">' + esc(r.consumer.module) + ' · ' + esc(r.consumer.assetType || '') + '「' + esc(r.consumer.assetId) + '」' + esc(r.consumer.assetVersion || '') + (r.consumer.nodeId ? ' · 节点 ' + esc(r.consumer.nodeId) : '') +
+-      '<div class="small muted">本原型未接入该模块页面：仅展示记录中的引用方标识，不提供跳转（边界说明，不做空跳转）。</div></div></div>';
++    h += '<div class="lane"><span>来源流程</span><div class="node">' + esc(r.consumer.module) + ' · 「' + esc(r.consumer.assetId) + '」' + (r.consumer.assetVersion ? ' ' + esc(r.consumer.assetVersion) : '') + ' · 节点 <span class="mono">' + esc(r.consumer.nodeId) + '</span>' +
++      '<div class="small muted">' + (r.consumer.flowRunId ? '流程实例 <span class="mono">' + esc(r.consumer.flowRunId) + '</span> · ' : '') +
++      'trace <span class="mono">' + esc(r.traceId) + '</span>' + (r.consumer.planVersion ? ' · 计划版本 ' + esc(r.consumer.planVersion) : '') + (r.consumer.role ? ' · 角色 ' + esc(r.consumer.role) : '') + '</div>' +
++      '<div class="small muted">' + [r.consumer.material ? '物料 ' + r.consumer.material : '', r.consumer.plant ? '工厂 ' + r.consumer.plant : '', r.consumer.vendor ? 'OEM ' + r.consumer.vendor : '', r.consumer.weekLabel ? '周 ' + r.consumer.weekLabel : ''].filter(Boolean).map(esc).join(' · ') + '</div>' +
++      '<div class="small muted">跨模块边界：来源流程页面由 01 / 02 / 03 各自提供，本副本只展示事件携带的流程、节点标识，不提供跨模块跳转（不做空跳转）。</div></div></div>';
+     h += '<div class="lane"><span>绑定方式</span><div class="node">' + esc(U.label('binding', r.binding)) + '</div></div>';
+-    if (r.binding === 'abstract') {
+-      h += '<div class="lane"><span>标准能力</span><div class="node">' + esc(std ? std.name : '（缺失）') + (std ? ' · 契约 ' + esc(std.contractVersion) : '') + '</div></div>';
+-      h += '<div class="lane"><span>路由规则</span><div class="node">' + esc(rule ? rule.name : (r.snapshot && r.snapshot.ruleName ? r.snapshot.ruleName : '（无匹配）')) + ' · 规则版本 ' + esc(r.ruleVersion || (r.snapshot && r.snapshot.ruleVersion) || '—') + '</div></div>';
++    if (r.binding === 'abstract' || std) {
++      h += '<div class="lane"><span>标准能力</span><div class="node">' + esc(std ? std.name : (r.standardId || '（事件未带标准能力标识）')) + (std ? ' · 契约 ' + esc(std.contractVersion || '—') : '') + '</div></div>';
+     } else {
+       h += '<div class="lane"><span>标准能力</span><div class="node dim">直接绑定：省略标准能力与路由环节</div></div>';
+     }
+-    h += '<div class="lane"><span>具体能力</span><div class="node hit">' + esc(cap ? cap.name : (r.snapshot && r.snapshot.capabilityName ? r.snapshot.capabilityName : '（未确定）')) + ' · ' + esc(r.version || '—') +
+-      (cap ? ' <button class="btn small" data-act="call-jump-cap" data-cap="' + cap.id + '" data-call="' + r.id + '">查看能力</button>' : '') + '</div></div>';
+-    h += '<div class="lane"><span>实例与认证</span><div class="node">' + esc(inst ? inst.name : (r.snapshot && r.snapshot.instanceName ? r.snapshot.instanceName : '—')) + (auth ? ' · 认证 ' + esc(auth.name) : (r.authConfigId ? ' · 认证 ' + esc(r.authConfigId) : '')) +
+-      (inst ? ' <button class="btn small" data-act="call-jump-inst" data-inst="' + inst.id + '" data-call="' + r.id + '">查看实例</button>' : '') + '</div></div>';
++    h += '<div class="lane"><span>具体能力</span><div class="node hit">' +
++      (cap ? esc(cap.name) + ' · <span class="mono">' + esc(r.version || '—') + '</span>' + versionBadge(r.snapshot && r.snapshot.versionState) + ' <button class="btn small" data-act="call-jump-cap" data-cap="' + cap.id + '" data-call="' + r.id + '">查看能力</button>'
++        : (hasReg ? '<span style="color:var(--red)">未登记能力编号 <span class="mono">' + esc(r.rawCapabilityId) + '</span>（不在预置能力目录：不自动登记、不视为成功，无详情可跳）</span>'
++          : '（未确定具体能力）')) + '</div></div>';
++    h += '<div class="lane"><span>实例与认证</span><div class="node">' +
++      (inst ? esc(inst.name) + ' <span class="badge b-gray">' + esc(U.label('envs', inst.env)) + '</span> ' + ui.healthBadge(inst.manualDisabled ? 'disabled' : (inst.health === 'abnormal' ? 'abnormal' : 'normal')) +
++        (auth ? ' · 认证 ' + esc(auth.name) : (r.authConfigId ? ' · 认证 ' + esc(r.authConfigId) : '')) + ' <button class="btn small" data-act="call-jump-inst" data-inst="' + inst.id + '" data-call="' + r.id + '">查看实例</button>'
++        : (hasUnregInst ? '<span style="color:var(--red)">实例编号 <span class="mono">' + esc(r.rawInstanceId) + '</span> 未在提供方目录登记（无详情可跳）</span>' : '（事件未带实例）')) + '</div></div>';
++    h += '</div>';
++    h += '<div class="card tight" style="margin-top:8px"><div class="kv">' +
++      '<dt>作业 job_id</dt><dd class="mono">' + esc(r.jobId || '—') + '</dd>' +
++      '<dt>操作号 operation_id</dt><dd class="mono">' + esc(r.operationId || '—') + '</dd>' +
++      '<dt>回执 receipt_id</dt><dd class="mono">' + esc(r.receiptId || '无回执') + '</dd>' +
++      '<dt>绑定来源</dt><dd>' + esc(U.label('binding', r.binding)) + (r.ruleVersion ? ' · 规则版本 ' + esc(r.ruleVersion) : '') + '</dd>' +
++      '</div></div>';
++    return h;
++  }
++
++  function strategyHtml(r) {
++    const related = !!r.strategy || r.capabilityId === 'cap_strategy_read' || (r.phases || []).indexOf('consume') >= 0 || r.phase === 'consume';
++    if (!related) return '';
++    let h = '<div class="section-title">策略正文（来自 01 消费投影 strategy）</div>';
++    if (r.strategy) {
++      h += '<div class="card tight"><div class="row tight"><span class="badge b-blue">01 消费投影</span>' +
++        (r.strategy.id ? '<span class="badge b-gray">策略 <span class="mono">' + esc(r.strategy.id) + '</span></span>' : '') +
++        (r.strategy.revisionNo !== null && r.strategy.revisionNo !== undefined ? '<span class="badge b-gray">修订 ' + esc(r.strategy.revisionNo) + '</span>' : '') +
++        '<span class="small muted">来源：' + esc(r.strategy.source) + '；正文原样展示，不加工、不补写</span></div>' +
++        '<div class="strategy-box" id="strategy-box">' + esc(r.strategy.text) + '</div></div>';
++    } else {
++      h += '<div class="note warn" id="strategy-missing">本调用事件未携带 <span class="mono">strategy</span>：策略正文应由 01 的消费投影随事件提供；本页不直连 PG、不读取本地夹具、不自造策略正文。</div>';
++    }
++    return h;
++  }
++
++  function paramsHtml(r) {
++    if (r.inputs === null || r.inputs === undefined) {
++      if (r.outputs === null || r.outputs === undefined) return '';
++    }
++    let h = '<div class="section-title">输入 / 输出（事件携带）</div><div class="card tight">';
++    if (r.inputs !== null && r.inputs !== undefined) h += '<div class="small muted">输入 inputs</div><pre class="jsonbox">' + esc(U.demo.jsonText(r.inputs)) + '</pre>';
++    if (r.outputs !== null && r.outputs !== undefined) h += '<div class="small muted" style="margin-top:4px">输出 outputs</div><pre class="jsonbox">' + esc(U.demo.jsonText(r.outputs)) + '</pre>';
+     h += '</div>';
+     return h;
+   }
+-  function auditHtml(r) {
+-    const list = U.state.audit.filter((e) => (r.auditSeqs || []).indexOf(e.seq) >= 0 || e.objectId === r.id);
+-    if (!list.length) return '<div class="empty small">暂无审计依据</div>';
+-    return '<div class="table-wrap"><table class="table"><thead><tr><th>序号</th><th>时间</th><th>动作</th><th>说明</th></tr></thead><tbody>' +
+-      list.map((e) => '<tr><td>' + e.seq + '</td><td>' + esc(U.fmtTime(e.at)) + '</td><td class="mono">' + esc(e.action) + '</td><td class="small">' + esc(e.diff ? U.canon(e.diff).slice(0, 180) : '') + '</td></tr>').join('') + '</tbody></table></div>';
++
++  function evidenceHtml(r) {
++    const list = r.evidences || [];
++    if (!list.length) return '<div class="empty small">本记录未随事件提供依据字段</div>';
++    return '<div class="table-wrap"><table class="table" id="evidence-table"><thead><tr><th>seq</th><th>event_id</th><th>phase / status</th><th>时间</th><th>摘要</th><th>依据 evidence</th></tr></thead><tbody>' +
++      list.slice().reverse().map(function (e) {
++        return '<tr><td>' + esc(e.seq) + '</td><td class="mono">' + esc(e.event_id) + '</td><td>' + esc(e.phase || '—') + '<br><span class="small muted">' + esc(e.status || '—') + '</span></td>' +
++          '<td class="small">' + esc(U.fmtTime(e.at)) + '</td><td class="small">' + esc(e.summary || '—') + '</td>' +
++          '<td class="small mono">' + esc(e.evidence !== null && e.evidence !== undefined ? U.demo.jsonText(e.evidence) : '—') + '</td></tr>';
++      }).join('') + '</tbody></table></div>';
+   }
++
+   function replayHtml(r) {
+     const rep = ui.V.lastReplay && ui.V.lastReplay.callId === r.id ? ui.V.lastReplay : null;
+     if (!rep) return '';
+-    let h = '<div class="section-title">历史回放（只读当时快照）</div><div class="card tight">';
++    let h = '<div class="section-title">历史回放（只读当时快照，不重新执行）</div><div class="card tight" id="replay-box">';
+     if (rep.missing) {
+       h += '<div class="note err">' + esc(rep.notice) + '</div>' +
+-        '<div class="small" style="margin-top:6px">现存证据：尝试记录 ' + r.attempts.length + ' 条、审计依据 ' + (r.auditSeqs || []).length + ' 条。缺失快照时<b>不取现值</b>代替当时版本。</div>';
++        '<div class="small" style="margin-top:6px">现存证据：尝试记录 ' + r.attempts.length + ' 条、事件依据 ' + (r.evidences || []).length + ' 条。缺失快照时<b>不取现值</b>代替当时版本。</div>';
+     } else {
+-      const s = rep.view;
+-      h += '<div class="kv"><dt>能力（当时）</dt><dd>' + esc(s.capabilityName || '—') + ' · ' + esc(s.version || '—') + (s.versionState ? ' · 版本状态（当时）' + esc(U.label('versionStates', s.versionState)) : '') + '</dd>' +
+-        '<dt>实例（当时）</dt><dd>' + esc(s.instanceName || '—') + '</dd>' +
++      const s = rep.view || {};
++      h += '<div class="kv"><dt>能力（当时）</dt><dd>' + esc(s.capabilityName || (s.rawCapabilityId ? s.rawCapabilityId + '（当时未登记）' : '—')) + ' · ' + esc(s.version || '—') + (s.versionState ? ' · 版本状态（当时）' + esc(U.label('versionStates', s.versionState)) : '') + '</dd>' +
++        '<dt>实例（当时）</dt><dd>' + esc(s.instanceName || (s.rawInstanceId ? s.rawInstanceId + '（当时未登记）' : '—')) + '</dd>' +
+         '<dt>认证配置（当时）</dt><dd>' + esc(s.authConfigName || '—') + '</dd>' +
+         '<dt>路由（当时）</dt><dd>' + esc(s.ruleName || '（直接绑定）') + ' · 规则版本 ' + esc(s.ruleVersion || '—') + '</dd>' +
+         '<dt>契约摘要</dt><dd class="mono">' + esc(s.contractDigest || '—') + '</dd>' +
+@@ -137,32 +265,31 @@
+         '<dt>业务口径</dt><dd>' + esc(s.caliber || '—') + '</dd>' +
+         '<dt>快照时间</dt><dd>' + esc(U.fmtTime(s.capturedAt)) + '</dd></div>';
+     }
+-    h += '<div class="note ok" style="margin-top:8px">回放不重新执行写入、不新增作业：调用记录 ' + rep.callsBefore + ' → ' + rep.callsAfter + ' 条，测试任务 ' + rep.testsBefore + ' → ' + rep.testsAfter + ' 条；审计新增一条回放查看记录（序号 ' + rep.auditSeq + '）。</div></div>';
++    h += '<div class="note ok" style="margin-top:8px">回放不重新执行、不新增调用、不新增作业：调用记录 ' + rep.callsBefore + ' → ' + rep.callsAfter + ' 条，测试任务 ' + rep.testsBefore + ' → ' + rep.testsAfter + ' 条；本地审计仅新增一条回放查看记录（序号 ' + rep.auditSeq + '）。</div></div>';
+     return h;
+   }
++
+   function openDrawer(r) {
+     ui.V.calls.sel = r.id;
+     ui.saveView();
+-    const unknown = r.attempts.find((a) => a.result === 'unknown');
+-    let h = '<div class="stack">';
+-    h += '<div class="card tight"><div class="row">' + ui.resultBadge(r.result) + '<span class="badge b-amber">隔离演练</span><span class="badge b-gray">trace ' + esc(r.traceId) + '</span>' +
+-      '<span class="small muted">' + esc(U.fmtTime(r.at)) + ' · 耗时 ' + esc(ui.fmtDur(r.durationMs)) + '</span></div>' +
++    const unknown = (r.attempts || []).some(function (a) { return a.result === 'unknown'; });
++    let h = '<div class="stack" data-call-id="' + r.id + '">';
++    h += '<div class="card tight"><div class="row">' + ui.resultBadge(r.result) + (isNoRoute(r) ? '<span class="badge b-red">未匹配</span>' : '') + '<span class="badge b-amber">演示事件投影 · 模拟</span>' +
++      '<button class="btn small" data-act="calls-trace-drawer" data-trace="' + esc(r.traceId) + '">trace ' + esc(r.traceId) + '</button>' +
++      '<span class="small muted">场景 ' + esc(U.demo.scenarioLabel(r.scenario)) + ' · 首次 ' + esc(U.fmtTime(r.at)) + ' · 耗时 ' + esc(ui.fmtDur(r.durationMs)) + ' · 事件 ' + (r.evidences || []).length + ' 条 / 尝试 ' + r.attempts.length + ' 次</span></div>' +
+       '<div class="small" style="margin-top:6px">' + esc(r.note || '') + '</div></div>';
+-    h += '<div class="section-title">链路（仅串联实际存在的环节）</div>' + chainHtml(r);
+-    h += '<div class="section-title">尝试（初次执行、重试与降级分别保留）</div>' + r.attempts.map(attemptHtml).join('');
++    h += '<div class="section-title">命中与调用链路（按事件字段与能力目录）</div>' + chainHtml(r);
++    h += '<div class="section-title">逐次尝试 attempts（正常、失败、降级、阻断分别保留）</div>' + r.attempts.map(attemptHtml).join('');
+     if (unknown) {
+-      h += '<div class="note warn">存在结果未知的尝试：优先核实原执行结果，禁止直接重试或切换。' +
+-        '<button class="btn small" data-act="call-verify" data-id="' + r.id + '">按原操作号核实</button></div>';
+-    }
+-    if (r.params && Object.keys(r.params).length) {
+-      h += '<div class="section-title">关键参数摘要</div><div class="card tight"><div class="kv">' +
+-        Object.keys(r.params).map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(r.params[k]) + '</dd>').join('') + '</div></div>';
++      h += '<div class="note warn">存在结果未知的尝试：优先按原操作号核实，禁止直接重试、重发或切换实例；本页只读，不发起真实核实动作（由原调用方按 operation_id 处理）。</div>';
+     }
++    h += strategyHtml(r);
++    h += paramsHtml(r);
+     h += '<div class="row"><button class="btn" data-act="call-replay" data-id="' + r.id + '">历史回放</button>' +
+-      '<span class="small muted">回放只读当时快照；快照缺失时明确提示，不以当前数据代替。</span></div>';
++      '<span class="small muted">回放只读当时快照；快照缺失时明确提示，不以当前数据代替；回放不新增调用。</span></div>';
+     h += replayHtml(r);
+-    h += '<div class="section-title">审计依据（辅助证据，不能据此推断执行成功）</div>' + auditHtml(r);
+-    h += '<div class="note">凭据不入记录、日志与快照；敏感字段脱敏。本原型不产生正式调用记录。</div>';
++    h += '<div class="section-title">依据（演示事件流，审计基础）</div>' + evidenceHtml(r);
++    h += '<div class="note">凭据不入记录、日志与快照；能力登记来自预置目录，调用记录来自事件投影，两者分开。全部为模拟，不产生正式调用记录。</div>';
+     h += '</div>';
+     ui.openDrawer({
+       title: '调用详情 · ' + r.id, html: h,
+@@ -170,37 +297,39 @@
+     });
+   }
+   A['call-open'] = function (d) {
+-    const r = U.by(U.state.calls, d.id);
+-    if (!r) { ui.toast('记录不存在', 'err'); return; }
++    const r = U.by(U.state.calls || [], d.id);
++    if (!r) { ui.toast('记录不存在（演示状态可能已刷新）', 'err'); return; }
+     openDrawer(r);
+   };
++  A['calls-trace-drawer'] = function (d) {
++    ui.closeDrawer();
++    ui.V.calls.q = d.trace || ''; ui.V.calls.result = ''; ui.V.calls.scenario = '';
++    ui.saveView();
++    ui.render({ keepScroll: true });
++  };
+   A['call-replay'] = function (d) {
+-    const callsBefore = U.state.calls.length;
+-    const testsBefore = U.state.tests.length;
++    const callsBefore = (U.state.calls || []).length;
++    const testsBefore = (U.state.tests || []).length;
+     const res = U.replayCall(d.id);
+     if (!res.ok) { ui.toast(res.reason, 'err'); return; }
+     const last = U.state.audit[U.state.audit.length - 1];
+-    ui.V.lastReplay = { callId: d.id, missing: !!res.missing, notice: res.notice || '', view: res.view || null, callsBefore: callsBefore, callsAfter: U.state.calls.length, testsBefore: testsBefore, testsAfter: U.state.tests.length, auditSeq: last ? last.seq : null };
++    ui.V.lastReplay = { callId: d.id, missing: !!res.missing, notice: res.notice || '', view: res.view || null, callsBefore: callsBefore, callsAfter: (U.state.calls || []).length, testsBefore: testsBefore, testsAfter: (U.state.tests || []).length, auditSeq: last ? last.seq : null };
+     ui.saveView();
+     const r = U.by(U.state.calls, d.id);
+-    openDrawer(r);
+-  };
+-  A['call-verify'] = function (d) {
+-    const res = U.verifyCallUnknown(d.id);
+-    if (!res.ok) { ui.toast(res.reason, 'err'); return; }
+-    ui.toast(res.found ? '已核实到回执' : '未查到回执：保持结果未知，不重发、不切换', res.found ? 'ok' : 'err');
+-    const r = U.by(U.state.calls, d.id);
+     if (r) openDrawer(r);
+   };
+   A['call-jump-cap'] = function (d) {
++    if (!U.cap(d.cap)) { ui.toast('该能力未在目录登记，无详情可跳（不做空跳转）', 'err'); return; }
+     ui.V.returnTo = { menu: 'calls', callId: d.call };
+     ui.saveView();
+     ui.closeDrawer();
+     ui.openDetail('concrete', d.cap, 'impl');
+   };
+   A['call-jump-inst'] = function (d) {
++    const inst = U.inst(d.inst);
++    if (!inst) { ui.toast('该实例未在提供方目录登记，无详情可跳（不做空跳转）', 'err'); return; }
+     ui.V.returnTo = { menu: 'calls', callId: d.call };
+-    ui.V.providers.sel = d.inst;
++    ui.V.providers.sel = inst.providerId;
+     ui.saveView();
+     ui.closeDrawer();
+     ui.go('providers');
+@@ -212,43 +341,4 @@
+     ui.saveView();
+     ui.go('calls', { keepSel: true });
+   };
+-
+-  /* ---------- 隔离演练 ---------- */
+-  A['call-drill'] = function () {
+-    const refs = U.state.references.filter((r) => r.usageStatus === 'active');
+-    if (!refs.length) { ui.toast('没有可用引用：请先在能力详情的「引用与影响」中模拟新增绑定', 'err'); return; }
+-    ui.openModal({
+-      title: '发起隔离演练', wide: true, okText: '执行演练',
+-      html: '<div class="stack"><div class="note warn">演练只在原型内计算路由与可调用性，并生成<b>隔离演练</b>记录；不会连接任何真实系统，也不会派发真实写入。写入类引用只做只读演练推演，不执行动作。</div>' +
+-        ui.field('引用（锁定版本与绑定方式）', 'drill.refId', { options: refs.map((r) => ({ v: r.id, label: r.consumerModule + ' · ' + r.assetId + ' · ' + U.label('binding', r.binding) + ' · ' + U.capName(r.capabilityId) + ' ' + r.version })) }) +
+-        '<div id="drill-params" class="row"></div>' +
+-        ui.field('演练假设：结果未知（已派发但无回执）', 'drill.simulateUnknown', { type: 'checkbox', text: '用于验证“结果未知优先核实、不重试不切换”' }) +
+-        ui.field('演练假设：快照缺失', 'drill.dropSnapshot', { type: 'checkbox', text: '用于验证“缺快照不取现值”' }) +
+-        ui.field('上游链路标识（可选）', 'drill.upstream', { ph: '例如：trace-upstream-001' }) +
+-        '<div class="note">要验证降级，请先在「提供方管理」把主目标实例置为异常或人工停用，再执行演练；降级只在备用已启用、契约兼容、数据范围与业务口径一致时发生。</div></div>',
+-      onOk: function (v) {
+-        const params = {};
+-        document.querySelectorAll('#drill-params [data-drill-param]').forEach(function (el) { params[el.getAttribute('data-drill-param')] = el.value; });
+-        const res = U.simulateCall({ refId: v.refId, params: params, simulateUnknown: !!v.simulateUnknown, dropSnapshot: !!v.dropSnapshot, upstream: v.upstream || null });
+-        if (!res.ok) { ui.toast(res.reason, 'err'); return false; }
+-        ui.clearUnsaved('drill');
+-        ui.toast('演练完成：' + res.call.attempts.length + ' 次尝试，结果 ' + res.call.result, res.call.result === 'failed' ? 'err' : 'ok');
+-        ui.V.calls.sel = res.call.id;
+-        ui.saveView();
+-        ui.render({ top: true });
+-        return true;
+-      }
+-    });
+-    const refSel = document.querySelector('#modal-root select[data-uk="drill.refId"]');
+-    function fillParams() {
+-      const box = document.getElementById('drill-params');
+-      if (!box || !refSel) return;
+-      const ref = U.ref(refSel.value);
+-      if (!ref || ref.binding !== 'abstract') { box.innerHTML = '<span class="small muted">直接绑定：无需路由参数</span>'; return; }
+-      const fields = U.ruleFields(ref.standardId);
+-      box.innerHTML = fields.map((f) => '<label class="field"><span>' + esc(f.field) + '</span><input class="input" data-drill-param="' + esc(f.field) + '" placeholder="可选值：' + esc(f.values.join(' / ')) + '"></label>').join('');
+-    }
+-    if (refSel) refSel.addEventListener('change', fillParams);
+-    fillParams();
+-  };
+-})();
++})();
+\ No newline at end of file
+diff --git a/00-基线/site/ucc/assets/ui-joint-trace.js b/00-基线/site/ucc/assets/ui-joint-trace.js
+deleted file mode 100644
+index 4a9077b..0000000
+--- a/00-基线/site/ucc/assets/ui-joint-trace.js
++++ /dev/null
+@@ -1,474 +0,0 @@
+-/* 统一能力中心 · v1.3 · 调用记录页「真实调用追溯 · 同机联合」区块（只读）
+- *
+- * 只在桥接 /bridge/health 报告 mode="joint" 时接管调用记录页的真实追溯区块（替换 v1.2 的 standalone 区块）；
+- * standalone 模式完全沿用 ui-real-trace.js，不做任何改动。
+- *
+- * 数据（全部来自本机回环桥接的只读查询）：
+- *   /bridge/joint/trace   03 只读模板的调用：按真实关联标识（operationId / decisionId / jobId / capability_id@version 完全相等）关联
+- *                         ① 02 证据（GET 02 /api/ucc/evidence；02 不可达时读本机证据文件并显式标注）
+- *                         ② UCC 决定（本机隔离库 resolutions 行只读打开 + POST /v1/resolutions/{id}/verify 只读复验）
+- *                         ③ UCC 准入（版本详情 + 审计事件）  ④ 03 作业（GET /api/operation/{operation_id} 精确回查）
+- *   /bridge/joint/op      只重算/复验单个操作号（只读）
+- *   /bridge/resolution    复验一个决定（只读）
+- * 规则：缺证据一律显示「未知（未取得）」；不使用近似时间或时间窗拼接；不猜测、不取旧值、不写任何系统、不代理模型调用。
+- */
+-(function () {
+-  'use strict';
+-  const U = window.UCCP;
+-  const ui = U.ui;
+-  const esc = U.esc;
+-  const A = U.actions;
+-  const RT = U.realTrace;
+-  const origLoad = RT.load.bind(RT);
+-  const origSection = RT.sectionHtml;
+-  const LS_KEY = 'uccp.v1.bridge';
+-  const UNKNOWN = '<span class="badge b-amber">未知（未取得）</span>';
+-
+-  const JT = {
+-    active: false, loading: false, conn: 'idle', error: null, detail: null,
+-    health: null, data: null, q: '', sel: null, live: null, liveDec: null, lastAt: null, base: null, autoTried: false
+-  };
+-  U.jointTrace = JT;
+-
+-  /* ---------- 基础 ---------- */
+-  function jtBase() {
+-    if (JT.base) return JT.base.replace(/\/+$/, '');
+-    if (window.location && window.location.protocol === 'http:') return window.location.origin + '/bridge';
+-    try { const s = window.localStorage.getItem(LS_KEY); if (s) return s.replace(/\/+$/, ''); } catch (e) { /* ignore */ }
+-    return 'http://127.0.0.1:18486/bridge';
+-  }
+-  function getJson(url, opts) {
+-    return new Promise(function (resolve) {
+-      let done = false;
+-      const timer = setTimeout(function () { if (!done) { done = true; resolve({ status: 0, json: null, neterr: '请求超时' }); } }, 20000);
+-      let p;
+-      try { p = fetch(url, Object.assign({ cache: 'no-store' }, opts || {})); }
+-      catch (e) { clearTimeout(timer); resolve({ status: 0, json: null, neterr: String(e && e.message || e) }); return; }
+-      p.then(function (r) {
+-        return r.text().then(function (t) {
+-          let j = null; try { j = JSON.parse(t); } catch (e) { /* 非 JSON */ }
+-          return { status: r.status, json: j };
+-        });
+-      }).then(function (res) { if (done) return; done = true; clearTimeout(timer); resolve(res); })
+-        .catch(function (e) { if (done) return; done = true; clearTimeout(timer); resolve({ status: 0, json: null, neterr: String(e && e.message || e) }); });
+-    });
+-  }
+-  function items() { return (JT.data && JT.data.items) || []; }
+-  function item(op) { return items().filter(function (x) { return x.operationId === op; })[0] || null; }
+-  function hay(it) {
+-    const parts = [it.operationId, it.label, it.flowRunId, it.stepId, it.snapshotRef, it.outcome,
+-      it.capability && it.capability.capabilityId, it.capability && it.capability.version, it.capability && it.capability.name, it.capability && it.capability.sourceKey,
+-      it.decision && it.decision.decisionId, it.decision && it.decision.decision, it.decision && it.decision.reasonCode,
+-      it.decision && it.decision.bindingRef, it.job && it.job.jobId, it.job && it.job.status,
+-      it.job && it.job.identity && it.job.identity.flowRunId, it.job && it.job.identity && it.job.identity.stepId];
+-    (it.dispatch && it.dispatch.attempts || []).forEach(function (a) { parts.push(a.decisionId, a.jobId, a.actualTaskEndpoint, a.transportError); });
+-    return parts.filter(Boolean).join(' ').toLowerCase();
+-  }
+-  function filtered() {
+-    const q = (JT.q || '').trim().toLowerCase();
+-    if (!q) return items();
+-    return items().filter(function (it) { return hay(it).indexOf(q) >= 0; });
+-  }
+-
+-  /* ---------- 徽标 ---------- */
+-  function yesBadge(v, yes, no) {
+-    if (v === true) return '<span class="badge b-green">' + esc(yes) + '</span>';
+-    if (v === false) return '<span class="badge b-red">' + esc(no) + '</span>';
+-    return UNKNOWN;
+-  }
+-  function connBadge() {
+-    if (JT.active && JT.conn === 'ok') return '<span class="badge b-green" id="jt-conn-badge">已连接联合同机环境 · 本次查询于 ' + esc(U.fmtTime(JT.lastAt)) + '</span>';
+-    if (JT.loading) return '<span class="badge b-blue" id="jt-conn-badge">查询中…</span>';
+-    if (JT.conn === 'down') return '<span class="badge b-red" id="jt-conn-badge">隔离 UCC 不可达</span>';
+-    if (JT.conn === 'neterr') return '<span class="badge b-red" id="jt-conn-badge">桥接未连接</span>';
+-    return '';
+-  }
+-  function admittedText(it) {
+-    const t = it.triad || {};
+-    if (t.admitted === true) {
+-      const v = (it.admission && it.admission.version) || {};
+-      if (v.state === 'disabled') return '已准入（已发布 · 现停用）';
+-      return '已准入（已发布）';
+-    }
+-    if (t.admitted === false) return '未准入（未发布）';
+-    return '准入未知';
+-  }
+-  function admittedBadge(it) {
+-    const t = it.triad || {};
+-    if (t.admitted === true) return '<span class="badge ' + (((it.admission || {}).version || {}).state === 'disabled' ? 'b-gray' : 'b-green') + '">' + esc(admittedText(it)) + '</span>';
+-    if (t.admitted === false) return '<span class="badge b-red">' + esc(admittedText(it)) + '</span>';
+-    return '<span class="badge b-amber">已准入？未知</span>';
+-  }
+-  function dispatchedBadge(it) {
+-    const t = it.triad || {};
+-    if (t.dispatched === true) return '<span class="badge b-green">已派发 · ' + esc((it.dispatch || {}).count) + ' 次尝试</span>';
+-    if (t.dispatched === false) {
+-      const rc = (it.decision || {}).reasonCode;
+-      return '<span class="badge b-red">未派发（阻断' + (rc ? ' · ' + esc(rc) : '') + '）</span>';
+-    }
+-    return '<span class="badge b-amber">派发未知</span>';
+-  }
+-  function receiptBadge(it) {
+-    const r = (it.triad || {}).receipt;
+-    if (r === 'obtained') return '<span class="badge b-green">已取得回执</span>';
+-    if (r === 'mismatch') return '<span class="badge b-red">回执不一致</span>';
+-    if (r === 'not_returned_job_found') return '<span class="badge b-amber">回执未送达 02 · 03 可查回作业</span>';
+-    if (r === 'not_obtained_no_job') return '<span class="badge b-red">未取得 · 03 查无作业</span>';
+-    if (r === 'not_dispatched') return '<span class="badge b-red">无回执（未派发）</span>';
+-    return '<span class="badge b-amber">回执未知</span>';
+-  }
+-  function outcomeBadge(o) {
+-    const map = { ok: ['b-green', '一次逻辑调用 · 已取得回执'], blocked: ['b-red', '被 UCC 阻断 · 未派发'], unknown: ['b-amber', '结果未知（缺证据）'], mismatch: ['b-red', '跨源不一致'] };
+-    const m = map[o] || ['b-gray', o || '—'];
+-    return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+-  }
+-  function safe(v) {
+-    if (v === null || v === undefined || v === '') return UNKNOWN;
+-    return esc(String(v));
+-  }
+-  function short(s, n) {
+-    s = String(s || '');
+-    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+-  }
+-
+-  /* ---------- 区块 HTML ---------- */
+-  function sourcesStrip() {
+-    const h = JT.health || {};
+-    const d = JT.data || {};
+-    const src = d.sources || {};
+-    let s = '<div class="row tight" style="margin-top:6px">';
+-    s += '<span class="badge ' + ((h.ucc && h.ucc.reachable) ? 'b-green' : 'b-red') + '">04 UCC ' + ((h.ucc && h.ucc.reachable) ? '可达' : '不可达') + ' · ' + esc((h.ucc || {}).base || '') + ' · v' + esc((h.ucc || {}).version || '—') + '</span>';
+-    const au = src.auto || h.auto || {};
+-    s += '<span class="badge ' + (au.reachable ? 'b-green' : 'b-red') + '">03 只读模板服务 ' + (au.reachable ? '可达' : '不可达') + ' · ' + esc(au.base || '') + '</span>';
+-    const ev = src.evidence || {};
+-    if (ev.type === 'orch_api') s += '<span class="badge b-green">02 证据 · GET /api/ucc/evidence · ' + esc(ev.count) + ' 条</span>';
+-    else if (ev.type === 'file_fallback') s += '<span class="badge b-amber">02 服务不可达 · 暂读本机证据文件 · ' + esc(ev.count) + ' 条</span>';
+-    else if (ev.type === 'file') s += '<span class="badge b-blue">本机证据文件（非 02 服务）· ' + esc(ev.count) + ' 条</span>';
+-    else s += '<span class="badge b-amber">证据来源未知</span>';
+-    const b = (d.auditChain || {}).body;
+-    if (b) s += '<span class="badge ' + (b.valid ? 'b-green' : 'b-red') + '">UCC 审计链自检 ' + (b.valid ? '通过' : '异常') + ' · ' + esc(b.count) + ' 条</span>';
+-    if (JT.data) s += '<span class="badge b-blue">逻辑调用 ' + esc(items().length) + ' 条</span>';
+-    s += '</div>';
+-    return s;
+-  }
+-  function listHtml() {
+-    if (JT.loading && !JT.data) return '<div class="empty">正在向本机回环桥接查询同机联合证据（只读）…</div>';
+-    if (JT.conn !== 'ok') return '';
+-    if (!items().length) return '<div class="empty">查询成功，但本次联合运行没有可关联的调用记录（不显示模拟数据或旧值代替）。</div>';
+-    const list = filtered();
+-    if (!list.length) return '<div class="empty">没有匹配「' + esc(JT.q) + '」的逻辑调用。可按操作号 / 流程运行号 / 决定号 / 钉住 job / 能力标识 / 版本 / 场景标签过滤。</div>';
+-    let h = '<div class="table-wrap"><table class="table" id="jt-table"><thead><tr><th>操作号 · 场景</th><th>能力 · 锁定版本 · 实例</th><th>决定</th><th>已准入</th><th>已派发 / 尝试</th><th>已取得回执 · 03 作业</th></tr></thead><tbody>';
+-    list.forEach(function (it) {
+-      const dec = it.decision || {};
+-      const cap = it.capability || {};
+-      const job = it.job || {};
+-      const att = (it.dispatch && it.dispatch.attempts) || [];
+-      let decCell;
+-      if (dec.decision === 'allow') decCell = '<span class="badge b-green">allow</span> <span class="mono small">' + esc(short(dec.decisionId, 18)) + '</span>';
+-      else if (dec.decision === 'deny') decCell = '<span class="badge b-red">deny · ' + esc(dec.reasonCode || '—') + '</span>' + (dec.decisionId ? ' <span class="mono small">' + esc(short(dec.decisionId, 18)) + '</span>' : '<br><span class="small muted">拒绝不签发决定号</span>');
+-      else decCell = UNKNOWN;
+-      let jobCell;
+-      if (job.found) jobCell = '<span class="mono small">' + esc(job.jobId) + '</span><br><span class="small muted">' + esc(job.status || '—') + ' · biz ' + esc(job.bizResult || '—') + '</span>';
+-      else if (job.httpStatus === 404) jobCell = '<span class="badge b-gray">03 查无作业</span>';
+-      else if (job.httpStatus) jobCell = '<span class="badge b-amber">03 查询异常 HTTP ' + esc(job.httpStatus) + '</span>';
+-      else jobCell = UNKNOWN;
+-      h += '<tr class="clickable" data-act="jt-open" data-id="' + esc(it.operationId) + '">' +
+-        '<td><span class="mono">' + esc(it.operationId) + '</span><br><span class="small muted">' + esc(it.label || '（无场景标签）') + (it.flowRunId ? ' · ' + esc(it.flowRunId) : '') + '</span></td>' +
+-        '<td>' + esc(cap.name || cap.sourceKey || '—') + ' <span class="mono small">' + esc(cap.sourceKey || '') + '@' + esc((dec.lockedVersion || cap.version || '—')) + '</span><br><span class="mono small muted">' + esc(dec.bindingRef || (att[0] && att[0].actualTaskEndpoint) || '实例未知') + '</span></td>' +
+-        '<td>' + decCell + '</td>' +
+-        '<td>' + admittedBadge(it) + '</td>' +
+-        '<td>' + dispatchedBadge(it) + (it.dispatch && it.dispatch.failedAttempts ? ' <span class="badge b-amber">含回执丢失</span>' : '') + '</td>' +
+-        '<td>' + receiptBadge(it) + '<br>' + jobCell + '</td></tr>';
+-    });
+-    h += '</tbody></table></div>';
+-    return h;
+-  }
+-  function sectionHtml() {
+-    let h = '<div id="jt-section" style="margin-bottom:14px">';
+-    h += '<div class="section-title">真实调用追溯 · 同机联合（04 UCC + 03 只读模板，只读）</div>';
+-    h += '<div class="row"><span class="badge b-blue">联合 · 仅本机回环</span>' + connBadge() + '<span style="flex:1"></span>' +
+-      '<button class="btn small primary" data-act="jt-refresh">查询 / 刷新联合追溯</button></div>';
+-    if (JT.loading) h += '<div class="note">正在只读查询：04 证据/决定/准入 + 03 作业回查（不写任何系统、不重发业务请求）…</div>';
+-    if (JT.conn === 'down' || JT.conn === 'neterr') {
+-      h += '<div class="note err" id="jt-error"><b>' + esc(JT.error || '本次同机联合追溯未取得') + '</b>' + (JT.detail ? '<br><span class="small">' + esc(JT.detail) + '</span>' : '') +
+-        '<br><span class="small">查询失败后列表已清空：不显示旧值或模拟数据冒充当前结果。</span></div>';
+-    }
+-    if (JT.conn === 'ok') {
+-      h += sourcesStrip();
+-      if (JT.data && JT.data.errors && JT.data.errors.length) h += '<div class="note warn" style="margin-top:6px">来源提示：' + esc(JT.data.errors.join('；')) + '</div>';
+-      h += '<div class="note" style="margin-top:6px">三态分开看：<b>已准入</b>＝该能力版本在 UCC 有发布记录（回答「能不能用」，不是调用）；<b>已派发</b>＝调用方拿到 allow 决定并发起派发；<b>已取得回执</b>＝02 回填了 03 的同步响应回执（jobId + 摘要 + digest）且 03 能按操作号查回<b>同一 jobId</b>（只读模板作业 biz_result=not_applied、receipt=null 属预期）。任一来源缺失显示「未知（未取得）」，<b>不按近似时间拼接</b>。</div>';
+-      h += '<div class="filters" style="margin-top:8px"><label class="field" style="min-width:300px"><span>按关联标识过滤（操作号 / 流程运行号 / 决定号 / job / 能力 / 版本 / 场景）</span>' +
+-        '<input class="input" id="jt-q" data-oninput="jt-q" value="' + esc(JT.q) + '" placeholder="例如 op-… / run-… / dec_… / job-… / CAPABILITY_DISABLED"></label>' +
+-        '<span class="small muted" id="jt-count" style="align-self:flex-end;padding-bottom:6px">显示 ' + filtered().length + ' / ' + items().length + ' 条</span></div>';
+-    }
+-    if (JT.conn !== 'ok') {
+-      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span>本机回环桥接地址</span><input class="input mono" id="jt-base" value="' + esc(jtBase()) + '" placeholder="http://127.0.0.1:18486/bridge"></label>' +
+-        '<button class="btn small" data-act="jt-connect" style="align-self:flex-end;margin-bottom:1px">连接联合追溯</button></div>';
+-    }
+-    h += '<div id="jt-list-wrap" style="margin-top:8px">' + listHtml() + '</div>';
+-    h += '<div class="note small" style="margin-top:8px">来源：02 证据（<span class="mono">/api/ucc/evidence</span>，不可达时读本机证据文件并标注）· UCC 决定行（本机隔离库只读打开）+ 决定复验 · UCC 准入（版本 + 审计事件）· 03 作业（<span class="mono">/api/operation/{{operation_id}}</span>）。只按完全相等的标识关联；不写任何系统；<b>不含模型调用</b>。点任意一行看决定、锁定版本、实例与逐次尝试。</div>';
+-    h += '</div>';
+-    return h;
+-  }
+-
+-  /* ---------- 抽屉 ---------- */
+-  function triadHtml(it) {
+-    const t = it.triad || {};
+-    const dec = it.decision || {};
+-    const job = it.job || {};
+-    let h = '<div class="stack">';
+-    h += '<div class="section-title">① 三态结论</div>';
+-    h += '<div class="row tight">' +
+-      '<div class="note" style="flex:1;min-width:180px"><b>已准入</b>（UCC 发布记录）：' + admittedBadge(it) + '<br><span class="small">' + esc(admittedText(it)) + ' · 不是一次调用</span></div>' +
+-      '<div class="note" style="flex:1;min-width:180px"><b>已派发</b>：' + dispatchedBadge(it) + '<br><span class="small">' + (t.dispatched === true ? '调用方按 allow 决定发起派发（含失败尝试）' : (t.dispatched === false ? 'UCC 拒绝，调用方未派发' : '无派发证据')) + '</span></div>' +
+-      '<div class="note" style="flex:1;min-width:180px"><b>已取得回执</b>：' + receiptBadge(it) + '<br><span class="small">' + (t.receipt === 'obtained' ? '02 回填 jobId，且 03 查回同一 job' : (t.receipt === 'not_dispatched' ? '未派发，无回执' : '见下方 03 作业回查')) + '</span></div>' +
+-      '</div>';
+-    if (it.blocked) {
+-      const b = it.blocked;
+-      const delta = (typeof b.jobsBefore === 'number' && typeof b.jobsAfter === 'number') ? (b.jobsAfter - b.jobsBefore) : null;
+-      h += '<div class="note warn"><b>阻断旁证（驱动台账）</b>：UCC 返回 deny · ' + esc(dec.reasonCode || '—') + '（' + esc(dec.reason || '') + '）；<b>未派发</b>，03 作业数 ' + esc(b.jobsBefore) + ' → ' + esc(b.jobsAfter) + '（增量 ' + esc(delta === null ? '—' : delta) + '），按新操作号到 03 回查 HTTP ' + esc(b.lookupHttp) + (b.lookupError ? ' · ' + esc(b.lookupError) : '') + '。' + (b.note ? '<br><span class="small">' + esc(b.note) + '</span>' : '') + '</div>';
+-    }
+-    h += '</div>';
+-    return h;
+-  }
+-  function decisionHtml(it) {
+-    const d = it.decision || {};
+-    const lv = d.liveVerify;
+-    let h = '<div class="stack">';
+-    h += '<div class="section-title">② 决定与锁定（UCC 真实，只读）</div>';
+-    if (!d || (!d.found && !d.decisionId)) {
+-      h += '<div class="note warn">' + UNKNOWN + ' 没有决定证据：02 证据/步骤台账里未记录该操作的 decision_id，不能推断是否已决策。</div></div>';
+-      return h;
+-    }
+-    if (d.decisionId) h += '<div class="row tight"><span class="badge ' + (d.decision === 'allow' ? 'b-green' : 'b-red') + '">' + esc(d.decision || '—') + (d.reasonCode ? ' · ' + esc(d.reasonCode) : '') + '</span><span class="mono small">' + esc(d.decisionId) + '</span></div>';
+-    else h += '<div class="row tight"><span class="badge b-red">deny · ' + esc(d.reasonCode || '—') + '</span><span class="small muted">拒绝不签发决定号；无锁定版本/实例（以下为 UCC 拒绝响应原文，来自驱动台账）</span></div>';
+-    h += '<div class="table-wrap"><table class="table"><tbody>' +
+-      '<tr><th style="width:150px">决定 / 原因码</th><td>' + safe(d.decision) + (d.reasonCode ? ' · ' + esc(d.reasonCode) : '') + (d.reason ? '<br><span class="small muted">' + esc(d.reason) + '</span>' : '') + '</td></tr>' +
+-      '<tr><th>锁定能力 · 版本</th><td>' + (d.lockedCapabilityId ? '<span class="mono">' + esc(d.lockedCapabilityId) + '</span>' : UNKNOWN) + ' · ' + (d.lockedVersion ? '<span class="badge b-blue">' + esc(d.lockedVersion) + '</span>' : UNKNOWN) + '</td></tr>' +
+-      '<tr><th>实例（绑定地址）</th><td>' + (d.bindingRef ? '<span class="mono small">' + esc(d.bindingRef) + '</span>' : UNKNOWN) + '<br><span class="small muted">UCC v1.0.1 无独立「实例」实体：以 decide 时锁定的 binding_ref 表示提供方实例；实际派发目标见 ③</span></td></tr>' +
+-      '<tr><th>模式 · 环境 · 消费方</th><td>' + safe(d.mode) + ' · ' + safe(d.env) + ' · ' + safe(d.consumerId) + '</td></tr>' +
+-      '<tr><th>签发 · 到期（UCC 时钟）</th><td>' + (d.issuedAt ? esc(U.fmtTime(d.issuedAt)) : UNKNOWN) + ' → ' + (d.expiresAt ? esc(U.fmtTime(d.expiresAt)) : UNKNOWN) + '</td></tr>' +
+-      '<tr><th>契约摘要</th><td>' + (d.contractDigest ? '<span class="mono small">' + esc(d.contractDigest) + '</span>' : UNKNOWN) + '</td></tr>' +
+-      '<tr><th>只读复验（本次查询时）</th><td>' + (lv && lv.ok ? ('<span class="badge ' + (lv.valid ? 'b-green' : 'b-amber') + '">valid=' + esc(String(lv.valid)) + ' · ' + esc(lv.reasonCode || '—') + '</span> <span class="small muted">复验于 ' + esc(U.fmtTime(lv.checkedAt)) + '</span>') : UNKNOWN) + '</td></tr>' +
+-      (d.dbError ? '<tr><th>决定明细</th><td><span class="badge b-amber">未知（未取得）</span> <span class="small muted">' + esc(d.dbError) + '</span></td></tr>' : '') +
+-      '</tbody></table></div>';
+-    h += '<div class="small muted">来源：' + (d.fromLedger ? '驱动台账保存的 UCC 拒绝响应原文' : '本机隔离库 resolutions 行（sqlite 只读打开，按 decision_id 精确匹配）+ 决定复验接口') + '。' + (d.allDecisionIds && d.allDecisionIds.length > 1 ? '该操作有 ' + d.allDecisionIds.length + ' 个决定号（逐次尝试），此处展示最近一次有效行。' : '') + '</div>';
+-    if (d.decisionId) h += '<div class="row tight"><button class="btn small" data-act="jt-verify-dec" data-id="' + esc(d.decisionId) + '">复验此决定（只读 verify）</button>' + (JT.liveDec && JT.liveDec.id === d.decisionId ? '<span class="badge ' + (JT.liveDec.ok ? (JT.liveDec.body && JT.liveDec.body.valid ? 'b-green' : 'b-amber') : 'b-red') + '">' + esc(JT.liveDec.text) + '</span>' : '') + '</div>';
+-    h += '</div>';
+-    return h;
+-  }
+-  function attemptsHtml(it) {
+-    const att = (it.dispatch && it.dispatch.attempts) || [];
+-    let h = '<div class="stack">';
+-    h += '<div class="section-title">③ 派发尝试（逐次：按同一操作号精确归组，顺序=证据记录顺序）</div>';
+-    if (!att.length) { h += '<div class="note">无派发尝试记录（' + (it.triad && it.triad.dispatched === false ? 'UCC 已拒绝，调用方未派发' : '证据缺失：' + UNKNOWN) + '）。</div></div>'; return h; }
+-    att.forEach(function (a) {
+-      const rs = a.resultSummary || {};
+-      const bad = !!a.transportError;
+-      h += '<div class="attempt ' + (bad ? 'warn' : 'ok') + '" data-attempt="' + esc(a.n) + '">';
+-      h += '<div class="row tight"><b>第 ' + esc(a.n) + ' 次尝试</b>' + (bad ? '<span class="badge b-amber">回执未送达 02（结果未知）</span>' : '<span class="badge b-green">已回填回执</span>') + '<span class="small muted">记录于 ' + (a.checkedAt ? esc(U.fmtTime(a.checkedAt)) : '—') + '</span></div>';
+-      h += '<div class="small">决定号：' + (a.decisionId ? '<span class="mono">' + esc(a.decisionId) + '</span>' : '—') + ' · 模式：' + safe(a.mode) + ' · 实际目标：' + (a.actualTaskEndpoint ? '<span class="mono small">' + esc(a.actualTaskEndpoint) + '</span>' : UNKNOWN) + '</div>';
+-      if (bad) h += '<div class="note warn">' + esc(a.transportError) + '</div>';
+-      if (a.jobId) h += '<div class="small">02 回填 jobId：<span class="mono">' + esc(a.jobId) + '</span>' + (rs.duplicate === true ? ' <span class="badge b-blue">duplicate=true（同操作重送，03 返回原作业）</span>' : (rs.duplicate === false ? ' <span class="badge b-gray">duplicate=false（首次建作业）</span>' : '')) + '</div>';
+-      if (rs && (rs.status || rs.biz_result || rs.total_qty !== undefined && rs.total_qty !== null)) {
+-        h += '<div class="small muted">同步响应摘要：status=' + esc(rs.status || '—') + ' · biz_result=' + esc(rs.biz_result || '—') + (rs.total_qty !== undefined && rs.total_qty !== null ? ' · total_qty=' + esc(rs.total_qty) : '') + ' · receipt=' + esc(rs.receipt === null ? 'null（只读作业无业务回执）' : (rs.receipt || '—')) + '</div>';
+-      }
+-      if (a.digest) h += '<div class="small muted mono">响应摘要 digest：' + esc(short(a.digest, 46)) + '</div>';
+-      h += '</div>';
+-    });
+-    h += '</div>';
+-    return h;
+-  }
+-  function jobHtml(it) {
+-    const j = it.job || {};
+-    let h = '<div class="stack">';
+-    h += '<div class="section-title">④ 03 作业回查（GET /api/operation/{{operation_id}}，只读）</div>';
+-    if (j.found) {
+-      const ident = j.identity || {};
+-      const out = j.output || {};
+-      h += '<div class="row tight"><span class="badge ' + (j.status === 'succeeded' ? 'b-green' : 'b-gray') + '">03 作业 ' + esc(j.status || '—') + '</span>' +
+-        (j.jobIdMatch === true ? '<span class="badge b-green">与 02 回填 jobId 一致</span>' : (j.jobIdMatch === false ? '<span class="badge b-red">与 02 回填 jobId 不一致</span>' : '<span class="badge b-amber">02 未回填 jobId · 无法比对</span>')) + '</div>';
+-      h += '<div class="table-wrap"><table class="table"><tbody>' +
+-        '<tr><th style="width:150px">03 job_id</th><td><span class="mono">' + esc(j.jobId) + '</span></td></tr>' +
+-        '<tr><th>状态 · 业务结果</th><td>' + safe(j.status) + ' · biz_result=' + safe(j.bizResult) + (j.errorCode && j.errorCode !== 'none' ? ' · error=' + esc(j.errorCode) : '') + '</td></tr>' +
+-        '<tr><th>输出摘要</th><td>' + (out.total_qty !== undefined ? 'total_qty=' + esc(out.total_qty) + ' · total_amount=' + esc(out.total_amount) + ' · groups=' + esc((out.groups || []).length) + ' 组' : safe(out.total_qty)) + '</td></tr>' +
+-        '<tr><th>业务回执 receipt</th><td>' + (j.receipt === null || j.receipt === undefined ? '<span class="badge b-gray">null（03 只读作业不产生业务回执，属预期）</span>' : '<span class="mono small">' + esc(JSON.stringify(j.receipt)) + '</span>') + '</td></tr>' +
+-        '<tr><th>任务身份（03 回显）</th><td class="small">flow_run_id=' + safe(ident.flowRunId) + ' · step_id=' + safe(ident.stepId) + ' · shard_id=' + safe(ident.shardId) + ' · round_no=' + safe(ident.roundNo) + ' · template=' + safe(ident.templateId) + '@' + safe(ident.templateVersion) + '</td></tr>' +
+-        '<tr><th>事件数</th><td>' + esc(j.eventsCount === undefined ? '—' : j.eventsCount) + '</td></tr>' +
+-        '</tbody></table></div>';
+-    } else if (j.httpStatus === 404) {
+-      h += '<div class="note">03 返回 <b>404 · ' + esc(j.error || 'operation_not_found') + '</b>：按该操作号查无作业。' + (it.triad && it.triad.dispatched === false ? '与「未派发（UCC 拒绝）」一致。' : '证据不足，不能据此判定是未派发还是作业未创建；保持未知。') + '</div>';
+-    } else if (j.httpStatus) {
+-      h += '<div class="note warn">03 查询异常：HTTP ' + esc(j.httpStatus) + ' ' + esc(j.error || '') + ' → ' + UNKNOWN + '</div>';
+-    } else {
+-      h += '<div class="note warn">03 不可达：' + UNKNOWN + '（错误：' + esc(j.error || '无') + '）</div>';
+-    }
+-    h += '</div>';
+-    return h;
+-  }
+-  function admissionHtml(it) {
+-    const ad = it.admission || {};
+-    const v = ad.version;
+-    const au = ad.audit;
+-    const cap = it.capability || {};
+-    let h = '<div class="stack">';
+-    h += '<div class="section-title">⑤ 准入记录（UCC 真实，只读；回答「该版本能不能用」，不是某一次调用）</div>';
+-    if (!ad.ok || !v) {
+-      h += '<div class="note warn">' + UNKNOWN + ' ' + esc(ad.error || (v && v.error) || '') + '</div></div>';
+-      return h;
+-    }
+-    const val = v.validation || {};
+-    h += '<div class="row tight"><span class="badge ' + (v.state === 'published' ? 'b-green' : (v.state === 'disabled' ? 'b-red' : 'b-gray')) + '">state=' + esc(v.state || '—') + '</span><span class="badge b-gray">revision=' + esc(v.revision) + '</span>' +
+-      '<span class="badge ' + (val.connectivity === 'connected' ? 'b-green' : 'b-amber') + '">只读连通性=' + esc(val.connectivity || '—') + '</span>' +
+-      (v.effect ? '<span class="badge b-blue">effect=' + esc(v.effect) + '</span>' : '') + '</div>';
+-    h += '<div class="table-wrap"><table class="table"><tbody>' +
+-      '<tr><th style="width:150px">能力 · 版本</th><td>' + esc(v.name || cap.name || '—') + ' · <span class="mono small">' + esc(cap.capabilityId) + '@' + esc(cap.version) + '</span></td></tr>' +
+-      '<tr><th>发布 · 停用时间</th><td>' + (v.published_at ? esc(U.fmtTime(v.published_at)) : UNKNOWN) + ' → ' + (v.disabled_at ? esc(U.fmtTime(v.disabled_at)) : '<span class="small muted">未停用</span>') + '</td></tr>' +
+-      '<tr><th>契约摘要</th><td>' + (v.contract_digest ? '<span class="mono small">' + esc(v.contract_digest) + '</span>' : UNKNOWN) + '</td></tr>' +
+-      '<tr><th>校验证据</th><td class="small">结构校验：' + esc(val.structural || '—') + '（' + (val.structural_at ? esc(U.fmtTime(val.structural_at)) : '—') + '）· 只读探测：' + esc(val.probe || '—') + (val.probe_http ? ' HTTP ' + esc(val.probe_http) : '') + '（' + (val.probe_at ? esc(U.fmtTime(val.probe_at)) : '—') + '）</td></tr>' +
+-      '<tr><th>绑定地址（实例）</th><td class="mono small">' + safe(v.binding_ref) + '</td></tr>' +
+-      '</tbody></table></div>';
+-    if (au && au.ok) {
+-      h += '<div class="small muted">审计事件 ' + esc(au.count) + ' 条：</div><div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>时间</th><th>动作</th><th>操作者</th><th>说明</th></tr></thead><tbody>' +
+-        (au.actions || []).map(function (a) {
+-          let ex = '';
+-          if (a.diff) { const d = a.diff || {}; ex = (d.from_state ? d.from_state + ' → ' : '') + (d.to_state || '') + (d.revision !== undefined ? ' · rev ' + d.revision : ''); }
+-          return '<tr><td>' + esc(a.seq) + '</td><td class="small">' + (a.occurred_at ? esc(U.fmtTime(a.occurred_at)) : '—') + '</td><td><span class="mono small">' + esc(a.action) + '</span></td><td class="small">' + esc(a.actor || '—') + '</td><td class="small">' + esc(a.reason || ex || '') + '</td></tr>';
+-        }).join('') + '</tbody></table></div>';
+-    } else {
+-      h += '<div class="note warn">审计事件未取得：' + UNKNOWN + '</div>';
+-    }
+-    h += '</div>';
+-    return h;
+-  }
+-  function drawerHtml(it) {
+-    const cap = it.capability || {};
+-    let h = '<div class="stack">';
+-    h += '<div class="row tight"><span class="badge b-blue">同机联合 · 只读</span>' + outcomeBadge(it.outcome) + '<span class="spacer" style="flex:1"></span>' +
+-      '<button class="btn small" data-act="jt-reverify" data-id="' + esc(it.operationId) + '">只读复验本条（重新读取来源）</button></div>';
+-    h += '<div class="table-wrap"><table class="table"><tbody>' +
+-      '<tr><th style="width:150px">操作号</th><td><span class="mono">' + esc(it.operationId) + '</span> <span class="small muted">' + esc(it.label || '') + '</span></td></tr>' +
+-      '<tr><th>流程运行 · 步骤</th><td>' + safe(it.flowRunId) + ' · ' + safe(it.stepId) + (it.snapshotRef ? ' · 快照 ' + esc(it.snapshotRef) : '') + (it.flowRunId ? '' : ' <span class="small muted">（03 无作业回显时取驱动台账）</span>') + '</td></tr>' +
+-      '<tr><th>能力</th><td>' + esc(cap.name || '—') + ' · <span class="mono small">' + esc(cap.sourceKey || '') + '@' + esc(cap.version || '—') + '</span> · ' + safe(cap.capabilityId) + '</td></tr>' +
+-      '<tr><th>契约摘要（证据侧）</th><td>' + (it.contractDigest ? '<span class="mono small">' + esc(it.contractDigest) + '</span>' : UNKNOWN) + '</td></tr>' +
+-      '</tbody></table></div>';
+-    if (it.versionMismatch) h += '<div class="note err">版本不一致：决定锁定 v' + esc(it.versionMismatch.locked) + '，证据记录 v' + esc(it.versionMismatch.evidence.join('/')) + ' — 不合并展示，按未知处理。</div>';
+-    if (JT.live && JT.live.opId === it.operationId) {
+-      h += '<div class="note">' + (JT.live.error ? ('本次只读复验失败：' + esc(JT.live.error) + ' → 以下仍为上次查询结果，不更新') : ('本次只读复验于 ' + esc(U.fmtTime(JT.live.at)) + ' 完成（仅重新读取，不重发业务请求）。')) + '</div>';
+-    }
+-    h += triadHtml(it);
+-    h += decisionHtml(it);
+-    h += attemptsHtml(it);
+-    h += jobHtml(it);
+-    h += admissionHtml(it);
+-    h += '<div class="section-title">⑥ 来源与边界</div><div class="note">' +
+-      '<b>只读</b>：本页所有查询均为 GET 或只读复验（POST …/verify、POST …/probe），不写 UCC、不写 03、不写 02；刷新/复验/打开抽屉只会重新读取，<b>不会重发业务请求、不会新增作业</b>（可对比 04 侧只读复验证据与 03 作业列表）。' +
+-      '<br><b>关联规则</b>：只按完全相等的 operationId / decisionId / jobId / capability_id@version 关联；不使用近似时间或时间窗拼接；缺失字段显示「未知（未取得）」。' +
+-      '<br><b>边界</b>：03 只读模板（inventory-summary@v1/v2，simulate）与 04 隔离 UCC；不接真实外部系统、不涉及模型调用；02 真机联调时证据来自 02 <span class="mono">/api/ucc/evidence</span>，本页不修改 02 状态。' +
+-      '<br><b>缺口</b>：① UCC v1.0.1 无「决定/拒绝/尝试」列表接口，决定明细由桥接在本机 %TEMP% 内以 sqlite <span class="mono">mode=ro</span> 只读打开隔离库 resolutions 表；② 02 证据接口只记「已复验通过并派发」的操作，<b>被 UCC 拒绝而未派发的操作不在 02 证据里</b>（本页的阻断行来自样例驱动台账；真机需 02 在其证据中补 blocked 记录或由 02 运行详情查看）；③ UCC 无独立实例实体，实例以锁定 binding_ref 表示；④ 只读模板作业 receipt=null 属预期，「已取得回执」指 02 收到同步响应回执（jobId/摘要/digest）且 03 可查回同一 job。</div>';
+-    h += '</div>';
+-    return h;
+-  }
+-  function paintDrawer() {
+-    const it = item(JT.sel);
+-    if (!it) { JT.sel = null; if (ui.D) ui.closeDrawer(); return; }
+-    ui.openDrawer({ title: '联合调用详情 · ' + it.operationId, html: drawerHtml(it), onClose: function () { JT.sel = null; JT.live = null; JT.liveDec = null; } });
+-  }
+-  function repaint() {
+-    if (ui.V.menu === 'calls') ui.render({ keepScroll: true });
+-  }
+-
+-  /* ---------- 加载 ---------- */
+-  RT.load = function () {
+-    if (JT.loading) return Promise.resolve();
+-    JT.loading = true; JT.error = null; JT.detail = null;
+-    if (JT.active) repaint();
+-    const base = jtBase();
+-    /* 先只读探 /health 判模式：standalone 直接把加载交回 v1.2 原实现（不发任何联合端点请求） */
+-    return getJson(base + '/health').then(function (hres) {
+-      const mode = (hres.json && hres.json.ok) ? hres.json.mode : null;
+-      if (mode !== 'joint') {
+-        JT.loading = false;
+-        if (JT.active) { JT.active = false; JT.data = null; JT.health = null; }
+-        return origLoad();
+-      }
+-      JT.health = hres.json;
+-      return getJson(base + '/joint/trace').then(function (tres) {
+-        JT.active = true; JT.loading = false; JT.lastAt = new Date().toISOString();
+-        if (tres.status === 0) {
+-          JT.conn = 'neterr'; JT.data = null; JT.error = '桥接未连接：本次同机联合追溯未取得'; JT.detail = '请求 ' + base + ' 失败（' + (tres.neterr || '网络错误') + '）。请确认已运行 启停/start.ps1 -Mode Joint。';
+-        } else if (tres.json && tres.json.ok === false) {
+-          JT.conn = 'down'; JT.data = null; JT.error = tres.json.error || '隔离 UCC 不可达：本次同机联合追溯未取得'; JT.detail = tres.json.detail || ('HTTP ' + tres.status);
+-        } else if (!tres.json || !tres.json.ok) {
+-          JT.conn = 'neterr'; JT.data = null; JT.error = '桥接返回异常：本次同机联合追溯未取得'; JT.detail = 'HTTP ' + tres.status;
+-        } else {
+-          JT.conn = 'ok'; JT.data = tres.json;
+-        }
+-        RT.conn = (JT.conn === 'ok') ? 'ok' : (JT.conn === 'down' ? 'down' : 'neterr');
+-        RT.health = JT.health; RT.lastAt = JT.lastAt;
+-        if (JT.sel && !item(JT.sel)) { JT.sel = null; JT.live = null; if (ui.D) ui.closeDrawer(); }
+-        repaint();
+-        if (JT.sel) paintDrawer();
+-        return null;
+-      });
+-    });
+-  };
+-  A['jt-refresh'] = function () { RT.load(); };
+-  A['jt-connect'] = function () {
+-    const el = document.getElementById('jt-base');
+-    const v = (el && el.value || '').trim() || jtBase();
+-    JT.base = v.replace(/\/+$/, '');
+-    try { window.localStorage.setItem(LS_KEY, JT.base); } catch (e) { /* ignore */ }
+-    RT.load();
+-  };
+-  A['jt-q'] = function (d, el) {
+-    JT.q = el.value || '';
+-    const w = document.getElementById('jt-list-wrap'); if (w) w.innerHTML = listHtml();
+-    const c = document.getElementById('jt-count'); if (c) c.textContent = '显示 ' + filtered().length + ' / ' + items().length + ' 条';
+-  };
+-  A['jt-open'] = function (d) {
+-    if (!item(d.id)) { ui.toast('记录不存在（可能已被刷新移除）', 'err'); return; }
+-    JT.sel = d.id; JT.live = null; JT.liveDec = null;
+-    paintDrawer();
+-  };
+-  A['jt-reverify'] = function (d) {
+-    const base = jtBase();
+-    JT.live = { opId: d.id, at: new Date().toISOString(), error: null };
+-    if (JT.sel === d.id) paintDrawer();
+-    getJson(base + '/joint/op?op=' + encodeURIComponent(d.id)).then(function (r) {
+-      if (!JT.live || JT.live.opId !== d.id) return;
+-      if (!r.json || r.json.ok === false || !r.json.item) {
+-        JT.live.error = (r.json && (r.json.error || JSON.stringify(r.json.detail || ''))) || ('桥接未连接 HTTP ' + r.status + ' ' + (r.neterr || ''));
+-      } else {
+-        const fresh = r.json.item;
+-        const list = (JT.data && JT.data.items) || [];
+-        for (let i = 0; i < list.length; i++) if (list[i].operationId === fresh.operationId) { list[i] = fresh; break; }
+-        JT.lastAt = new Date().toISOString();
+-      }
+-      if (ui.V.menu === 'calls') ui.render({ keepScroll: true });
+-      if (JT.sel === d.id) paintDrawer();
+-    });
+-  };
+-  A['jt-verify-dec'] = function (d) {
+-    JT.liveDec = { id: d.id, ok: false, text: '复验中…' };
+-    paintDrawer();
+-    getJson(jtBase() + '/resolution?id=' + encodeURIComponent(d.id), { method: 'POST' }).then(function (r) {
+-      const b = r.json && r.json.body;
+-      if (r.json && r.json.ok && b) {
+-        JT.liveDec = { id: d.id, ok: true, body: b, text: 'valid=' + b.valid + ' · ' + (b.reason_code || b.reason || '—') + ' · 复验于 ' + U.fmtTime(b.checked_at) };
+-      } else {
+-        JT.liveDec = { id: d.id, ok: false, text: '复验未取得：' + ((r.json && r.json.error) || ('HTTP ' + r.status + ' ' + (r.neterr || ''))) };
+-      }
+-      paintDrawer();
+-    });
+-  };
+-
+-  /* 暴露给测试/走查 */
+-  JT.sectionHtml = sectionHtml;
+-  JT.listHtml = listHtml;
+-  JT.drawerHtml = drawerHtml;
+-  JT.load = function () { return RT.load(); };
+-
+-  /* 包装区块渲染：联合模式接管，其余沿用 v1.2 */
+-  RT.sectionHtml = function () { return JT.active ? sectionHtml() : origSection(); };
+-})();
+\ No newline at end of file
+diff --git a/00-基线/site/ucc/assets/ui-real-trace.js b/00-基线/site/ucc/assets/ui-real-trace.js
+deleted file mode 100644
+index c2944cf..0000000
+--- a/00-基线/site/ucc/assets/ui-real-trace.js
++++ /dev/null
+@@ -1,550 +0,0 @@
+-/* 统一能力中心 · v1.2 · 调用记录页「真实调用追溯」区块（只读，隔离 UCC + 本机只读测试提供方）
+- *
+- * 边界（必须如实）：
+- *  - 本区块只在「调用记录」页渲染，数据来自本机回环桥接（/bridge/*），桥接只读调用隔离 UCC 的真实接口；
+- *    隔离 UCC 与只读测试提供方都由 启停/start.ps1 在 %TEMP%\ucc-trace-v1.2\<runId>\ 里单独起，不碰正式服务/正式库。
+- *  - UCC 只「解析」不「代执行」：实际 HTTP 由调用方按 binding_ref 直连只读测试提供方；因此「实际调用」= resolve 决策 + 调用方尝试 + 真实回执。
+- *  - 缺真实回执（被拒绝、未派发、传输失败）一律显示「未取得」，不伪造；拒绝不签发 decision_id。
+- *  - 「准入记录」（UCC 版本状态 + 审计事件，按 capability_id+version 关联）回答「这个版本能不能用」，不是某一次调用。
+- *  - 不登记、不展示任何模型调用（策略/模型调用由 01 在其入口登记）；本模块不代登记、不伪造。
+- *  - file:// 离线打开时不发任何请求，只在用户点击「连接真实追溯」后才访问本机回环桥接。
+- */
+-(function () {
+-  'use strict';
+-  const U = window.UCCP;
+-  const ui = U.ui;
+-  const esc = U.esc;
+-  const A = U.actions;
+-  const LS_KEY = 'uccp.v1.bridge';
+-
+-  const RT = {
+-    conn: 'idle',          // idle | offline | loading | ok | down | neterr
+-    error: null, detail: null,
+-    health: null, data: null, stats: null,
+-    q: '', sel: null, replay: null, live: null,
+-    base: null, autoTried: false, lastAt: null
+-  };
+-  U.realTrace = RT;
+-
+-  /* ---------- 基础 ---------- */
+-  function defaultBase() {
+-    if (window.location && window.location.protocol === 'http:') return window.location.origin + '/bridge';
+-    return 'http://127.0.0.1:18832/bridge';
+-  }
+-  function baseUrl() {
+-    if (RT.base) return RT.base.replace(/\/+$/, '');
+-    try { const s = window.localStorage.getItem(LS_KEY); if (s) return s.replace(/\/+$/, ''); } catch (e) { /* ignore */ }
+-    return defaultBase();
+-  }
+-  function getJson(url, opts) {
+-    return new Promise(function (resolve) {
+-      let done = false;
+-      const timer = setTimeout(function () { if (!done) { done = true; resolve({ status: 0, json: null, neterr: '请求超时' }); } }, 15000);
+-      let p;
+-      try { p = fetch(url, Object.assign({ cache: 'no-store' }, opts || {})); }
+-      catch (e) { clearTimeout(timer); resolve({ status: 0, json: null, neterr: String(e && e.message || e) }); return; }
+-      p.then(function (r) {
+-        return r.text().then(function (t) {
+-          let j = null; try { j = JSON.parse(t); } catch (e) { /* 非 JSON */ }
+-          return { status: r.status, httpOk: r.ok, json: j };
+-        });
+-      }).then(function (res) {
+-        if (done) return; done = true; clearTimeout(timer); resolve(res);
+-      }).catch(function (e) {
+-        if (done) return; done = true; clearTimeout(timer);
+-        resolve({ status: 0, json: null, neterr: String(e && e.message || e) });
+-      });
+-    });
+-  }
+-  function items() { return (RT.data && RT.data.items) || []; }
+-  function item(id) { return items().filter(function (x) { return x.id === id; })[0] || null; }
+-  function filtered() {
+-    const q = (RT.q || '').trim().toLowerCase();
+-    if (!q) return items();
+-    return items().filter(function (it) {
+-      const parts = [it.id, it.traceId, it.capabilityId, it.capabilityName, it.version, it.providerId, it.bindingRef, it.label, it.result,
+-        it.consumer && it.consumer.module, it.consumer && it.consumer.assetId, it.consumer && it.consumer.assetVersion,
+-        it.consumer && it.consumer.nodeId, it.consumer && it.consumer.consumerId, it.receipt && it.receipt.requestId];
+-      (it.attempts || []).forEach(function (a) {
+-        parts.push(a.decisionId, a.reasonCode, a.reason, a.kind, a.receipt && a.receipt.requestId,
+-          a.decision && a.decision.decision, a.http && a.http.status);
+-      });
+-      return parts.filter(Boolean).join(' ').toLowerCase().indexOf(q) >= 0;
+-    });
+-  }
+-  function isHttp() { return window.location && window.location.protocol === 'http:'; }
+-
+-  /* ---------- 徽标 ---------- */
+-  function resBadge(result) {
+-    const map = { success: ['b-green', '成功'], blocked: ['b-red', '被阻断'], failed: ['b-red', '失败'], unknown: ['b-amber', '结果未知'] };
+-    const m = map[result] || ['b-gray', result || '—'];
+-    return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+-  }
+-  function stateBadge(state) {
+-    const map = { draft: ['b-gray', '草稿'], validated: ['b-blue', '已验证（未提交审核）'], pending_approval: ['b-amber', '待审核'], published: ['b-green', '已发布'], deprecated: ['b-gray', '已弃用（deprecated）'], disabled: ['b-red', '已停用（disabled）'], superseded: ['b-blue', '已替代'] };
+-    const m = map[state] || ['b-gray', state || '—'];
+-    return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+-  }
+-  function atkBadge(result) {
+-    const map = { success: ['b-green', '成功'], blocked: ['b-red', '被阻断'], failed: ['b-red', '失败'], unknown: ['b-amber', '结果未知'] };
+-    const m = map[result] || ['b-gray', result || '—'];
+-    return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+-  }
+-  function connBadge() {
+-    if (RT.conn === 'ok') return '<span class="badge b-green" id="rt-conn-badge">已连接 · 本次查询于 ' + esc(U.fmtTime(RT.lastAt)) + '</span>';
+-    if (RT.conn === 'loading') return '<span class="badge b-blue" id="rt-conn-badge">查询中…</span>';
+-    if (RT.conn === 'down') return '<span class="badge b-red" id="rt-conn-badge">隔离 UCC 不可达</span>';
+-    if (RT.conn === 'neterr') return '<span class="badge b-red" id="rt-conn-badge">桥接未连接</span>';
+-    if (RT.conn === 'offline') return '<span class="badge b-gray" id="rt-conn-badge">离线打开 · 未连接</span>';
+-    return '<span class="badge b-gray" id="rt-conn-badge">未连接</span>';
+-  }
+-  function receiptCell(it) {
+-    if (it.receipt && it.receipt.requestId) {
+-      return '<span class="mono">' + esc(it.receipt.requestId) + '</span>' + (it.receipt.inProviderLog === false ? ' <span class="badge b-amber">提供方日志未见</span>' : '');
+-    }
+-    return '<span class="badge b-red">未取得</span>';
+-  }
+-  function decisionCell(it) {
+-    const last = (it.attempts || [])[(it.attempts || []).length - 1];
+-    const d = last && last.decision;
+-    if (!d) return '<span class="badge b-gray">无决策响应</span>';
+-    if (d.decision === 'allow') return '<span class="badge b-green">allow · ' + esc(d.reason_code || 'OK') + '</span>';
+-    return '<span class="badge b-red">deny · ' + esc(d.reason_code || '—') + '</span>';
+-  }
+-
+-  /* ---------- 区块 HTML ---------- */
+-  function healthStrip() {
+-    const h = RT.health;
+-    let s = '<div class="row tight" style="margin-top:6px">';
+-    if (h && h.ucc) {
+-      s += '<span class="badge ' + (h.ucc.reachable ? 'b-green' : 'b-red') + '">隔离 UCC ' + (h.ucc.reachable ? '可达' : '不可达') + ' · ' + esc(h.ucc.base) + ' · v' + esc(h.ucc.version || '—') + '</span>';
+-    }
+-    if (h && h.provider) {
+-      s += '<span class="badge ' + (h.provider.reachable ? 'b-green' : 'b-amber') + '">只读测试提供方 ' + (h.provider.reachable ? '可达' : '不可达') + ' · 请求日志 ' + esc(h.provider.logLines) + ' 行</span>';
+-    }
+-    if (h && h.auditChain) {
+-      const b = h.auditChain.body;
+-      if (b) s += '<span class="badge ' + (b.valid ? 'b-green' : 'b-red') + '">UCC 审计链自检 ' + (b.valid ? '通过' : '异常') + ' · ' + esc(b.count) + ' 条</span>';
+-    }
+-    if (RT.data) s += '<span class="badge b-blue">真实操作 ' + esc(items().length) + ' 条 · 台账共 ' + esc(RT.data.total) + ' 条</span>';
+-    s += '</div>';
+-    return s;
+-  }
+-  function listHtml() {
+-    if (RT.conn === 'loading') return '<div class="empty">正在向本机回环桥接查询隔离 UCC 的真实记录…</div>';
+-    if (RT.conn !== 'ok') return '';
+-    if (!items().length) return '<div class="empty">查询成功，但本次隔离运行的真实调用台账为空（不显示模拟数据代替）。</div>';
+-    const list = filtered();
+-    if (!list.length) return '<div class="empty">没有匹配「' + esc(RT.q) + '」的记录。可按操作号 / 决策号 / 能力标识 / 版本 / 提供方 / 回执号过滤。</div>';
+-    return '<div class="table-wrap"><table class="table" id="rt-table"><thead><tr><th>时间</th><th>操作号</th><th>能力及版本</th><th>提供方 · 绑定地址（实例）</th><th>决策</th><th>尝试</th><th>结果</th><th>真实回执</th></tr></thead><tbody>' +
+-      list.map(function (it) {
+-        const att = it.attempts || [];
+-        return '<tr class="clickable" data-act="rt-open" data-id="' + esc(it.id) + '">' +
+-          '<td>' + esc(U.fmtTime(it.at)) + '</td>' +
+-          '<td><span class="mono">' + esc(it.id) + '</span><br><span class="small muted">' + esc(it.label || '') + '</span></td>' +
+-          '<td>' + esc(it.capabilityName || '') + '<br><span class="mono small">' + esc(it.capabilityId) + '@' + esc(it.version) + '</span></td>' +
+-          '<td><span class="mono small">' + esc(it.providerId) + '</span><br><span class="mono small muted">' + esc(it.bindingRef) + '</span></td>' +
+-          '<td>' + decisionCell(it) + '</td>' +
+-          '<td>' + att.length + ' 次' + (it.failedAttempts ? ' <span class="badge b-amber">含失败</span>' : '') + '</td>' +
+-          '<td>' + resBadge(it.result) + '</td>' +
+-          '<td>' + receiptCell(it) + '</td></tr>';
+-      }).join('') + '</tbody></table></div>';
+-  }
+-  function sectionHtml() {
+-    let h = '<div id="rt-section" style="margin-bottom:14px">';
+-    h += '<div class="section-title">真实调用追溯 · 隔离 UCC（只读）</div>';
+-    h += '<div class="row">' + '<span class="badge b-amber">真实记录 · 隔离环境</span>' + connBadge() +
+-      '<span class="spacer" style="flex:1"></span>' +
+-      '<button class="btn small primary" data-act="rt-refresh">查询 / 刷新真实审计</button></div>';
+-    if (RT.conn === 'idle' || RT.conn === 'offline') {
+-      h += '<div class="note" id="rt-hint">当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。' +
+-        '要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（默认本机回环桥接 <span class="mono">http://127.0.0.1:18832/bridge</span>）。</div>';
+-    }
+-    if (RT.conn === 'loading') h += '<div class="note">正在查询隔离 UCC…（只读：/v1/audit-events · /v1/audit-events/verify · /v1/capabilities/…/versions/… · /v1/resolutions/…/verify）</div>';
+-    if (RT.conn === 'down' || RT.conn === 'neterr') {
+-      h += '<div class="note err" id="rt-error"><b>' + esc(RT.error || '本次真实审计未取得') + '</b>' +
+-        (RT.detail ? '<br><span class="small">' + esc(RT.detail) + '</span>' : '') +
+-        '<br><span class="small">本次查询失败后列表已清空：不显示旧值或模拟数据冒充当前结果。</span></div>';
+-    }
+-    if (RT.conn === 'ok') {
+-      h += healthStrip();
+-      if (RT.data && RT.data.errors && RT.data.errors.length) {
+-        h += '<div class="note warn" style="margin-top:6px">部分实时查询有错误：' + esc(RT.data.errors.join('；')) + '</div>';
+-      }
+-      h += '<div class="filters" style="margin-top:8px">' +
+-        '<label class="field" style="min-width:280px"><span>按关联标识过滤（操作号 / 决策号 / 能力标识 / 版本 / 提供方 / 回执号）</span>' +
+-        '<input class="input" id="rt-q" data-oninput="rt-q" value="' + esc(RT.q) + '" placeholder="例如 dec_… / cap_… / req_… / 弃用-blocked"></label>' +
+-        '<span class="small muted" id="rt-count" style="align-self:flex-end;padding-bottom:6px">显示 ' + filtered().length + ' / ' + items().length + ' 条</span></div>';
+-    }
+-    if (RT.conn !== 'ok' || !isHttp()) {
+-      h += '<div class="row" style="margin-top:8px"><label class="field" style="min-width:320px"><span>本机回环桥接地址</span>' +
+-        '<input class="input mono" id="rt-base" value="' + esc(baseUrl()) + '" placeholder="http://127.0.0.1:18832/bridge"></label>' +
+-        '<button class="btn small" data-act="rt-connect" style="align-self:flex-end;margin-bottom:1px">连接真实追溯</button></div>';
+-    }
+-    h += '<div id="rt-list-wrap" style="margin-top:8px">' + listHtml() + '</div>';
+-    h += '<div class="note small" style="margin-top:8px">来源：隔离 UCC（只读基线 ucc-v1.0.1）解析决定 + 调用方按 <span class="mono">binding_ref</span> 对<b>本机只读测试提供方</b>发起的真实 GET；' +
+-      'UCC 只解析不代执行。<b>不含任何模型调用</b>（策略/模型调用由 01 在其入口登记，本模块不代登记）。点任意一行看「准入记录 vs 实际调用」。</div>';
+-    h += '</div>';
+-    return h;
+-  }
+-
+-  /* ---------- 查询 ---------- */
+-  function refreshUI(opts) {
+-    opts = opts || {};
+-    if (ui.V.menu === 'calls' && !opts.onlyList) ui.render({ keepScroll: true });
+-    else if (ui.V.menu === 'calls') repaintList();
+-    if (RT.sel && ui.D) paintDrawer();
+-  }
+-  function repaintList() {
+-    const w = document.getElementById('rt-list-wrap');
+-    if (w) w.innerHTML = listHtml();
+-    const c = document.getElementById('rt-count');
+-    if (c) c.textContent = '显示 ' + filtered().length + ' / ' + items().length + ' 条';
+-  }
+-  RT.load = function () {
+-    if (RT.conn === 'loading') return Promise.resolve();
+-    RT.conn = 'loading'; RT.error = null; RT.detail = null; RT.replay = null; RT.live = null;
+-    refreshUI();
+-    const base = baseUrl();
+-    /* 先 health（会向只读测试提供方发一次 GET /health，只读健康探测）与 trace，再读桥接本地计数器：
+-       这样 RT.stats 的日志行数包含本次 health 探测，回放后核验才有可比基线。 */
+-    return Promise.all([
+-      getJson(base + '/health'),
+-      getJson(base + '/trace')
+-    ]).then(function (rs) {
+-      const hres = rs[0], tres = rs[1];
+-      RT.lastAt = new Date().toISOString();
+-      if (tres.status === 0) {
+-        RT.conn = 'neterr'; RT.data = null; RT.health = null; RT.stats = null;
+-        RT.error = '桥接未连接：本次真实审计未取得';
+-        RT.detail = '请求 ' + base + ' 失败（' + (tres.neterr || '网络错误') + '）。请确认已运行 启停/start.ps1（回环桥接 127.0.0.1:18832）。';
+-      } else if (tres.json && tres.json.ok === false) {
+-        RT.conn = 'down'; RT.data = null; RT.health = null; RT.stats = null;
+-        RT.error = tres.json.error || '隔离 UCC 不可达：本次真实审计未取得';
+-        RT.detail = tres.json.detail || ('HTTP ' + tres.status);
+-      } else if (!tres.json || !tres.json.ok) {
+-        RT.conn = 'neterr'; RT.data = null; RT.health = null; RT.stats = null;
+-        RT.error = '桥接返回异常：本次真实审计未取得';
+-        RT.detail = 'HTTP ' + tres.status;
+-      } else {
+-        RT.conn = 'ok';
+-        RT.data = tres.json;
+-        RT.health = (hres.json && hres.json.ok) ? hres.json : null;
+-      }
+-      if (RT.conn !== 'ok') return null;
+-      return getJson(base + '/stats').then(function (sres) { RT.stats = (sres.json && sres.json.ok) ? sres.json : null; });
+-    }).then(function () { refreshUI(); });
+-  };
+-
+-  /* ---------- 抽屉：真实调用详情 ---------- */
+-  function brief(obj, n) {
+-    let s = '';
+-    try { s = JSON.stringify(obj); } catch (e) { s = String(obj); }
+-    if (!s) return '';
+-    return s.length > (n || 160) ? s.slice(0, n || 160) + '…' : s;
+-  }
+-  function diffBrief(e) {
+-    const d = e.diff || {};
+-    switch (e.action) {
+-      case 'capability.probed': return '探测 ' + (d.result || '—') + ' · http ' + (d.http_status === null || d.http_status === undefined ? '—' : d.http_status) + ' · ' + (d.latency_ms !== undefined ? d.latency_ms + ' ms' : '—');
+-      case 'capability.validated': return '校验 valid=' + d.valid + ' · 错误 ' + ((d.errors || []).length) + ' 条';
+-      case 'capability.validation_failed': return '校验失败 · 错误 ' + ((d.errors || []).length) + ' 条';
+-      case 'capability.created': return '创建草稿 · ' + (d.type || '') + '/' + (d.effect || '') + ' · 契约摘要 ' + String(d.contract_digest || '').slice(0, 12) + '…';
+-      case 'capability.published':
+-      case 'capability.disabled':
+-      case 'capability.deprecated':
+-      case 'capability.review_submitted':
+-      case 'capability.review_rejected': return (d.from_state || '—') + ' → ' + (d.to_state || '—') + ' · revision ' + (d.revision === undefined ? '—' : d.revision) + (d.revocation_seq ? ' · 撤销序号 ' + d.revocation_seq : '');
+-      case 'references.synced': return 'sync_seq ' + d.sync_seq + ' · 引用 ' + d.count + ' 条 · 新增 ' + brief(d.added, 80);
+-      default: return brief(d, 120);
+-    }
+-  }
+-  function auditTable(ev) {
+-    const list = (ev && ev.items) || [];
+-    if (!ev || !ev.ok) return '<div class="note err">真实审计事件未取得：' + esc(ev && ev.error ? brief(ev.error, 160) : '（查询失败）') + '</div>';
+-    if (!list.length) return '<div class="empty small">该能力版本没有审计事件</div>';
+-    return '<div class="table-wrap"><table class="table" id="rt-audit-table"><thead><tr><th>序号</th><th>时间</th><th>动作</th><th>操作者</th><th>摘要</th></tr></thead><tbody>' +
+-      list.map(function (e) {
+-        const actor = (e.actor && (e.actor.principal_id + ' / ' + ((e.actor.roles || []).join('+'))) ) || '—';
+-        return '<tr><td>' + esc(e.seq) + '</td><td>' + esc(U.fmtTime(e.occurred_at || e.at)) + '</td><td class="mono small">' + esc(e.action) + '</td>' +
+-          '<td class="small">' + esc(actor) + '</td><td class="small">' + esc(diffBrief(e)) + '</td></tr>';
+-      }).join('') + '</tbody></table></div>';
+-  }
+-  function admissionHtml(it) {
+-    const live = (RT.live && RT.live.opId === it.id) ? RT.live : null;
+-    let h = '';
+-    if (live && live.error) {
+-      h += '<div class="note err">按标识重新实查失败：' + esc(live.error) + '（本次未取得，不显示旧值代替）</div>';
+-    }
+-    const src = live ? live : (it.live || {});
+-    const ver = src.version;
+-    const ev = src.auditEvents;
+-    h += '<div class="card tight" id="rt-admission">';
+-    h += '<div class="small muted">实时来源：只读查询隔离 UCC · ' + esc(src.queriedAt ? U.fmtTime(src.queriedAt) : (RT.lastAt || '')) + (live ? '（按标识重新实查）' : '（本次加载时查询）') + '</div>';
+-    if (!ver) {
+-      h += '<div class="note err" style="margin-top:6px">版本记录未取得（隔离 UCC 未返回）</div>';
+-    } else if (!ver.ok || !ver.body) {
+-      h += '<div class="note err" style="margin-top:6px">版本记录未取得：HTTP ' + esc(ver.httpStatus) + ' ' + esc(brief(ver.error, 140)) + '</div>';
+-    } else {
+-      const b = ver.body, v = b.validation || {};
+-      h += '<div class="row tight" style="margin-top:6px">' + stateBadge(b.state) + '<span class="badge b-gray">revision ' + esc(b.revision) + '</span>' +
+-        '<span class="badge b-gray">只读能力 · effect=' + esc((b.definition && b.definition.effect) || '—') + '</span>' +
+-        '<span class="small muted">发布 ' + esc(U.fmtTime(b.published_at)) + (b.disabled_at ? ' · 停用 ' + esc(U.fmtTime(b.disabled_at)) : '') + '</span></div>';
+-      h += '<div class="kv" style="margin-top:6px">' +
+-        '<dt>能力版本</dt><dd>' + esc(b.capability_id) + '@' + esc(b.version) + ' · ' + esc((b.definition && b.definition.name) || '') + '</dd>' +
+-        '<dt>契约摘要</dt><dd class="mono small">' + esc(b.contract_digest) + '</dd>' +
+-        '<dt>准入校验</dt><dd>' + esc(v.validation_state || '—') +
+-        ' · 结构校验 ' + esc((v.structural || {}).status || '—') + (v.structural && v.structural.observed_at ? '（' + esc(U.fmtTime(v.structural.observed_at)) + '）' : '') +
+-        ' · 只读探测 ' + esc((v.readonly_probe || {}).status || '—') + (v.readonly_probe && v.readonly_probe.observed_at ? '（' + esc(U.fmtTime(v.readonly_probe.observed_at)) + '）' : '') +
+-        (v.readonly_probe && v.readonly_probe.expires_at ? ' · 探测有效期至 ' + esc(U.fmtTime(v.readonly_probe.expires_at)) : '') + '</dd>' +
+-        '<dt>连通状态</dt><dd>' + esc(v.connectivity || '—') + (v.readonly_probe && v.readonly_probe.failure_reason ? ' · 最近失败：' + esc(v.readonly_probe.failure_reason) : '') + '</dd>' +
+-        '</div>';
+-    }
+-    h += '<div class="small muted" style="margin-top:8px">审计事件（按 capability_id + version 关联：GET /v1/audit-events?object_type=capability&amp;object_id=' + esc(it.capabilityId) + '&amp;object_version=' + esc(it.version) + '）</div>';
+-    h += auditTable(ev);
+-    h += '<div class="row" style="margin-top:8px"><button class="btn small" data-act="rt-live" data-id="' + esc(it.id) + '">按标识重新实查（版本 / 审计 / 决议复验）</button>' +
+-      '<span class="small muted">仅只读查询；不签发、不写入。</span></div>';
+-    h += '</div>';
+-    return h;
+-  }
+-  function verifyNowHtml(a) {
+-    const lv = a.liveVerify;
+-    if (!lv) return '';
+-    if (!lv.ok || !lv.body) return '<div class="small">决议当前复验：<span class="badge b-amber">未取得</span> <span class="small muted">HTTP ' + esc(lv.httpStatus) + '</span></div>';
+-    const b = lv.body;
+-    return '<div class="small">决议当前复验：' + (b.valid ? '<span class="badge b-green">仍有效 · ' + esc(b.reason_code || 'OK') + '</span>' : '<span class="badge b-red">已不可用 · ' + esc(b.reason_code || '—') + '</span>') +
+-      ' <span class="small muted">' + esc(b.reason || '') + ' · 复验于 ' + esc(U.fmtTime(b.checked_at || '')) + '（这是查询时刻的结果：决定有 TTL，且受之后停用/撤销影响，与调用当时是否成功无关）</span></div>';
+-  }
+-  function attemptCard(it, a) {
+-    const cls = a.result === 'success' ? 'ok' : (a.result === 'blocked' || a.result === 'failed' ? 'bad' : 'warn');
+-    const d = a.decision || {};
+-    let h = '<div class="attempt ' + cls + '" data-attempt="' + esc(a.n) + '">';
+-    h += '<div class="row tight"><span class="badge b-gray">attempt ' + esc(a.n) + '</span>' + atkBadge(a.result) +
+-      (a.dispatched ? '<span class="badge b-blue">已派发真实 HTTP</span>' : '<span class="badge b-red">未派发</span>') +
+-      (a.httpStatus ? '<span class="badge b-gray">HTTP ' + esc(a.httpStatus) + '</span>' : '') +
+-      (a.reasonCode ? '<span class="badge ' + (a.reasonCode === 'OK' ? 'b-green' : 'b-red') + '">' + esc(a.reasonCode) + '</span>' : '') +
+-      '<span class="small muted">' + esc(U.fmtTime(a.at)) + ' · ' + esc(a.kind || '') + '</span></div>';
+-    /* 1) 解析决定 resolve */
+-    h += '<div class="small" style="margin-top:6px"><b>resolve</b>：' +
+-      (a.decisionHttpStatus && a.decisionHttpStatus !== 200 ? 'HTTP ' + esc(a.decisionHttpStatus) + ' ' : '') +
+-      (d.decision === 'allow'
+-        ? '<span class="badge b-green">allow</span> ' + esc(d.reason_code || 'OK') + ' ' + esc(d.reason || '') + ' · <span class="mono">决定号 ' + esc(a.decisionId || d.decision_id || '—') + '</span>' + (d.expires_at ? ' · 有效至 ' + esc(U.fmtTime(d.expires_at)) : '')
+-        : (d.decision === 'deny'
+-          ? '<span class="badge b-red">deny</span> ' + esc(d.reason_code || '—') + ' ' + esc(d.reason || '') + ' · <span class="muted">拒绝不签发 decision_id（无决定号）</span>'
+-          : '无决策响应')) + '</div>';
+-    /* 2) 当时复验 verify */
+-    if (a.verify) {
+-      if (a.verify.valid === true) h += '<div class="small"><b>verify（当时）</b>：<span class="badge b-green">有效 · ' + esc(a.verify.reason_code || 'OK') + '</span> ' + esc(a.verify.reason || '') + ' · ' + esc(U.fmtTime(a.verify.checked_at || '')) + '</div>';
+-      else if (a.verify.valid === false) h += '<div class="small"><b>verify（当时）</b>：<span class="badge b-red">无效 · ' + esc(a.verify.reason_code || '—') + '</span> ' + esc(a.verify.reason || '') + '</div>';
+-      else h += '<div class="small"><b>verify（当时）</b>：未取得 ' + esc(brief(a.verify, 120)) + '</div>';
+-    }
+-    /* 3) 探测（重试时重新探测） */
+-    if (a.probe) {
+-      h += '<div class="small"><b>只读探测</b>：' + (a.probe.status === 'success' ? '<span class="badge b-green">成功</span>' : '<span class="badge b-red">失败</span>') +
+-        ' · http ' + esc(a.probe.http_status === null || a.probe.http_status === undefined ? '—' : a.probe.http_status) + (a.probe.connectivity ? ' · 连通性 ' + esc(a.probe.connectivity) : '') +
+-        (a.probe.failure_reason ? ' · ' + esc(a.probe.failure_reason) : '') + (a.probe.evidence_id ? ' · 证据 <span class="mono">' + esc(a.probe.evidence_id) + '</span>' : '') + '</div>';
+-    }
+-    /* 4) 实际 HTTP（仅派发时） */
+-    if (a.http && a.http.dispatched) {
+-      h += '<div class="small"><b>实际目标</b>：<span class="mono">' + esc(a.http.method) + ' ' + esc(a.http.url) + '</span></div>';
+-      if (a.http.status) {
+-        const r = a.http.response || {};
+-        h += '<div class="small">HTTP 响应：<b>' + esc(a.http.status) + '</b> · ' + esc(a.http.duration_ms) + ' ms' +
+-          (r.request_id ? ' · <span class="mono">' + esc(r.request_id) + '</span>' : '') +
+-          (r.available !== undefined ? ' · available ' + esc(r.available) + esc(r.unit || '') + '（on_hand ' + esc(r.on_hand) + ' / reserved ' + esc(r.reserved) + '）' : '') +
+-          (r.source_version ? ' · 来源版本 ' + esc(r.source_version) : '') + '</div>';
+-      } else {
+-        h += '<div class="small">HTTP 响应：<span class="badge b-red">无响应</span> ' + esc(a.http.transport_error || '') + '（' + esc(a.http.duration_ms) + ' ms）</div>';
+-      }
+-    } else {
+-      h += '<div class="small">实际目标：<span class="muted">未派发（被阻断，未向提供方发请求）</span></div>';
+-    }
+-    /* 5) 回执 */
+-    if (a.receipt && a.receipt.requestId) {
+-      h += '<div class="small"><b>回执</b>：<span class="mono">' + esc(a.receipt.requestId) + '</span> · ' + esc(U.fmtTime(a.receipt.servedAt)) +
+-        ' · ' + (a.receipt.inProviderLog ? '<span class="badge b-green">提供方请求日志中已找到</span>' : '<span class="badge b-amber">提供方请求日志中未见该回执号</span>') + '</div>';
+-    } else {
+-      h += '<div class="small"><b>回执</b>：<span class="badge b-red">未取得</span> <span class="small muted">（' + (a.result === 'blocked' ? '未派发，没有回执' : '传输失败，未取得回执') + '；不伪造回执号）</span></div>';
+-    }
+-    h += '<div class="small">原因：' + esc(a.reason || '—') + '</div>';
+-    h += verifyNowHtml(a);
+-    h += '</div>';
+-    return h;
+-  }
+-  function replayHtml(it) {
+-    const rep = RT.replay && RT.replay.opId === it.id ? RT.replay : null;
+-    let h = '<div class="row"><button class="btn" data-act="rt-replay" data-id="' + esc(it.id) + '">历史回放（只读快照）</button>' +
+-      '<span class="small muted">回放在点击当时把本条记录冻结为页面内快照；回放期间不调用桥接、不访问 UCC、不请求提供方。</span></div>';
+-    if (!rep) return h;
+-    const s = rep.snap;
+-    h += '<div class="card tight" id="rt-replay-card">';
+-    h += '<div class="small muted">快照冻结于 ' + esc(U.fmtTime(rep.at)) + '（此后 UCC/提供方的现值变化不会改变这里）</div>';
+-    h += '<div class="kv" style="margin-top:6px"><dt>操作号</dt><dd class="mono">' + esc(s.id) + ' · ' + esc(s.label || '') + '</dd>' +
+-      '<dt>能力版本（当时）</dt><dd>' + esc(s.capabilityName || '') + ' · ' + esc(s.capabilityId) + '@' + esc(s.version) + '</dd>' +
+-      '<dt>提供方 · 绑定（当时）</dt><dd class="mono small">' + esc(s.providerId) + ' · ' + esc(s.bindingRef) + '</dd>' +
+-      '<dt>结果（当时）</dt><dd>' + resBadge(s.result) + ' · 尝试 ' + esc(s.attempts.length) + ' 次</dd>' +
+-      '<dt>真实回执（当时）</dt><dd>' + (s.receipt ? '<span class="mono">' + esc(s.receipt.requestId) + '</span>' : '<span class="badge b-red">未取得</span>') + '</dd></div>';
+-    h += '<div style="margin-top:6px">' + s.attempts.map(function (a) {
+-      return '<div class="small">attempt ' + esc(a.n) + ' · ' + atkBadge(a.result) + ' · ' + esc(a.reasonCode || '—') + (a.dispatched ? ' · 已派发' : ' · 未派发') +
+-        ' · 回执 ' + (a.receipt ? '<span class="mono">' + esc(a.receipt.requestId) + '</span>' : '未取得') + '</div>';
+-    }).join('') + '</div>';
+-    h += '<div class="note ok" style="margin-top:8px" id="rt-replay-note">回放不重新调用：本次回放未向 UCC、桥接或提供方发起任何请求，也未重新执行任何动作；以上只读点击时冻结的快照（含当时的拒绝原因与回执），不取现值。</div>';
+-    /* 回放后核验：读取桥接本地计数器（/bridge/stats 只读本地文件与计数，不访问 UCC/提供方） */
+-    const chk = rep.check;
+-    if (!chk) {
+-      h += '<div class="row" style="margin-top:6px"><button class="btn small" data-act="rt-replay-check" data-id="' + esc(it.id) + '">核验未重调（读桥接本地计数器）</button>' +
+-        '<span class="small muted">只读 /bridge/stats：不改 UCC、不请求提供方。</span></div>';
+-    } else if (chk.error) {
+-      h += '<div class="note err" style="margin-top:6px">核验未取得：' + esc(chk.error) + '</div>';
+-    } else {
+-      const b0 = chk.before || {}, b1 = chk.after || {};
+-      const same = (b0.trace === b1.trace) && (b0.providerLogLines === b1.providerLogLines) && (b0.ledgerCount === b1.ledgerCount);
+-      h += '<div class="note ' + (same ? 'ok' : 'err') + '" style="margin-top:6px" id="rt-replay-check">核验（' + esc(U.fmtTime(chk.at)) + '）：桥接 /bridge/trace 计数 ' + esc(b0.trace) + ' → ' + esc(b1.trace) +
+-        '；提供方请求日志行数 ' + esc(b0.providerLogLines) + ' → ' + esc(b1.providerLogLines) + '；台账条数 ' + esc(b0.ledgerCount) + ' → ' + esc(b1.ledgerCount) +
+-        ' → ' + (same ? '一致：回放未产生新的调用或查询' : '不一致：回放期间有新的请求发生，请复核') + '</div>';
+-    }
+-    h += '</div>';
+-    return h;
+-  }
+-  function drawerHtml(it) {
+-    let h = '<div class="stack">';
+-    /* 头部 */
+-    h += '<div class="card tight"><div class="row">' + resBadge(it.result) + '<span class="badge b-amber">真实 · 隔离环境</span>' +
+-      (it.attemptCount > 1 ? '<span class="badge b-blue">同一操作 ' + esc(it.attemptCount) + ' 次尝试</span>' : '') +
+-      '<span class="badge b-gray">trace ' + esc(it.traceId) + '</span>' +
+-      '<span class="small muted">' + esc(U.fmtTime(it.at)) + ' · 耗时 ' + esc(ui.fmtDur(it.durationMs)) + '</span></div>' +
+-      '<div class="small" style="margin-top:6px">' + esc(it.note || '') + '</div></div>';
+-
+-    /* ① 标识 */
+-    h += '<div class="section-title">① 关联标识（一次逻辑调用一行）</div><div class="card tight"><div class="kv">' +
+-      '<dt>操作号</dt><dd class="mono">' + esc(it.id) + '</dd>' +
+-      '<dt>能力及版本</dt><dd>' + esc(it.capabilityName || '') + ' · <span class="mono">' + esc(it.capabilityId) + '@' + esc(it.version) + '</span></dd>' +
+-      '<dt>契约摘要</dt><dd class="mono small">' + esc(it.contractDigest || '—') + '</dd>' +
+-      '<dt>提供方 · 实例</dt><dd><span class="mono">' + esc(it.providerId) + '</span> · 绑定地址 <span class="mono small">' + esc(it.bindingRef) + '</span><br><span class="small muted">真实 UCC 没有独立的“实例”实体：这里以 provider_id + binding_ref（能力版本里登记的探测/绑定地址）表示实际目标；本次真实 HTTP 的 /inventory/stock 由调用方按同一主机端口推导。</span></dd>' +
+-      '<dt>引用方</dt><dd>' + esc(it.consumer.module) + ' · ' + esc(it.consumer.assetType) + '「' + esc(it.consumer.assetId) + '」' + esc(it.consumer.assetVersion) + ' · 节点 <span class="mono">' + esc(it.consumer.nodeId) + '</span><br><span class="small muted">消费方 ' + esc(it.consumer.consumerId) + ' · 凭证主体 ' + esc(it.consumer.principalId) + ' · mode=' + esc(it.consumer.resolveMode) + ' env=' + esc(it.consumer.env) + '</span></dd>' +
+-      '<dt>目的</dt><dd class="small">' + esc(it.consumer.purpose || '—') + '</dd>' +
+-      '<dt>参数</dt><dd class="mono small">' + esc(brief(it.params, 160)) + '</dd>' +
+-      '</div></div>';
+-
+-    /* ② 准入记录 */
+-    h += '<div class="section-title">② 准入记录（UCC 真实，只读）</div>' +
+-      '<div class="note" style="margin-bottom:6px">回答「<b>这个能力版本能不能用、经过哪些准入动作</b>」。按 capability_id + version 关联，<b>不是某一次调用</b>；与下面 ③「实际调用」分开看。</div>' +
+-      admissionHtml(it);
+-
+-    /* ③ 实际调用 */
+-    h += '<div class="section-title">③ 实际调用（每次尝试一条：决策 → 复验 → 目标 → 结果 → 回执）</div>' +
+-      '<div class="note" style="margin-bottom:6px">同一次逻辑调用的多次尝试都在这一条记录下；被拒绝的尝试<b>未派发</b>、无回执，页面只显示「未取得」。</div>';
+-    (it.attempts || []).forEach(function (a) { h += attemptCard(it, a); });
+-
+-    /* ④ 回放 */
+-    h += '<div class="section-title">④ 历史回放（只读快照，不重调）</div>' + replayHtml(it);
+-
+-    /* ⑤ 边界 */
+-    h += '<div class="section-title">⑤ 边界说明</div><div class="note">' +
+-      '<b>真实部分</b>：隔离 UCC 的版本/审计/解析/复验接口为真实调用；实际 HTTP 为本机只读测试提供方（GET /inventory/stock）真实回执；回执号已与提供方请求日志核对。' +
+-      '<br><b>不含任何模型调用</b>：策略/模型调用由 01 在其入口登记，本模块不登记、不代登记、不伪造；也不含任何外部系统写入、生产库或正式服务。' +
+-      '<br><b>不做空跳转</b>：真实能力的页面在 UCC 管理台（正式服务，本次不改不连）；本原型的「能力管理 / 提供方管理」只展示浏览器本地模拟数据，与本条真实记录不是同一数据源，因此这里不提供跳到模拟详情的按钮。' +
+-      '<br><b>缺口</b>：UCC v1.0.1 没有「决议/拒绝/尝试」查询接口，resolve 与 deny 也不写审计事件（审计只记录准入与引用）；本页的尝试与拒绝原因来自调用方台账（ledger.jsonl，只记录摘要与脱敏字段），决议复验是只读接口。</div>';
+-    h += '</div>';
+-    return h;
+-  }
+-  function paintDrawer() {
+-    const it = item(RT.sel);
+-    if (!it) { RT.sel = null; if (ui.D) ui.closeDrawer(); return; }
+-    ui.openDrawer({
+-      title: '真实调用详情 · ' + it.id + '（隔离 UCC）',
+-      html: drawerHtml(it),
+-      onClose: function () { RT.sel = null; RT.replay = null; RT.live = null; }
+-    });
+-  }
+-
+-  /* ---------- 动作 ---------- */
+-  A['rt-refresh'] = function () { RT.load(); };
+-  A['rt-connect'] = function () {
+-    const el = document.getElementById('rt-base');
+-    const v = (el && el.value || '').trim() || defaultBase();
+-    RT.base = v.replace(/\/+$/, '');
+-    try { window.localStorage.setItem(LS_KEY, RT.base); } catch (e) { /* ignore */ }
+-    RT.load();
+-  };
+-  A['rt-q'] = function (d, el) { RT.q = el.value; repaintList(); };
+-  A['rt-open'] = function (d) {
+-    if (!item(d.id)) { ui.toast('记录不存在（可能已被刷新移除）', 'err'); return; }
+-    RT.sel = d.id; RT.replay = null; RT.live = null;
+-    paintDrawer();
+-  };
+-  A['rt-replay'] = function (d) {
+-    const it = item(d.id);
+-    if (!it) { ui.toast('记录不存在', 'err'); return; }
+-    /* 只读点击时冻结在页面内的快照；此处不发任何请求 */
+-    RT.replay = { opId: it.id, at: new Date().toISOString(), snap: JSON.parse(JSON.stringify(it)), check: null };
+-    RT.live = null;
+-    paintDrawer();
+-  };
+-  A['rt-replay-check'] = function (d) {
+-    const rep = RT.replay;
+-    if (!rep || rep.opId !== d.id) return;
+-    const before = (RT.stats && RT.stats.counters) ? { trace: RT.stats.counters.trace || 0, providerLogLines: RT.stats.providerLogLines, ledgerCount: RT.stats.ledgerCount } : null;
+-    getJson(baseUrl() + '/stats').then(function (r) {
+-      if (!r.json || !r.json.ok) { rep.check = { at: new Date().toISOString(), error: 'HTTP ' + r.status + ' ' + (r.neterr || '') }; }
+-      else {
+-        rep.check = { at: new Date().toISOString(), before: before, after: { trace: (r.json.counters && r.json.counters.trace) || 0, providerLogLines: r.json.providerLogLines, ledgerCount: r.json.ledgerCount } };
+-        if (!before) rep.check.error = '回放前没有取到桥接计数器基线（回放前需先有一次成功的查询）';
+-      }
+-      if (RT.sel === d.id) paintDrawer();
+-    });
+-  };
+-  A['rt-live'] = function (d) {
+-    const it = item(d.id);
+-    if (!it) return;
+-    RT.live = { opId: it.id, queriedAt: new Date().toISOString() };
+-    paintDrawer();
+-    const base = baseUrl();
+-    const q1 = '/version?capability_id=' + encodeURIComponent(it.capabilityId) + '&version=' + encodeURIComponent(it.version);
+-    const q2 = '/audit?capability_id=' + encodeURIComponent(it.capabilityId) + '&version=' + encodeURIComponent(it.version) + '&limit=200';
+-    const dids = (it.attempts || []).map(function (a) { return a.decisionId; }).filter(Boolean);
+-    const ps = [getJson(base + q1), getJson(base + q2)].concat(dids.map(function (id) { return getJson(base + '/resolution?id=' + encodeURIComponent(id), { method: 'POST' }); }));
+-    Promise.all(ps).then(function (rs) {
+-      if (!RT.live || RT.live.opId !== it.id) return;
+-      const out = { opId: it.id, queriedAt: new Date().toISOString(), source: 'live-recheck', verifies: {} };
+-      const vr = rs[0], ar = rs[1];
+-      if (vr.status === 0 || (vr.json && vr.json.ok === false)) out.error = (vr.json && vr.json.error) || ('桥接未连接：' + (vr.neterr || ''));
+-      else out.version = { ok: !!(vr.json && vr.json.ok), httpStatus: vr.json && vr.json.httpStatus, body: vr.json && vr.json.body, error: vr.json && vr.json.error };
+-      if (ar.json && ar.json.ok) out.auditEvents = { ok: true, httpStatus: ar.json.httpStatus, items: (ar.json.body && ar.json.body.items) || [] };
+-      else out.auditEvents = { ok: false, httpStatus: ar.json && ar.json.httpStatus, error: ar.json && ar.json.error || ('HTTP ' + ar.status) };
+-      dids.forEach(function (id, i) {
+-        const rr = rs[2 + i];
+-        out.verifies[id] = { ok: !!(rr.json && rr.json.ok), httpStatus: rr.json && rr.json.httpStatus, body: rr.json && rr.json.body, error: rr.json && rr.json.error };
+-        it.attempts.forEach(function (a) { if (a.decisionId === id) a.liveVerify = out.verifies[id]; });
+-      });
+-      RT.live = out;
+-      if (RT.sel === it.id) { if (ui.V.menu === 'calls') ui.render({ keepScroll: true }); paintDrawer(); }
+-    });
+-  };
+-
+-  /* ---------- 渲染挂接（由 ui-calls.js 调用） ---------- */
+-  RT.sectionHtml = sectionHtml;
+-  RT.afterRender = function () {
+-    if (RT.sel && !ui.D) { RT.sel = null; RT.replay = null; RT.live = null; }
+-    if (isHttp() && !RT.autoTried && RT.conn === 'idle') {
+-      RT.autoTried = true;
+-      setTimeout(function () { RT.load(); }, 0);
+-    } else if (!isHttp() && RT.conn === 'idle') {
+-      RT.conn = 'offline';
+-      const b = document.getElementById('rt-conn-badge');
+-      if (b) { b.className = 'badge b-gray'; b.textContent = '离线打开 · 未连接'; }
+-      if (!document.getElementById('rt-hint')) {
+-        const sec = document.getElementById('rt-section');
+-        if (sec) {
+-          const hint = document.createElement('div');
+-          hint.className = 'note'; hint.id = 'rt-hint';
+-          hint.innerHTML = '当前以 <b>file://</b> 离线打开：页面不会自动发请求（离线走查不依赖任何服务）。要查看本次隔离演练产生的真实调用追溯，先在本机运行 <span class="mono">启停/start.ps1</span>，再点「连接真实追溯」（默认本机回环桥接 <span class="mono">http://127.0.0.1:18832/bridge</span>）。';
+-          sec.insertBefore(hint, sec.children[1] || null);
+-        }
+-      }
+-      const btn = document.querySelector('#rt-section [data-act="rt-connect"]');
+-      if (btn) btn.className = 'btn small primary';
+-    }
+-  };
+-  RT.reset = function () { RT.conn = isHttp() ? 'idle' : 'offline'; RT.data = null; RT.health = null; RT.stats = null; RT.error = null; RT.detail = null; RT.sel = null; RT.replay = null; RT.live = null; RT.q = ''; };
+-})();
+\ No newline at end of file
+diff --git a/00-基线/site/ucc/assets/ui-shell.js b/04-能力中心/site/ucc/assets/ui-shell.js
+index e479031..8ae5344 100644
+--- a/00-基线/site/ucc/assets/ui-shell.js
++++ b/04-能力中心/site/ucc/assets/ui-shell.js
+@@ -1,12 +1,13 @@
+-/* 统一能力中心 · 三菜单交互原型 v1.0 · 外壳（导航、路由、弹窗、抽屉、通用组件）
++/* 统一能力中心 · 产销滚动计划演示 v1.0 · 外壳（导航、路由、弹窗、抽屉、通用组件）
+  * 三菜单：能力管理（默认）、提供方管理、调用记录。返回时保留筛选、滚动位置与未保存输入。
++ * 原型：预置能力目录 + 同源 GET /demo/v1/state 事件投影；视图键与新本地存储键均不复用旧原型。
+  */
+ (function () {
+   'use strict';
+   const U = window.UCCP;
+   const ui = (U.ui = {});
+   const esc = U.esc;
+-  const VIEW_KEY = 'uccp.v1.view';
++  const VIEW_KEY = 'ucp.supply-demo.v1.view';
+ 
+   ui.MENUS = [
+     { id: 'catalog', name: '能力管理', hint: '登记 · 维护 · 测试 · 发布' },
+@@ -20,7 +21,7 @@
+     detail: null,
+     tab: 'basic',
+     providers: { sel: null },
+-    calls: { q: '', result: '', binding: '', sel: null },
++    calls: { q: '', result: '', scenario: '', sel: null },
+     scroll: { catalog: 0, providers: 0, calls: 0 },
+     unsaved: {},
+     testTaskId: null
+@@ -55,7 +56,7 @@
+     return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+   };
+   ui.resultBadge = function (result) {
+-    const map = { success: ['b-green', '成功'], degraded_success: ['b-teal', '降级成功'], failed: ['b-red', '失败'], unknown: ['b-amber', '结果未知'] };
++    const map = { success: ['b-green', '成功'], degraded_success: ['b-teal', '降级成功'], blocked: ['b-red', '被阻断'], failed: ['b-red', '失败'], unknown: ['b-amber', '结果未知'], running: ['b-amber', '进行中'], cancelled: ['b-gray', '已取消'] };
+     const m = map[result] || ['b-gray', result || '—'];
+     return '<span class="badge ' + m[0] + '">' + esc(m[1]) + '</span>';
+   };
+@@ -197,39 +198,50 @@
+   function renderSide() {
+     const st = U.state;
+     const counts = { catalog: st.capabilities.length + st.standards.length, providers: st.providers.length, calls: st.calls.length };
+-    let h = '<div class="brand"><b>统一能力中心</b><span data-dev-note>三菜单交互原型 v' + esc(U.VERSION) + '</span></div>';
++    let h = '<div class="brand"><b>统一能力中心</b><span data-dev-note>产销滚动计划演示 v' + esc(U.VERSION) + '</span></div>';
+     ui.MENUS.forEach(function (m) {
+       h += '<button class="menu-item' + (ui.V.menu === m.id ? ' active' : '') + '" data-act="menu-go" data-menu="' + m.id + '">' +
+         '<span>' + esc(m.name) + '<br><span class="small muted">' + esc(m.hint) + '</span></span>' +
+         '<span class="count">' + counts[m.id] + '</span></button>';
+     });
+     const pend = U.pendingCount();
+-    h += '<div class="side-foot">待确认能力：' + pend + '<span data-dev-note><br>数据源：localStorage（' + esc(U.STORAGE_KEY) + '）</span></div>';
++    const dm = U.demo ? U.demo.meta() : null;
++    h += '<div class="side-foot">待确认能力：' + pend + '<span data-dev-note><br>目录：产销演示预置（模拟）<br>调用：' + (dm && dm.connected ? '演示事件投影 · r' + esc(dm.revision) : '演示服务未连接（不伪造记录）') + '</span></div>';
+     document.getElementById('side').innerHTML = h;
+   }
+   function renderTop() {
+     const menu = ui.MENUS.find((m) => m.id === ui.V.menu) || ui.MENUS[0];
+     const chain = U.verifyAuditChain();
+-    let h = '<h1>' + esc(menu.name) + '</h1><span class="badge b-blue">管理模拟 · 联调记录只读</span>' +
+-      '<span data-dev-note class="badge b-blue">隔离原型 v' + esc(U.VERSION) + '</span>' +
+-      '<span data-dev-note class="badge b-gray">只读基线 ' + esc(U.BASELINE) + '</span>' +
+-      '<span class="badge ' + (chain.valid ? 'b-green' : 'b-red') + '">审计链 ' + (chain.valid ? '自检通过' : '断裂 @' + chain.brokenSeq) + ' · ' + chain.count + ' 条</span>' +
++    const dm = U.demo ? U.demo.meta() : { connected: false, status: 'idle' };
++    const connCls = dm.connected ? 'b-green' : (dm.status === 'error' || dm.status === 'offline' ? 'b-red' : 'b-gray');
++    const connTxt = dm.connected ? ('演示服务已同步 · r' + dm.revision) : (dm.status === 'error' || dm.status === 'offline' ? '演示服务未连接' : '演示服务待读取');
++    let h = '<h1>' + esc(menu.name) + '</h1><span class="badge b-amber">产销演示 · 全部为模拟</span>' +
++      '<span data-dev-note class="badge b-blue">04-能力中心副本 v' + esc(U.VERSION) + '</span>' +
++      '<span class="badge ' + connCls + '" id="demo-conn-badge">' + esc(connTxt) + '</span>' +
++      '<span data-dev-note class="badge ' + (chain.valid ? 'b-green' : 'b-red') + '">本地审计链 ' + (chain.valid ? '自检通过' : '断裂 @' + chain.brokenSeq) + ' · ' + chain.count + ' 条</span>' +
+       '<span class="spacer"></span>' +
+-      '<button class="btn small" data-act="load-demo">加载演示数据（模拟）</button>' +
+-      '<button class="btn small" data-act="reset-state">清空为隔离空库</button>';
++      '<button class="btn small primary" data-act="demo-refresh">重新读取演示状态</button>' +
++      '<button class="btn small" data-act="demo-reset">恢复预置目录</button>';
+     document.getElementById('topbar').innerHTML = h;
+   }
+   function renderBanner() {
+-    const st = U.state;
+-    let h = '<b>模拟范围</b>：本原型为隔离副本，未连接任何真实系统、不读取基线库、不改原管理台与后台；写入类动作仅以模拟或沙箱演练呈现。';
+-    if (st.meta.demoLoadedAt) h += '当前含<b>显式加载的演示数据</b>（加载于 ' + esc(U.fmtTime(st.meta.demoLoadedAt)) + '，全部为模拟）。';
+-    else h += '当前<b>未加载演示数据</b>：空库或自建数据，系统不会自动填充。';
++    const dm = U.demo ? U.demo.meta() : null;
++    let h = '<b>模拟范围</b>：产销滚动计划演示 v1.0 · 统一能力中心（隔离副本）。能力目录与模拟实例为页面预置；调用记录只由同源 <span class="mono">GET /demo/v1/state</span> 的演示事件投影；不写演示服务、不直连 PG、不调用原 UCC、不读取本地夹具、不发起真实外部调用。查询/筛选/详情/回放不会新增调用。';
++    if (dm) {
++      if (dm.connected) h += ' 已同步：会话 <span class="mono">' + esc(dm.session_id) + '</span> · 场景 ' + esc(U.demo.scenarioLabel(dm.scenario)) + ' · revision ' + esc(dm.revision) + ' · 时钟 ' + esc(dm.clock || '—') + ' · 事件 ' + dm.eventsCount + ' 条 / 投影调用 ' + U.state.calls.length + ' 条（最近同步 ' + esc(U.fmtTime(dm.lastSyncAt)) + '）。';
++      else if (dm.status === 'error' || dm.status === 'offline') h += ' <b>演示服务未连接</b>：' + esc(dm.error || '') + ' 页面保留预置目录与上次同步结果，不伪造调用记录。';
++      else h += ' 正在读取演示状态…';
++    }
+     h = '<span data-dev-note>' + h + '</span>';
+     if (!U.storage.available) h += ' <b>本地存储不可用</b>：刷新将丢失本次修改。';
+     document.getElementById('banner').innerHTML = h;
+   }
+   ui.render = function (opts) {
+     opts = opts || {};
++    const ae = document.activeElement;
++    const fk = ae && ae.getAttribute ? ae.getAttribute('data-focus-key') : null;
++    let selA = null, selB = null;
++    if (fk) { try { selA = ae.selectionStart; selB = ae.selectionEnd; } catch (e) { /* ignore */ } }
+     renderSide();
+     renderTop();
+     renderBanner();
+@@ -237,6 +249,10 @@
+     c.innerHTML = '';
+     const fn = U.views && U.views[ui.V.menu];
+     if (fn) fn(c);
++    if (fk) {
++      const el = c.querySelector('[data-focus-key="' + fk + '"]');
++      if (el) { try { el.focus(); if (selA !== null && el.setSelectionRange) el.setSelectionRange(selA, selB); } catch (e) { /* ignore */ } }
++    }
+     ui.writeHash();
+     if (opts.top) window.scrollTo(0, 0);
+     else if (!opts.keepScroll) window.scrollTo(0, ui.V.scroll[ui.V.menu] || 0);
+@@ -256,20 +272,26 @@
+   U.actions['modal-mask'] = function (d, el, ev) { if (ev.target === el) U.actions['modal-cancel'](); };
+   U.actions['drawer-close'] = function () { ui.closeDrawer(); };
+   U.actions['drawer-mask'] = function (d, el, ev) { if (ev.target === el) ui.closeDrawer(); };
+-  U.actions['load-demo'] = function () {
+-    ui.confirm({
+-      title: '加载演示数据（全部为模拟）',
+-      html: '<div class="note warn">演示数据会覆盖当前隔离副本中的提供方、实例、能力、规则与引用；测试与调用记录保留在本地副本中。演示数据仅用于走查，不连接任何真实系统。</div>',
+-      okText: '加载演示数据',
+-      onOk: function () { U.loadDemo(); ui.clearUnsaved('manual'); ui.toast('已显式加载演示数据（模拟）', 'ok'); }
++  U.actions['demo-refresh'] = function () {
++    if (!U.demo) return;
++    U.demo.refresh({ manual: true, force: true, reason: 'manual' }).then(function (r) {
++      if (r && r.ok) ui.toast('已重新读取演示状态并投影调用记录（只读，不新增调用）', 'ok');
++      else ui.toast('未读到演示服务：' + ((r && r.reason) || '未知原因'), 'err');
+     });
+   };
+-  U.actions['reset-state'] = function () {
++  U.actions['demo-reset'] = function () {
+     ui.confirm({
+-      title: '清空为隔离空库',
+-      html: '<div class="note warn">将清除本原型在浏览器本地保存的全部数据（含测试与调用记录），用于从空库开始手工走查。此操作只影响本隔离副本。</div>',
+-      okText: '清空',
+-      onOk: function () { U.reset(); ui.V.detail = null; ui.V.providers.sel = null; ui.V.calls.sel = null; ui.saveView(); ui.toast('已清空为隔离空库', 'ok'); }
++      title: '恢复预置目录（模拟）',
++      html: '<div class="note warn">将把本副本中的提供方、实例、能力、规则与引用恢复为产销演示预置（覆盖本地手工修改），并清空本地调用记录后重新读取演示状态；不会改动演示服务、其它模块或 00-基线 文件。</div>',
++      okText: '恢复预置并重读',
++      onOk: function () {
++        U.loadPreset();
++        ui.clearUnsaved('manual');
++        ui.V.detail = null; ui.V.providers.sel = null; ui.V.calls.sel = null; ui.V.lastReplay = null;
++        ui.saveView();
++        if (U.demo) U.demo.refresh({ manual: true, force: true, reason: 'reset' });
++        ui.toast('已恢复产销演示预置目录（模拟）', 'ok');
++      }
+     });
+   };
+ 
+diff --git a/00-基线/site/ucc/index.html b/04-能力中心/site/ucc/index.html
+index 34c1fc2..b3be204 100644
+--- a/00-基线/site/ucc/index.html
++++ b/04-能力中心/site/ucc/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>统一能力中心 · 三菜单交互原型 v1.2（隔离副本 · 含真实调用追溯）</title>
++<title>统一能力中心 · 产销滚动计划演示 v1.0（能力 · 提供方 · 调用记录）</title>
+ <link rel="icon" href="data:,">
+ <link rel="stylesheet" href="assets/styles.css">
+ </head>
+@@ -20,13 +20,12 @@
+ <div class="toast-wrap" id="toasts"></div>
+ <script src="assets/core.js"></script>
+ <script src="assets/rules.js"></script>
++<script src="assets/demo.js"></script>
+ <script src="assets/ui-shell.js"></script>
+ <script src="assets/ui-test.js"></script>
+ <script src="assets/ui-catalog.js"></script>
+ <script src="assets/ui-providers.js"></script>
+ <script src="assets/ui-calls.js"></script>
+-<script src="assets/ui-real-trace.js"></script>
+-<script src="assets/ui-joint-trace.js"></script>
+ <script src="assets/app.js"></script>
+ </body>
+-</html>
++</html>
+\ No newline at end of file

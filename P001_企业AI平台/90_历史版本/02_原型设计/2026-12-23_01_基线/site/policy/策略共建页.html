@@ -1,0 +1,2404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>策略共建 · 模拟数据环境（SYNTHETIC/TEST · 未接真实台账）</title>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(1200px 700px at 12% -5%, rgba(214,228,245,.55), transparent 60%),
+    radial-gradient(900px 600px at 95% 15%, rgba(246,232,214,.5), transparent 55%),
+    radial-gradient(900px 700px at 50% 110%, rgba(224,238,230,.45), transparent 60%),
+    #f7f6f2;
+  color:#1f2937;font-size:13px;height:100vh;overflow:hidden;
+}
+.ambient{position:fixed;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0;opacity:.5}
+.ambient.a{width:420px;height:420px;left:-120px;top:10%;background:#dbeafe}
+.ambient.b{width:380px;height:380px;right:-80px;top:5%;background:#fde8c8}
+.ambient.c{width:460px;height:460px;left:40%;bottom:-180px;background:#d9efe4}
+.rail{position:fixed;left:0;top:0;bottom:0;width:62px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-right:1px solid rgba(180,195,210,.35);z-index:90;display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:6px}
+.rail-logo{width:36px;height:36px;border-radius:11px;background:linear-gradient(145deg,#2d4a6f,#3f6287);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-bottom:8px}
+.rail-btn{width:40px;height:40px;border-radius:11px;border:none;background:transparent;color:#64788c;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rail-btn:hover,.rail-btn.active{background:#e8f1fc;color:#1d4ed8}
+.rail-spacer{flex:1}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#d6e2ee,#b7c8d9);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#42566b}
+
+/* 统一平台导航桥（独立页挂载点，菜单唯一来源见 assets/platform-nav.js） */
+#pnavMount{position:fixed;left:62px;right:0;top:0;z-index:80}
+.pn-bar{display:flex;align-items:center;gap:10px;padding:10px 22px}
+.pn-toggle{display:inline-flex;align-items:center;gap:7px;border:1px solid #c4d8ea;background:#fff;color:#1d4ed8;border-radius:10px;padding:7px 13px;font-size:11.5px;cursor:pointer}
+.pn-menu{position:absolute;top:48px;left:22px;background:#fff;border:1px solid #d6e4f2;border-radius:14px;box-shadow:0 18px 40px -20px rgba(45,65,85,.32);padding:10px 12px;min-width:256px;max-height:70vh;overflow:auto;z-index:90}
+.pn-menu[hidden]{display:none}
+.pn-back{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#1d4ed8;padding:8px 10px;border-radius:10px;cursor:pointer}
+.pn-back:hover{background:#eef4fb}
+.pn-item,.pn-sub{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#33475c;padding:7px 10px;border-radius:10px;cursor:pointer}
+.pn-item:hover,.pn-sub:hover{background:#eef4fb}
+.pn-group{margin-top:6px}
+.pn-ghead{display:flex;align-items:center;gap:8px;font-size:11px;color:#8494a4;font-weight:600;padding:6px 10px 4px}
+.pn-subs{display:flex;flex-direction:column}
+
+/* 首页 */
+#homeView{position:fixed;inset:0 0 0 62px;z-index:10;overflow-y:auto;transition:opacity .4s,transform .4s,filter .4s}
+#homeView.leaving{opacity:0;transform:scale(.985);filter:blur(4px);pointer-events:none}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:18px 28px 0;gap:12px;flex-wrap:wrap}
+.brand-text h1{font-size:13.5px;font-weight:600;color:#1f3447}
+.brand-text span{font-size:10.5px;color:#8a99a8}
+.domain-pill{font-size:10.5px;color:#3f6287;background:rgba(255,255,255,.65);border:1px solid rgba(170,190,210,.35);padding:4px 10px;border-radius:999px;margin-left:8px}
+.quiet-btn{border:1px solid rgba(120,140,160,.25);background:rgba(255,255,255,.58);color:#516273;font-size:11.5px;padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.stage{max-width:1080px;margin:0 auto;padding:40px 26px 80px}
+.opening{text-align:center;max-width:720px;margin:0 auto 34px}
+.opening-eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#7b8ea0;background:rgba(255,255,255,.5);border:1px solid rgba(150,170,190,.22);padding:5px 11px;border-radius:999px;margin-bottom:16px}
+.opening h2{font-size:28px;line-height:1.35;font-weight:560;color:#1c2d3d;margin-bottom:10px}
+.opening h2 em{font-style:normal;color:#3b6389}
+.opening p{font-size:12.5px;color:#7f8f9f;line-height:1.7;max-width:560px;margin:0 auto 20px}
+.seed-box{max-width:640px;margin:0 auto;background:rgba(255,255,255,.74);border:1px solid rgba(255,255,255,.9);box-shadow:0 24px 60px -28px rgba(45,65,85,.28);border-radius:22px;padding:15px 17px 13px;text-align:left}
+.seed-label{display:flex;justify-content:space-between;font-size:10.5px;color:#93a2b1;margin-bottom:7px}
+.seed-input{width:100%;border:none;outline:none;background:transparent;resize:none;font-size:14.5px;line-height:1.7;color:#1e3041;min-height:60px}
+.seed-footer{display:flex;justify-content:space-between;align-items:center;padding-top:9px;margin-top:7px;border-top:1px dashed rgba(160,180,200,.28)}
+.seed-hint{font-size:10.5px;color:#9aa9b8;display:flex;align-items:center;gap:5px}
+.start-warm{position:relative;border:none;cursor:pointer;background:linear-gradient(135deg,#2c4866,#3f6287);color:#fff;font-size:12.5px;font-weight:550;letter-spacing:.04em;padding:9px 23px;border-radius:999px;animation:ctaBreathe 2.8s ease-in-out infinite}
+.start-warm::after{content:"";position:absolute;inset:-4px;border-radius:inherit;border:1.5px solid rgba(63,98,135,.45);pointer-events:none;animation:ctaRing 2.8s ease-in-out infinite}
+@keyframes ctaBreathe{0%,100%{transform:scale(1);box-shadow:0 8px 20px -6px rgba(45,75,110,.38)}50%{transform:scale(1.045);box-shadow:0 16px 34px -6px rgba(45,75,110,.58)}}
+@keyframes ctaRing{0%,100%{transform:scale(1);opacity:.65}50%{transform:scale(1.16);opacity:0}}
+.p39-submit{position:relative;border:none;cursor:pointer;background:linear-gradient(135deg,#2c4866,#3f6287);color:#fff;font-size:12.5px;font-weight:550;letter-spacing:.04em;padding:9px 23px;border-radius:999px;box-shadow:0 8px 20px -6px rgba(45,75,110,.38)}
+.section-caption{display:flex;align-items:center;justify-content:space-between;max-width:1020px;margin:42px auto 14px;padding:0 4px}
+.section-caption h3{font-size:12.5px;font-weight:500;color:#6c7d8e;display:flex;align-items:center;gap:6px}
+.atelier-grid{max-width:1020px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:920px){.atelier-grid{grid-template-columns:1fr}}
+.thought-card{position:relative;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.92);border-radius:19px;padding:18px;cursor:pointer;transition:.2s;box-shadow:0 14px 34px -18px rgba(45,65,85,.18);min-height:190px;display:flex;flex-direction:column;justify-content:space-between}
+.thought-card:hover{transform:translateY(-4px);background:#fff;box-shadow:0 22px 46px -22px rgba(45,65,85,.3)}
+.card-status{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.state-dot{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#738596}
+.state-dot span{width:6px;height:6px;border-radius:50%;background:#7ea9d6}
+.thought-card h4{font-size:15px;font-weight:600;color:#1e3041;line-height:1.45;margin-bottom:7px}
+.ai-whisper{font-size:11.5px;line-height:1.65;color:#687a8c;margin-bottom:9px}
+.card-bottom{display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b1;padding-top:9px;border-top:1px solid rgba(170,190,210,.18)}
+.engine-pill{position:fixed;left:86px;bottom:22px;z-index:20;background:rgba(255,255,255,.62);border:1px solid rgba(190,210,230,.45);border-radius:999px;padding:5px 11px;font-size:10.5px;color:#6f8294;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.engine-pill i{color:#d47a5a;font-size:10px}
+
+/* 工作区 */
+#workView{position:fixed;inset:0 0 0 62px;z-index:30;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:scale(1.012);transition:opacity .4s,transform .4s cubic-bezier(.2,.8,.2,1);overflow:hidden}
+#workView.entering{opacity:1;pointer-events:auto;transform:scale(1)}
+/* 深链结果加载 / 失败遮罩：结果未成功前不露出旧演示夹具内容 */
+.p39-cover{position:absolute;inset:0;z-index:40;background:#f3f7fc;display:flex;align-items:center;justify-content:center;padding:24px}
+.p39-cover[hidden]{display:none}
+.p39-cover-card{max-width:560px;width:100%;text-align:center;border:1px solid #d6e4f2;border-radius:16px;background:#fff;padding:26px 24px;box-shadow:0 16px 38px -22px rgba(45,65,85,.28)}
+.p39-cover .spinner{width:30px;height:30px;margin:0 auto 14px;border-radius:50%;border:3px solid #dbe8f5;border-top-color:#2563eb;animation:p39spin 1s linear infinite}
+@keyframes p39spin{to{transform:rotate(360deg)}}
+.p39-cover-msg{font-size:12.5px;color:#33506b;line-height:1.7}
+.p39-cover-sub{font-size:10.5px;color:#8494a4;margin-top:6px;word-break:break-all}
+.p39-cover-err{color:#b34141;font-size:12px;line-height:1.7;margin-bottom:12px}
+.p39-cover-btn{border:1px solid #2563eb;background:#2563eb;color:#fff;font-size:11.5px;padding:7px 16px;border-radius:10px;cursor:pointer}
+.p39-cover-btn.ghost{background:#fff;color:#2563eb}
+.ws-topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 22px;background:rgba(247,246,242,.8);backdrop-filter:blur(14px);border-bottom:1px solid rgba(180,195,210,.2);flex-shrink:0;z-index:8}
+.ws-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.back-tea{border:1px solid rgba(120,140,160,.26);background:rgba(255,255,255,.65);color:#42586d;font-size:11.5px;padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.ws-title h2{font-size:13.5px;font-weight:600;color:#1e3041}
+.ws-title p{font-size:10.5px;color:#8494a4}
+.ws-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn-soft{border:1px solid rgba(160,180,200,.42);background:rgba(255,255,255,.78);color:#42586d;font-size:11px;padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:transform .15s,box-shadow .15s}
+.btn-soft:hover{background:#fff;box-shadow:0 6px 14px -8px rgba(35,55,75,.35)}
+.btn-soft.primary{background:#2f4c6b;color:#fff;border-color:#2f4c6b}
+.btn-soft.warn{background:#fff7e8;color:#8a5a22;border-color:#e8cc9e}
+.btn-soft.danger{color:#9a5b2a;border-color:#dcbe9b}
+.consensus-pill{border:1px solid rgba(200,160,90,.45);background:rgba(255,248,236,.9);color:#8a5a22;font-size:11px;padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 6px 14px -10px rgba(138,90,34,.4)}
+.flow-wrap{flex-shrink:0;padding:8px 22px 2px;background:rgba(247,246,242,.35)}
+.flow-svg{display:block;width:100%;max-width:1060px;margin:0 auto;height:72px;overflow:visible}
+.flow-path{fill:none;stroke:#c5d6e6;stroke-width:1.1;stroke-dasharray:2 5;stroke-linecap:round}
+.flow-dot{fill:#fff;stroke:#aec6da;stroke-width:1.4;transition:.2s}
+.flow-label{font-size:10.5px;fill:#8698a9;transition:.2s}
+.flow-node{cursor:pointer}
+.flow-node:hover .flow-label{fill:#3b6a95}
+.flow-node:hover .flow-dot{stroke:#6e9cc4}
+.flow-node.active .flow-dot{fill:#1e3a6b;stroke:#1e3a6b}
+.flow-node.active .flow-label{fill:#1e3a6b;font-weight:600}
+.flow-node.done .flow-dot{fill:#e9f3fb;stroke:#7ea6c8}
+.flow-node.done .flow-label{fill:#5b7d9a}
+.sub-tabs-row{display:flex;justify-content:center;padding:2px 22px 8px;flex-shrink:0}
+.sub-tabs{display:inline-flex;background:rgba(255,255,255,.6);border:1px solid rgba(170,190,210,.35);border-radius:999px;padding:3px;gap:2px}
+.sub-tab{border:none;background:transparent;padding:5px 12px;border-radius:999px;font-size:11px;color:#5d7285;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.sub-tab.active{background:#2f4c6b;color:#fff}
+.main-view{flex:1;overflow:hidden;display:none;flex-direction:column}
+.main-view.active{display:flex}
+.canvas-wrap{flex:1;overflow:auto;position:relative;background-image:radial-gradient(rgba(160,180,200,.26) 1px,transparent 1px);background-size:22px 22px;padding:12px 0 0 16px}
+#treeSvg,#graphSvg{display:block;overflow:visible}
+.node-card{width:192px;height:76px;overflow:hidden;background:rgba(255,255,255,.9);border:1px solid rgba(206,222,238,.85);border-radius:13px;padding:8px 10px;box-shadow:0 10px 22px -14px rgba(45,65,85,.25);cursor:pointer;position:relative;transform-origin:center;transition:transform .18s,box-shadow .18s}
+.node-card.selected{transform:scale(1.08);background:#fff;border-color:#5b86ad;z-index:20;box-shadow:0 0 0 3px rgba(91,134,173,.22),0 20px 38px -16px rgba(35,65,95,.45)}
+.node-title{font-size:12px;font-weight:600;color:#1f3142;line-height:1.4;margin-bottom:3px;padding-right:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-sub{font-size:10px;color:#708497;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.conf-badge{position:absolute;top:6px;right:7px;display:inline-flex;align-items:center;gap:3px;font-size:9px;padding:1px 5px;border-radius:999px;font-weight:600}
+.conf-high{background:#e8f6ef;color:#2f7a55;border:1px solid #b9e3cf}
+.conf-mid{background:#fff6e6;color:#b4701e;border:1px solid #f0d5ab}
+.conf-low{background:#fdecec;color:#b34141;border:1px solid #f3c7c7}
+.conf-dot{width:5px;height:5px;border-radius:50%;background:currentColor;display:inline-block}
+.pending-flag{position:absolute;left:7px;bottom:5px;font-size:8.5px;padding:0 5px;line-height:14px;border-radius:999px;background:#fff4df;color:#9a6423;border:1px solid #edd3aa}
+.g-node{width:176px;min-height:62px;background:rgba(255,255,255,.92);border:1.4px solid #c3d6e8;border-radius:12px;padding:8px 9px;box-shadow:0 10px 24px -16px rgba(35,55,75,.3);cursor:pointer;position:relative;transition:.16s}
+.g-node.selected{border-color:#3b6f9c;box-shadow:0 0 0 3px rgba(59,111,156,.18)}
+.g-node.conflict{border-color:#d47a5a;background:#fff8f4}
+.g-node .g-type{font-size:8.5px;color:#7d93a8;margin-bottom:2px;display:flex;justify-content:space-between}
+.g-node .g-title{font-size:11.5px;font-weight:600;color:#1f3142;line-height:1.35;margin-bottom:2px}
+.g-node .g-sub{font-size:9.5px;color:#6f8395;line-height:1.35}
+.detail-bar{flex-shrink:0;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-top:1px solid rgba(180,195,210,.25);padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;z-index:6}
+.detail-left{flex:1;min-width:240px}
+.detail-title{font-size:12.5px;font-weight:600;color:#1e3041;margin-bottom:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.detail-type{font-size:9.5px;padding:1px 6px;border-radius:999px;background:#eef4fb;color:#3f6183}
+.detail-desc{font-size:11px;color:#65798c;line-height:1.55}
+.detail-conf{margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:#6b7f92}
+.detail-actions{display:flex;gap:7px;flex-wrap:wrap}
+
+/* 阅读型视图 */
+.reader-view{flex:1;overflow-y:auto;padding:20px 28px 60px}
+.reader-inner{max-width:1040px;margin:0 auto}
+.reader-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.reader-head h2{font-size:18px;font-weight:600;color:#162b3e;margin-bottom:4px}
+.reader-head p{font-size:12px;color:#77899b;line-height:1.65;max-width:680px}
+.draft-grid,.initial-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:start}
+@media(max-width:900px){.draft-grid,.initial-grid{grid-template-columns:1fr}}
+.panel{background:rgba(255,255,255,.84);backdrop-filter:blur(10px);border:1px solid rgba(215,228,242,.85);border-radius:16px;padding:16px 18px;box-shadow:0 14px 32px -24px rgba(35,55,75,.25)}
+.panel-title{font-size:12px;font-weight:600;color:#4f657b;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.outline-row{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
+.outline-row.l2{padding-left:18px}.outline-row.l3{padding-left:36px}.outline-row.l4{padding-left:54px}
+.outline-dot{width:7px;height:7px;border-radius:50%;background:#9eb8d0;margin-top:6px;flex-shrink:0}
+.outline-main{flex:1;min-width:0}
+.outline-title{font-size:12px;font-weight:600;color:#1e3041;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.outline-sub{font-size:10.5px;color:#738799;line-height:1.5;margin-top:1px}
+.outline-row.pending .outline-dot{background:#e0a35a}
+.outline-row.pending .outline-main{background:#fffaf2;border:1px solid #eed8ba;border-radius:9px;padding:6px 9px}
+.mini-link{border:none;background:transparent;color:#2a6eb0;font-size:10.5px;cursor:pointer;padding:2px 5px;border-radius:5px}
+.mini-link:hover{background:#eef6ff}
+.pending-card{border:1px solid #e8d6bb;background:#fffaf3;border-radius:11px;padding:10px 12px;margin-bottom:8px;cursor:pointer;box-shadow:0 8px 18px -16px rgba(138,90,34,.35)}
+.pending-card:hover{background:#fff5e6}
+.pending-card .t{font-size:12px;font-weight:600;color:#6d4b25;margin-bottom:3px;display:flex;justify-content:space-between;gap:8px}
+.pending-card .d{font-size:10.5px;color:#8a6a45;line-height:1.5}
+
+/* 二级收放：模型关系 */
+.method-ribbon{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 10px;border-radius:999px;
+  background:linear-gradient(180deg,#ffffff,#f3f8ff);
+  border:1px solid rgba(185,208,230,.9);
+  box-shadow:0 6px 14px -10px rgba(35,55,75,.4),0 0 0 1px rgba(255,255,255,.8) inset,0 1px 0 rgba(255,255,255,.9);
+  font-size:10.5px;font-weight:600;color:#2f5b86;cursor:pointer;
+  transition:transform .15s,box-shadow .15s;
+}
+.method-ribbon:hover{transform:translateY(-1px);box-shadow:0 10px 20px -12px rgba(35,55,75,.45),0 0 0 1px rgba(255,255,255,.9) inset}
+.method-ribbon .arrow{color:#8fb0d0;font-weight:400}
+.method-ribbon .tag-m{font-size:9px;padding:1px 5px;border-radius:4px;background:#eaf3fc;color:#355f86;border:1px solid #d3e3f3}
+.method-relation-wrap{display:none;margin-top:8px;padding:10px 12px;background:rgba(248,251,255,.78);border:1px dashed rgba(180,205,228,.8);border-radius:12px}
+.method-relation-wrap.open{display:block;animation:fadeUp .28s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.relation-stage{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rel-node{
+  display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:10px;
+  background:linear-gradient(180deg,#ffffff,#f6fbff);
+  border:1px solid #cfe0f0;box-shadow:0 8px 16px -14px rgba(35,55,75,.4),0 0 0 1px rgba(255,255,255,.8) inset;
+  cursor:pointer;min-width:120px;transition:transform .15s
+}
+.rel-node:hover{transform:translateY(-2px);border-color:#8db1d0}
+.rel-node .k{font-size:9px;color:#8496a8}
+.rel-node .v{font-size:11.5px;font-weight:600;color:#1e3041}
+.rel-node .d{font-size:9.5px;color:#6d8296}
+.rel-arrow{display:flex;flex-direction:column;align-items:center;color:#8fb0d0;font-size:10px;gap:2px}
+.rel-arrow .line{width:34px;height:1px;background:linear-gradient(90deg,#b9d0e6,#7ea6cc)}
+.rel-arrow .txt{font-size:9px;color:#7b8fa1;white-space:nowrap}
+.relation-note{font-size:10px;color:#7c8fa1;margin-top:8px;line-height:1.5}
+
+/* 抽屉 */
+.drawer-overlay{position:fixed;inset:0;z-index:95;background:rgba(15,23,42,.16);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .28s ease}
+.drawer-overlay.open{opacity:1;pointer-events:auto}
+.method-drawer{
+  position:fixed;top:0;right:0;bottom:0;width:560px;max-width:94vw;z-index:96;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(18px);
+  border-left:1px solid rgba(190,210,230,.55);
+  box-shadow:-28px 0 70px -34px rgba(35,55,75,.4);
+  transform:translateX(105%);
+  transition:transform .34s cubic-bezier(.2,.8,.2,1);
+  display:flex;flex-direction:column;
+}
+.method-drawer.open{transform:translateX(0)}
+.md-head{padding:16px 22px 14px;border-bottom:1px solid #eef2f6;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.md-title{
+  background:linear-gradient(180deg,#ffffff,#f2f8ff);
+  border-radius:12px;padding:10px 14px;
+  box-shadow:0 10px 22px -16px rgba(35,55,75,.4),0 0 0 1px rgba(255,255,255,.9) inset;
+  border:1px solid #d5e3f2;
+}
+.md-title h3{font-size:13.5px;font-weight:600;color:#1e3041;display:flex;align-items:center;gap:7px}
+.md-title p{font-size:10.5px;color:#8494a4;margin-top:3px;line-height:1.5}
+.md-close{border:none;background:transparent;color:#7c90a3;cursor:pointer;font-size:14px;padding:6px}
+.md-body{flex:1;overflow-y:auto;padding:18px 22px 28px;display:flex;flex-direction:column;gap:14px}
+.md-summary{font-size:11.5px;color:#52677b;line-height:1.75;background:rgba(248,251,255,.9);border:1px solid #dce8f4;border-radius:14px;padding:12px 14px;box-shadow:0 0 0 1px rgba(255,255,255,.8) inset}
+.model-card{
+  background:linear-gradient(180deg,#ffffff,#fbfdff);
+  border:1px solid #e0ebf5;border-radius:16px;padding:14px 16px;
+  box-shadow:0 12px 28px -22px rgba(35,55,75,.38),0 0 0 1px rgba(255,255,255,.9) inset;
+}
+.model-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.model-name{
+  font-size:12.5px;font-weight:600;color:#1d344b;
+  background:linear-gradient(180deg,#ffffff,#f2f8ff);
+  border:1px solid #d5e3f2;border-radius:9px;padding:5px 9px;
+  box-shadow:0 6px 14px -12px rgba(35,55,75,.35),0 0 0 1px rgba(255,255,255,.8) inset;
+}
+.model-badge{font-size:9.5px;padding:2px 7px;border-radius:999px;background:#eaf3fc;color:#355f86;border:1px solid #d3e3f3}
+.model-card p{font-size:10.8px;color:#64798c;line-height:1.65;margin-bottom:5px}
+.model-card b{color:#314a61}
+.model-fold-btn{border:none;background:transparent;color:#2f5b86;font-size:10.5px;cursor:pointer;padding:3px 6px;border-radius:6px}
+.model-fold-btn:hover{background:#eef6ff}
+.model-extra{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(180,205,228,.7)}
+.model-extra.open{display:block;animation:fadeUp .26s ease both}
+.diagram{margin:8px 0;background:linear-gradient(180deg,#f8fbff,#f2f8ff);border:1px solid #e0ebf5;border-radius:12px;padding:10px;box-shadow:0 0 0 1px rgba(255,255,255,.8) inset}
+.bayes-row{display:flex;align-items:center;gap:8px;font-size:10.5px;color:#496278}
+.prob{flex:1}
+.prob .bar{height:8px;background:#e8eff7;border-radius:99px;overflow:hidden;margin-top:3px;box-shadow:0 0 0 1px rgba(255,255,255,.7) inset}
+.prob .bar i{display:block;height:100%;background:linear-gradient(90deg,#6fa3c7,#8fbad8);border-radius:99px}
+.arrow-txt{color:#94a6b7;font-size:10px}
+.rdm-table{width:100%;border-collapse:collapse;font-size:10px;color:#496278}
+.rdm-table th,.rdm-table td{border:1px solid #dce8f4;padding:5px 6px;text-align:center}
+.rdm-table th{background:#f1f7fd;color:#3d5c78;font-weight:600}
+.rdm-ok{background:#ecf8f2;color:#2f7a55}
+.rdm-warn{background:#fff8e8;color:#a66a1e}
+.rdm-bad{background:#fdeeee;color:#b34141}
+.model-tag{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:4px;background:#eaf3fc;color:#355f86;margin-right:6px;font-weight:600}
+
+/* 共识卡片 */
+.cons-card{
+  background:linear-gradient(180deg,#ffffff,#fbfdff);
+  border:1px solid rgba(215,228,242,.9);border-radius:15px;padding:14px 16px;margin-bottom:10px;
+  box-shadow:0 12px 28px -24px rgba(35,55,75,.28),0 0 0 1px rgba(255,255,255,.8) inset;
+}
+.cons-card.resolved{background:rgba(248,253,250,.94);border-color:#b9dfca}
+.cons-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.cons-title{font-size:12.5px;font-weight:600;color:#1e3041;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cons-sub{font-size:11px;color:#738799;margin-top:4px;line-height:1.55}
+.cons-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cons-tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#f1f6fb;color:#4a6580;border:1px solid #dce7f3}
+.cons-method{margin-top:10px}
+.cons-body{display:none;margin-top:12px;padding-top:12px;border-top:1px dashed rgba(180,200,220,.45)}
+.cons-body.open{display:block;animation:fadeUp .26s ease both}
+.q-row{margin-bottom:11px}
+.q-label{font-size:11px;color:#5f7387;margin-bottom:5px;font-weight:500}
+.q-options{display:flex;gap:6px;flex-wrap:wrap}
+.q-chip{border:1px solid #d5e2ef;background:#fff;color:#4a5f73;font-size:11px;padding:5px 11px;border-radius:999px;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.7) inset}
+.q-chip.active{background:#2f4c6b;color:#fff;border-color:#2f4c6b}
+.q-input{width:100%;padding:7px 10px;border:1px solid #d5e2ef;border-radius:9px;font-size:11.5px;outline:none;color:#1e3041;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.7) inset}
+.cons-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.resolved-note{font-size:11px;color:#3d7a5a;display:inline-flex;align-items:center;gap:5px}
+
+/* 初稿 */
+.brief-toggle{display:inline-flex;background:#eef4fb;border:1px solid #d5e3f2;border-radius:999px;padding:2px;margin-bottom:10px}
+.brief-toggle button{border:none;background:transparent;padding:4px 11px;border-radius:999px;font-size:11px;color:#516a82;cursor:pointer}
+.brief-toggle button.active{background:#2f4c6b;color:#fff}
+.brief-box{font-size:12.5px;line-height:1.8;color:#324a60}
+.brief-box h4{font-size:13px;font-weight:600;color:#1c344b;margin:12px 0 5px}
+.brief-box h4:first-child{margin-top:0}
+.brief-box .muted{color:#7b8fa1;font-size:11.5px}
+
+/* 定版弹窗 */
+.modal-mask{position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.22);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center}
+.modal-mask.open{display:flex}
+.modal{width:480px;max-width:92vw;background:#fff;border-radius:18px;box-shadow:0 28px 70px -24px rgba(15,23,42,.4);overflow:hidden}
+.modal-head{padding:15px 18px;border-bottom:1px solid #eef2f6;display:flex;justify-content:space-between;align-items:center}
+.modal-head h3{font-size:14px;font-weight:600;color:#1e3041}
+.modal-close{border:none;background:transparent;color:#7c90a3;cursor:pointer}
+.modal-body{padding:16px 18px;font-size:12px;color:#52677b;line-height:1.75}
+.modal-body ul{margin:8px 0 0 18px}
+.modal-body li{margin-bottom:4px}
+.modal-foot{padding:12px 18px;border-top:1px solid #eef2f6;display:flex;justify-content:flex-end;gap:8px}
+.toast{position:fixed;right:24px;bottom:24px;z-index:120;background:#2f4c6b;color:#fff;padding:8px 14px;border-radius:10px;font-size:12px;opacity:0;transform:translateY(6px);transition:.2s;box-shadow:0 12px 26px -14px rgba(35,55,75,.5)}
+.toast.show{opacity:1;transform:translateY(0)}
+.anchor-pulse{transform:scale(.98);box-shadow:0 0 0 2px rgba(91,134,173,.35)!important;transition:transform .12s,box-shadow .12s}
+/* 侧栏快捷导航；全站菜单由统一导航桥 PlatformNav 提供（assets/platform-nav.js） */
+.rail-menu-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+.rail-btn.on{background:#e8f1fc;color:#1d4ed8}
+.sys-menu{position:absolute;left:48px;bottom:0;width:250px;max-height:min(72vh,540px);overflow:auto;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #e6e3dc;border-radius:12px;box-shadow:0 18px 40px rgba(24,40,72,.16);padding:8px;display:none;z-index:130}
+.sys-menu.show{display:block}
+.sys-t{font-size:10.5px;color:#8b94a3;padding:6px 8px 4px;letter-spacing:.4px}
+.sys-item{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;font-size:12.5px;color:#334155;cursor:pointer;white-space:nowrap}
+.sys-item:hover{background:#f1f5f9;color:#16233a}
+.sys-item.active{background:#eaf2ff;color:#2563eb;font-weight:600}
+.sys-item .si{width:16px;text-align:center;color:#7c90a3;font-size:12px}
+.sys-gh{display:flex;align-items:center;gap:8px;padding:7px 9px;font-size:12.5px;color:#16233a;font-weight:600;cursor:pointer;border-radius:8px}
+.sys-gh:hover{background:#f1f5f9}
+.sys-gh .caret{margin-left:auto;font-size:10px;color:#8b94a3;transition:transform .15s}
+.sys-group.open .sys-gh .caret{transform:rotate(90deg)}
+.sys-sub{display:none;padding:2px 0 4px 16px}
+.sys-group.open .sys-sub{display:block}
+.sys-sep{height:1px;background:#eef2f7;margin:7px 4px}
+.sys-row{display:flex;align-items:center;gap:8px;padding:6px 9px;font-size:12.5px;color:#334155}
+.sys-row .k{flex:1}
+.sys-note{font-size:10.5px;color:#8b94a3;padding:6px 8px 2px;line-height:1.55}
+.sw{width:34px;height:19px;border-radius:10px;background:#e2e8f0;border:1px solid #d7dfe9;position:relative;cursor:pointer}
+.sw i{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25);transition:left .15s}
+.sw.on{background:rgba(37,99,235,.78);border-color:rgba(37,99,235,.5)}
+.sw.on i{left:17px}
+
+/* ============ v2 · 账本驱动渲染 / 三层渐进披露 ============ */
+.v2tag{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;padding:2px 7px;border-radius:999px;background:#eef4fb;color:#3f6183;border:1px solid #cfe0f0;font-weight:600}
+.v2tag.demo{background:#fff7e8;color:#8a5a22;border-color:#ecd5aa}
+.lv1{font-size:12px;line-height:1.7;color:#2b4257}
+.lv2{display:none;margin-top:9px;padding:9px 11px;border-radius:10px;background:rgba(248,251,255,.9);border:1px solid rgba(205,222,238,.85);font-size:11px;color:#5b7185;line-height:1.7}
+.lv3{display:none;margin-top:9px;padding:10px 12px;border-radius:10px;background:#f5f8fc;border:1px solid rgba(180,200,220,.8);font-size:10.5px;color:#4b6074;line-height:1.6}
+.lv2.open,.lv3.open{display:block}
+.lv-btn{border:1px solid rgba(160,180,200,.5);background:#fff;color:#3f6183;font-size:10px;padding:4px 9px;border-radius:999px;cursor:pointer;margin-top:8px}
+.lv-btn:hover{background:#eef4fb}
+.ref-chip{display:inline-flex;align-items:center;gap:3px;font-size:9px;padding:1px 6px;border-radius:999px;background:#eef6f3;color:#2f7a55;border:1px solid #c9e6d9;font-family:ui-monospace,Menlo,monospace;cursor:pointer}
+.ref-chip.l3{background:#eef4fb;color:#3f6183;border-color:#cfe0f0}
+.steps-tbl{width:100%;border-collapse:collapse;margin-top:6px;font-family:ui-monospace,Menlo,monospace;font-size:10px}
+.steps-tbl th,.steps-tbl td{border-bottom:1px dashed rgba(180,200,220,.7);padding:4px 6px;text-align:left}
+.steps-tbl th{color:#7b8fa1;font-weight:600}
+.steps-tbl td:last-child{text-align:right;color:#1e3a6b;font-weight:700}
+.v2-three{margin:8px 0}
+.v2-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.85);border:1px solid rgba(210,226,240,.9);margin-bottom:6px;flex-wrap:wrap}
+.v2-row .k{font-size:10.5px;color:#6b8194;min-width:88px}
+.v2-row .v{font-size:16px;font-weight:800;color:#2f4c6b}
+.v2-row .s{font-size:10px;color:#8194a5;line-height:1.5}
+.state-tag{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;padding:2px 7px;border-radius:999px;border:1px solid #d7e6dd;background:#f0faf5;color:#2f7a55}
+.state-tag.warn{background:#fff7e8;border-color:#ecd5aa;color:#8a5a22}
+.state-tag.gray{background:#f2f5f8;border-color:#dde5ec;color:#718498}
+.rank-key{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#3f6183;background:#eef4fb;border:1px solid #cfe0f0;border-radius:6px;padding:1px 5px}
+.dir-chip{font-size:9.5px;padding:2px 7px;border-radius:999px;border:1px solid #cfe0f0;background:#eef4fb;color:#3f6183;cursor:pointer}
+.dir-chip.weaken{background:#fdeeee;border-color:#f3cccc;color:#a54545}
+/* 账本与对照面板 */
+.ledger-mask{position:fixed;inset:0;background:rgba(24,40,58,.42);backdrop-filter:blur(3px);z-index:200;display:none}
+.ledger-mask.open{display:block}
+.ledger-panel{position:fixed;right:0;top:0;bottom:0;width:min(680px,94vw);background:#fbfcfe;box-shadow:-18px 0 50px -22px rgba(20,40,60,.5);z-index:201;display:flex;flex-direction:column;transform:translateX(102%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.ledger-panel.open{transform:translateX(0)}
+.lp-head{padding:14px 18px;border-bottom:1px solid #dde8f2;background:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.lp-head h3{font-size:14px;color:#1e3041;font-weight:700}
+.lp-head p{font-size:10.5px;color:#7b8fa1;margin-top:4px;line-height:1.6}
+.lp-body{flex:1;overflow:auto;padding:14px 18px 40px}
+.lp-sec{margin-bottom:16px;background:#fff;border:1px solid #e0ebf3;border-radius:14px;padding:13px 15px}
+.lp-sec h4{font-size:12px;color:#2f4c6b;margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lp-sec p{font-size:10.5px;color:#6b8194;line-height:1.7}
+.lp-table{width:100%;border-collapse:collapse;font-size:10.5px}
+.lp-table th,.lp-table td{border-bottom:1px solid #eaf1f7;padding:6px 8px;text-align:left;vertical-align:top}
+.lp-table th{color:#7b8fa1;font-weight:600;background:#f7fafd}
+.lp-table td code{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#3f6183}
+/* 构建层 spec 统一渲染（机制完整） */
+.spec-box{border:1px dashed #cfe0f0;background:#fbfdff;border-radius:10px;padding:9px 11px;margin-top:7px}
+.spec-box h5{font-size:10.5px;color:#2f4c6b;margin:0 0 6px}
+.tier{font-size:9.5px;padding:2px 7px;border-radius:999px;border:1px solid #cfe0f0;background:#eef4fb;color:#3f6183}
+.tier.warn{background:#fff7e8;border-color:#ecd5aa;color:#8a5a22}
+.tier.gray{background:#f2f5f8;border-color:#dde5ec;color:#718498}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp-box{border:1px solid #e3edf5;border-radius:11px;padding:10px 12px;background:#fafcff}
+.cmp-box.bad{background:#fff8f6;border-color:#f0d8d0}
+.cmp-box.good{background:#f5fcf8;border-color:#d3ecdd}
+.cmp-box .t{font-size:10.5px;color:#7b8fa1;margin-bottom:5px}
+.cmp-box .v{font-size:20px;font-weight:800;color:#2f4c6b}
+.cmp-box .d{font-size:10px;color:#6b8194;line-height:1.6;margin-top:5px}
+.lp-close{border:1px solid #dbe6f0;background:#fff;color:#5b7185;border-radius:9px;width:28px;height:28px;cursor:pointer;font-size:14px}
+.diff-box{margin-top:8px;padding:9px 11px;border-radius:10px;background:#fffbf3;border:1px solid #efdcb8;font-size:10.5px;color:#8a5a22;line-height:1.7;display:none}
+.diff-box.open{display:block}
+
+/* ============ 任务35 B 侧增量（在 v2 基准上追加；不改既有保护项文案） ============ */
+/* B1 一个入口两种深度：业务 L1/L2 / 运维 L3（不按角色鉴权，仅默认展开层级不同） */
+.depth-toggle{display:inline-flex;background:#eef4fb;border:1px solid #d5e3f2;border-radius:999px;padding:2px;gap:2px}
+.depth-toggle button{border:none;background:transparent;padding:4px 11px;border-radius:999px;font-size:10.5px;color:#516a82;cursor:pointer}
+.depth-toggle button.active{background:#2f4c6b;color:#fff}
+/* §12 只读取数状态条 */
+.api-banner{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;border-radius:11px;padding:9px 12px;margin:0 22px 8px}
+.api-banner.ok{background:#f0faf5;border:1px solid #b9dfca;color:#2f7a55}
+.api-banner.degraded{background:#fff7e8;border:1px solid #ecd5aa;color:#8a5a22}
+.api-banner.inconsistent{background:#fdeeee;border:1px solid #f3cccc;color:#b34141}
+.api-banner code{font-family:ui-monospace,Menlo,monospace;font-size:10px}
+/* B2 受控只读重放：未就绪禁用并写原因；版本下线报不可重放 */
+.replay-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.replay-btn[disabled]{opacity:.55;cursor:not-allowed;background:#f2f5f8;color:#718498;border-color:#dde5ec}
+.replay-reason{font-size:10px;color:#8a5a22;line-height:1.6}
+/* G5 就地宽视图 / 大画布（【设计判断·待立项拍板】；同一渲染器，仅切容器尺寸与缩放） */
+.view-controls{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:#516a82}
+.view-controls .vc-group{display:inline-flex;background:#eef4fb;border:1px solid #d5e3f2;border-radius:999px;padding:2px;gap:2px}
+.view-controls .vc-group button{border:none;background:transparent;padding:3px 9px;border-radius:999px;font-size:10px;color:#516a82;cursor:pointer}
+.view-controls .vc-group button.active{background:#2f4c6b;color:#fff}
+.md-body{transition:max-width .25s ease}
+.method-drawer.scale-wide{width:min(920px,96vw)}
+.method-drawer.scale-canvas{width:min(1180px,98vw)}
+#viewZoomWrap{transform-origin:top left;transition:transform .2s ease}
+.zoom-fit #viewZoomWrap{transform:scale(1)}
+.zoom-100 #viewZoomWrap{transform:scale(1)}
+.zoom-125 #viewZoomWrap{transform:scale(1.25)}
+.zoom-150 #viewZoomWrap{transform:scale(1.5)}
+.g5-badge{font-size:9.5px;padding:2px 7px;border-radius:999px;background:#f3f0ff;color:#5b4b9a;border:1px solid #d9d0f2}
+/* 缺失字段统一占位 */
+.na{color:#9aa9b8;font-style:italic}
+
+</style>
+<link rel="stylesheet" href="assets/policy-v01.css">
+</head>
+<body>
+<div class="ambient a"></div><div class="ambient b"></div><div class="ambient c"></div>
+
+<div id="pnavMount"></div>
+
+<aside class="rail" aria-label="平台快捷导航">
+  <div class="rail-logo">策</div>
+  <button class="rail-btn active" title="共策台" onclick="backHome()"><i class="fas fa-mug-hot"></i></button>
+  <button class="rail-btn" id="railAssets" title="策略资产"><i class="fas fa-bookmark"></i></button>
+  <button class="rail-btn" id="railTaskhub" title="任务中心"><i class="fas fa-list-check"></i></button>
+  <div class="rail-spacer"></div>
+  <button class="rail-btn" id="railGear" title="平台导航 / 设置" aria-haspopup="true" aria-expanded="false"><i class="fas fa-gear"></i></button>
+  <div class="avatar" style="margin-bottom:6px">DA</div>
+</aside>
+
+<!-- 首页 -->
+<div id="homeView">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-text"><h1>策略共建</h1><span id="p39BrandSub">AI采购与供应链策略平台 · 既有演示/验证记录 · 非本单新生成策略</span></div>
+      <span class="domain-pill" id="p39BrandPill" style="color:#8a5a22;border-color:#ecd5aa;background:#fff7e8;">既有演示/验证记录 · 非本单新生成策略</span>
+    </div>
+    <button class="quiet-btn" onclick="toast('底册状态：1 项异常，不挡推演')"><i class="fas fa-layer-group"></i> 桌边底册</button>
+  </header>
+  <div class="api-banner degraded"></div>
+  <main class="stage">
+    <section class="opening">
+      <div class="opening-eyebrow"><i class="fas fa-seedling"></i> 推演 → 草稿 → 共识 → 初稿 → 定版</div>
+      <h2>放下半句话，<em>让它自己长出枝桠与思路轨迹</em></h2>
+      <p>AI 会根据问题特征自动选用或组合决策方法，默认只用业务语言解释；需要时可展开推演底稿看模型、假设与局限。</p>
+      <div class="seed-box">
+        <div class="seed-label"><span><i class="fas fa-pen-nib"></i> 起个头，或只丢一个模糊念头</span><span>可随时停下</span></div>
+        <textarea id="seedInput" class="seed-input" placeholder="比如：如果华东区交货再慢一周，除了催交还能做什么？"></textarea>
+        <div class="seed-footer">
+          <span class="seed-hint"><i class="fas fa-feather-alt"></i> 先推演；把不确定处拿出来共识，再放回去</span>
+          <button class="start-warm" id="startWarm">轻轻开始</button>
+        </div>
+      </div>
+    </section>
+    <div class="section-caption"><h3><i class="fas fa-tree"></i> 桌上还摊着几页推演</h3><span style="font-size:10.5px;color:#a0aebb;">点开任意一页，继续推演或去共识</span></div>
+    <section class="atelier-grid">
+      <article class="thought-card" onclick="enterWork('如果华东区交货再慢一周，除了催交还能做什么？')">
+        <div class="card-status"><span class="state-dot"><span></span> 已长出 3 条主枝 · 待共识 4 项</span><span style="font-size:10.5px;color:#7e9ab5;">走进推演 →</span></div>
+        <h4>华东区交货延迟，<br/>不一定要催得更紧</h4>
+        <div class="ai-whisper">已用<b>贝叶斯更新</b> + <b>RDM</b> 检查多情景；低置信处待一起看。</div>
+        <div class="card-bottom"><span>已生长 9 个考量</span><span>获知时间 2026-12-17T08:10:00+08:00</span></div>
+      </article>
+      <article class="thought-card" onclick="enterWork('战略供应商成本与交付，不一定只能二选一。')">
+        <div class="card-status"><span class="state-dot"><span></span> 分叉处停住 · 2 项待确认</span><span style="font-size:10.5px;opacity:.7;">继续长 →</span></div>
+        <h4>成本与交付，<br/>树根上有个跷跷板</h4>
+        <div class="ai-whisper">用<b>决策树</b>比较多方案，再以 <b>RDM</b> 看价格与交期波动情景。</div>
+        <div class="card-bottom"><span>已生长 7 个考量</span><span>获知时间 2026-12-17T08:10:00+08:00</span></div>
+      </article>
+      <article class="thought-card" onclick="enterWork('华南那套协同催交，哪半枝适合华东？')">
+        <div class="card-status"><span class="state-dot"><span></span> 刚冒新芽 · 1 项系统外信息</span><span style="font-size:10.5px;opacity:.7;">看看怎么长 →</span></div>
+        <h4>华南经验搬一半，<br/>哪半枝适合华东</h4>
+        <div class="ai-whisper">系统外信息作为假设，<b>贝叶斯</b>更新风险概率；待确认后再放回。</div>
+        <div class="card-bottom"><span>已生长 5 个考量</span><span>获知时间 2026-12-16T19:40:00+08:00</span></div>
+      </article>
+    </section>
+  </main>
+  <div class="engine-pill" onclick="toast('打开桌边底册：数据引擎 1 项异常')"><i class="fas fa-circle-exclamation"></i><span><b>桌边底册</b> · 1 项异常（不挡推演）</span></div>
+</div>
+
+<!-- 工作区 -->
+<div id="workView">
+  <!-- 深链结果加载/失败遮罩（补充1）：结果未成功前覆盖工作区，不露出旧演示夹具 -->
+  <div id="p39ResultCover" class="p39-cover" hidden>
+    <div class="p39-cover-card">
+      <div class="spinner" id="p39CoverSpinner"></div>
+      <div class="p39-cover-msg" id="p39CoverMsg">正在加载策略结果…</div>
+      <div class="p39-cover-sub" id="p39CoverSub"></div>
+      <div class="p39-cover-err" id="p39CoverErr" hidden></div>
+      <button class="p39-cover-btn" id="p39CoverRetry" hidden>重试</button>
+    </div>
+  </div>
+  <header class="ws-topbar">
+    <div id="apiBanner" class="api-banner degraded"></div>
+    <div class="ws-left">
+      <button class="back-tea" id="backHomeBtn"><i class="fas fa-arrow-left"></i> 回到茶桌</button>
+      <div class="ws-title"><h2>策略共建工作区</h2><p id="p39WsNote">推演 → 草稿 → 共识 → 初稿 → 定版 · 既有演示/验证记录，非本单新生成策略</p></div>
+    </div>
+    <div class="ws-right">
+      <button class="btn-soft" id="plv01OpenBtn" type="button"><i class="fas fa-shield-halved"></i> 策略生成与审计 · 手测</button>
+      <button class="btn-soft" onclick="openMethodDrawer(null, this)"><i class="fas fa-book-open"></i> 推演底稿 / 决策模型</button>
+      <button class="consensus-pill" id="consensusPill"><i class="fas fa-circle-exclamation"></i> 待共识 <b id="consCount">4</b> 项</button>
+      <button class="btn-soft" onclick="openLedgerPanel()"><i class="fas fa-database"></i> 账本与对照</button>
+    </div>
+  </header>
+
+  <div id="p39FreshBanner" class="api-banner ok" style="display:none;margin:10px 16px 0;"></div>
+
+  <!-- ===================== 策略手测 v0.2：真实 DeepSeek-V3.2 策略生成 → 独立审计 → 主 Agent 修复 → 新审计复核 ===================== -->
+  <section id="policyV01" class="plv01-shell" aria-label="策略生成与独立审计（真实模型手测 v0.2）">
+    <div class="plv01-head">
+      <div>
+        <div class="plv01-title">策略生成 · 独立审计 · 修复复核 <span data-dev-note class="plv01-tag">真实模型手测 v0.2</span></div>
+        <div data-dev-note class="plv01-sub">从目标到可追溯策略草稿：每轮人工显式发起并声明场景与有限调用上限；主 Agent 请求工具 → 程序核对阈值/并列 → 独立审计 → 原主 Agent 至多一次修复 → 新审计会话复核。真实模型失败不回退模拟替身。</div>
+      </div>
+      <div class="plv01-head-right">
+        <span id="plv01ModelTag" class="plv01-tag muted">模型状态读取中…</span>
+        <span class="plv01-tag muted">仅生成草稿 · 不执行业务动作</span>
+        <button id="plv01CloseBtn" type="button" class="plv01-btn soft">查看共建演示</button>
+      </div>
+    </div>
+    <div id="plv01Banner" class="plv01-banner" hidden></div>
+    <div class="plv01-form">
+      <label class="plv01-label" for="plv01Goal">目标（人工输入）</label>
+      <textarea id="plv01Goal" class="plv01-textarea" rows="2" placeholder="例如：帮我制定一个提高供应商供货及时率的策略，只给建议，不联系供应商。"></textarea>
+      <div class="plv01-controls">
+        <label class="plv01-inline">允许最大损失阈值
+          <input id="plv01Threshold" type="number" min="0" step="0.5" value="3" class="plv01-num">
+          <span class="plv01-hint">仅本轮生效，不改原样本/工具口径</span>
+        </label>
+        <label class="plv01-inline">本轮场景（人工声明）
+          <select id="plv01Scenario" class="plv01-num" style="min-width:190px;">
+            <option value="normal_generation">正常生成（阈值3）</option>
+            <option value="counterexample_repair">反例退回与修复（复用本轮请求）</option>
+            <option value="no_solution">无解（阈值1，需人工决定）</option>
+            <option value="boundary_stop_test">边界停止测试（仅隔离自测实例）</option>
+          </select>
+        </label>
+        <label class="plv01-inline">单轮模型调用上限
+          <input id="plv01MaxCalls" type="number" min="3" max="10" step="1" value="8" class="plv01-num" style="width:64px;">
+          <span class="plv01-hint">含失败/超时；最多1次自动修复+1次复审；超限即停</span>
+        </label>
+        <button id="plv01FillGoal" type="button" class="plv01-btn soft">填入手测目标</button>
+        <button id="plv01RunBtn" type="button" class="p39-submit">生成策略草稿</button>
+        <button id="plv01ResetBtn" type="button" class="plv01-btn soft">新开一轮</button>
+        <span id="plv01FormMsg" class="plv01-msg"></span>
+      </div>
+      <details id="plv01SampleFold" class="plv01-fold">
+        <summary><span id="plv01SampleSummary">本轮输入：合成样本 · 人工候选与评分（加载中…）</span></summary>
+        <div id="plv01SampleBody" class="plv01-fold-body"></div>
+      </details>
+      <details id="plv01TestFold" class="plv01-fold">
+        <summary>隔离验证设置（不改变样本与工具，仅用于本轮核对）</summary>
+        <div class="plv01-fold-body">
+          <label class="plv01-check"><input id="plv01Swap" type="checkbox"> 交换候选顺序（验证按措施身份：交换后推荐不变）</label>
+          <div class="plv01-hint">所有输入均为合成样本；候选与评分为人工给定而非模型生成；本区不自动改阈值口径。</div>
+        </div>
+      </details>
+    </div>
+    <div id="plv01RunMeta" class="plv01-runmeta" hidden></div>
+    <div id="plv01Status" class="plv01-status" hidden></div>
+    <div id="plv01Versions" class="plv01-versions" hidden></div>
+    <div id="plv01Draft" class="plv01-draft" hidden></div>
+    <div id="plv01Evidence" class="plv01-evidence" hidden></div>
+    <div id="plv01CounterBox" class="plv01-counter" hidden></div>
+  </section>
+
+  <section class="p39-cobuild" id="p39Cobuild" style="margin:10px 16px;padding:12px 14px;border:1px solid #cfe0f2;border-radius:12px;background:#f4f8fd;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <span style="font-size:11px;font-weight:600;color:#1f3447;">本次演示场景 · SYNTHETIC/TEST</span>
+      <span style="font-size:10.5px;color:#5a6b7b;">发起本次策略推演：算子 metric_ref，引用本次指标重算结果（口径随结果版本 · result_level）。</span>
+    </div>
+    <div style="font-size:10px;color:#8494a4;margin-top:4px;">固定合成场景（固定数据版本 mat.master@v-bcde3be20687 / bom.list@v-a681285bb70b），非任意上传自动映射。</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+      <label style="font-size:10.5px;color:#5a6b7b;">依赖指标结果 request_id
+        <input id="p39MetricRid" type="text" placeholder="从任务中心选择，或粘贴本次指标重算结果号" style="font-size:11px;padding:6px 8px;border:1px solid #bcd2e8;border-radius:8px;width:260px;background:#fff;">
+      </label>
+      <select id="p39MetricPick" style="font-size:11px;padding:6px 8px;border:1px solid #bcd2e8;border-radius:8px;background:#fff;">
+        <option value="">— 选择本次指标结果 —</option>
+      </select>
+      <button id="p39Submit" type="button" class="p39-submit">发起本次策略推演</button>
+      <span id="p39Out" style="font-size:10.5px;color:#5a6b7b;"></span>
+    </div>
+    <div style="font-size:10px;color:#8494a4;margin-top:8px;">202 受理后跳任务中心；完成后回到本页打开新 request_id + version=1。默认不隐式取最新，不会自动取最大版本。</div>
+  </section>
+
+  <div class="flow-wrap">
+    <svg class="flow-svg" viewBox="0 0 1000 72" preserveAspectRatio="xMidYMid meet">
+      <path class="flow-path" d="M 40 40 C 170 12, 250 62, 500 38 S 770 8, 960 40" />
+      <g class="flow-node" data-stage="explore"><circle class="flow-dot" cx="40" cy="40" r="4.5"/><text class="flow-label" x="40" y="62" text-anchor="middle">推演</text></g>
+      <g class="flow-node" data-stage="draft"><circle class="flow-dot" cx="270" cy="33" r="4.5"/><text class="flow-label" x="270" y="56" text-anchor="middle">策略草稿</text></g>
+      <g class="flow-node" data-stage="consensus"><circle class="flow-dot" cx="500" cy="38" r="4.5"/><text class="flow-label" x="500" y="61" text-anchor="middle">共识</text></g>
+      <g class="flow-node" data-stage="initial"><circle class="flow-dot" cx="730" cy="27" r="4.5"/><text class="flow-label" x="730" y="50" text-anchor="middle">策略初稿</text></g>
+      <g class="flow-node" data-stage="final"><circle class="flow-dot" cx="960" cy="40" r="4.5"/><text class="flow-label" x="960" y="62" text-anchor="middle">定版</text></g>
+    </svg>
+  </div>
+
+  <div class="sub-tabs-row" id="subTabsRow">
+    <div class="sub-tabs">
+      <button class="sub-tab active" data-view="tree"><i class="fas fa-tree"></i> 生长树</button>
+      <button class="sub-tab" data-view="graph"><i class="fas fa-project-diagram"></i> 策略网</button>
+    </div>
+  </div>
+
+  <!-- 生长树 -->
+  <div class="main-view active" id="viewTree">
+    <div class="canvas-wrap"><svg id="treeSvg"></svg></div>
+    <div class="detail-bar">
+      <div class="detail-left">
+        <div class="detail-title"><span id="treeDetailTitle">请选择树上任意一个节点</span><span class="detail-type" id="treeDetailType">—</span><span id="treeConfBadge"></span></div>
+        <div class="detail-desc" id="treeDetailDesc">点一下枝桠，看依据、置信度与推演方式。</div>
+        <div class="detail-conf" id="treeDetailConf"></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-soft warn" id="toConsensusBtn"><i class="fas fa-handshake-angle"></i> 拿去共识</button>
+        <button class="btn-soft" id="cutBtn"><i class="fas fa-scissors"></i> 修剪此枝</button>
+        <button class="btn-soft primary" onclick="switchView('draft')">形成策略草稿 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 策略网 -->
+  <div class="main-view" id="viewGraph">
+    <div class="canvas-wrap"><svg id="graphSvg"></svg></div>
+    <div class="detail-bar">
+      <div class="detail-left">
+        <div class="detail-title"><span id="graphDetailTitle">策略网 · 共享前提、冲突与监控</span><span class="detail-type" id="graphDetailType">关系视图</span></div>
+        <div class="detail-desc" id="graphDetailDesc">点击节点查看它连接的共享前提、冲突约束或监控指标。</div>
+        <div class="detail-conf" id="graphDetailConf"></div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn-soft" onclick="switchView('tree')">回生长树</button>
+        <button class="btn-soft primary" onclick="switchView('draft')">形成策略草稿 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 策略草稿 -->
+  <div class="main-view" id="viewDraft">
+    <div class="reader-view">
+      <div class="reader-inner">
+        <div class="reader-head">
+          <div><h2>策略草稿 · 结构完整，仍有待定要素</h2><p>草稿已具备完整骨架；方法组合由静态路由表与 decisionState 决定，默认只露业务语言，可展开追溯到逐行计算记录。</p></div>
+          <button class="btn-soft primary" onclick="switchView('consensus')"><i class="fas fa-handshake-angle"></i> 把待定要素拿去共识 →</button>
+        </div>
+        <div id="draftMethodFold"></div>
+        <div class="draft-grid">
+          <div class="panel"><div class="panel-title"><i class="fas fa-sitemap"></i> 草稿结构</div><div id="draftOutline"></div></div>
+          <div class="panel"><div class="panel-title"><i class="fas fa-circle-question"></i> 待定要素（去共识）</div><div id="draftPending"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 共识 -->
+  <div class="main-view" id="viewConsensus">
+    <div class="reader-view">
+      <div class="reader-inner">
+        <div class="reader-head">
+          <div><h2>共识 · 把不确定的地方一起看</h2><p>只补充系统里没有的事实、你的判断和影响程度；确认后放回草稿与初稿。</p></div>
+          <button class="btn-soft primary" onclick="switchView('initial')"><i class="fas fa-file-lines"></i> 形成策略初稿 →</button>
+        </div>
+        <div id="consMethodFold"></div>
+        <div id="consList"></div>
+        <div class="diff-box" id="consDiffBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 策略初稿 -->
+  <div class="main-view" id="viewInitial">
+    <div class="reader-view">
+      <div class="reader-inner">
+        <div class="reader-head">
+          <div><h2 id="initialTitle">策略初稿 · 共识已放回</h2><p>待定要素已更新并放回。完整版可展开决策方法与关键走向；确认后定版。</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-soft" onclick="switchView('consensus')"><i class="fas fa-handshake-angle"></i> 回共识</button>
+            <button class="btn-soft primary" id="openFinalBtn"><i class="fas fa-check"></i> 确认定版 →</button>
+          </div>
+        </div>
+        <div class="initial-grid">
+          <div class="panel">
+            <div class="brief-toggle"><button class="active" id="briefFullBtn">完整版</button><button id="briefShortBtn">精简版</button></div>
+            <div class="brief-box" id="initialBrief"></div>
+            <div id="initialMethodFold" style="margin-top:14px;"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-title"><i class="fas fa-handshake-angle"></i> 共识与放回状态</div>
+            <div id="initialConsensusSummary"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 抽屉 -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closeMethodDrawer()"></div>
+<aside class="method-drawer" id="methodDrawer">
+  <div class="md-head">
+    <div class="md-title">
+      <h3><i class="fas fa-compass-drafting" style="color:#3b6f9c;"></i> 推演底稿 · 决策模型可追溯 <span class="v2tag demo">v2 账本驱动 · 演示</span></h3>
+      <p>默认只用业务语言（L1/L2）；展开可到 L3 的 spec 构建层、逐行 steps、code_hash、输入快照与只读重放。数值均来自示例演示账本，页面不计算、不生成内容。</p>
+    </div>
+    <button class="md-close" onclick="closeMethodDrawer()"><i class="fas fa-times"></i></button>
+  </div>
+  <div class="md-body" id="mdBody"></div>
+</aside>
+
+<!-- 定版弹窗 -->
+<div class="modal-mask" id="finalMask">
+  <div class="modal">
+    <div class="modal-head"><h3>确认定版 · 策略 v1</h3><button class="modal-close" id="finalClose"><i class="fas fa-times"></i></button></div>
+    <div class="modal-body">
+      定版后将冻结当前初稿、保留子图、共识状态，以及本次决策模型记录（贝叶斯/决策树/RDM 的选择理由、输入、假设与局限）。
+      <ul><li>冻结策略初稿与完整/精简文案</li><li>冻结模型组合与推演底稿快照</li><li>冻结已共识/继续观察/系统外信息记录</li></ul>
+    </div>
+    <div class="diff-box open" id="finalSnapshotCard" style="margin-top:10px;max-height:150px;overflow:auto;"></div>
+    <div class="modal-foot"><button class="btn-soft" id="finalCancel">再看看</button><button class="btn-soft primary" id="finalConfirm"><i class="fas fa-check"></i> 确认定版</button></div>
+  </div>
+</div>
+
+
+<!-- v2 · 账本与对照（业务用户与运维 IT 共用同一只读入口，仅默认展开深度不同） -->
+<div class="ledger-mask" id="ledgerMask" onclick="closeLedgerPanel()"></div>
+<aside class="ledger-panel" id="ledgerPanel">
+  <div class="lp-head">
+    <div><h3><i class="fas fa-book-open" style="color:#3b6f9c;"></i> 账本与对照 · 计算记录查询</h3>
+      <p>示例演示账本（演示数据）· <span class="v2tag demo">演示，非真实运行</span> · 只读，不写库、不发新 ledger_id。<br>
+      一个入口两种深度：业务与运维共用同一只读组件，仅默认展开层级不同（业务 L1/L2，运维 L3）；不按角色鉴权、不隐藏 L3。</p>
+      <div class="depth-toggle" id="depthToggle" style="margin-top:8px;">
+        <button data-depth="biz" class="active">业务深度（L1/L2）</button>
+        <button data-depth="ops">运维深度（L3）</button>
+      </div></div>
+    <button class="lp-close" onclick="closeLedgerPanel()">×</button>
+  </div>
+  <div class="lp-body" id="ledgerBody"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script src="assets/platform-nav.js?v=20261219nav2"></script>
+<script>
+/* 统一平台导航桥：独立页挂载顶部导航条；侧栏策略资产/任务中心走桥路由。
+   菜单唯一来源 NAV_MENU；导航切换不重复触发推演；返回平台由桥 backToPlatform 接管。 */
+(function () {
+  var PN = window.PlatformNav;
+  if (!PN) return;
+  PN.mountStandalone('pnavMount');
+  /* 深链（任务中心回看结果，带 task_id）：导航条提供「返回原任务」，回到任务中心并定位该任务；
+     无 task_id 时不出现，仅保留「返回平台」。返回不重复触发推演/重算。 */
+  var ctx = PN.currentCtx();
+  if (ctx.task_id) {
+    var menu = document.getElementById('pnMenu');
+    if (menu) {
+      var backTask = document.createElement('div');
+      backTask.className = 'pn-back';
+      backTask.setAttribute('data-pn', 'back-task');
+      backTask.innerHTML = '<i class="fas fa-arrow-left"></i><span>返回原任务</span>';
+      backTask.onclick = function () { PN.backToTaskhub(ctx.task_id); };
+      var backPlatform = menu.querySelector('[data-pn="back"]');
+      menu.insertBefore(backTask, backPlatform || null);
+    }
+  }
+  var targets = { railAssets: { view: 'strategya', tab: 'assets' }, railTaskhub: { view: 'taskhub' } };
+  Object.keys(targets).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.onclick = function () { PN.navigate(targets[id]); };
+  });
+  var gear = document.getElementById('railGear');
+  if (gear) gear.onclick = function () { var t = document.getElementById('pnToggle'); if (t) t.click(); };
+})();
+</script>
+<script>
+/* ================= 数据 ================= */
+
+/* ==================================================================
+   v2 · 示例演示账本（演示数据 · 非真实运行）
+   规则：页面不计算、不写库、不发新 ledger_id；所有数值从账本读入并确定性渲染。
+   编号：ledger_id := request_id-r<round>-op<N>；公式文字仅作解释，不作溯源依据。
+   ================================================================== */
+const LEDGER_META = {
+  demo:true, source:'示例演示账本数据', request_id:'p28-t35-demo-a1',
+  code_hash:'sha256:9f2c7e41b8a0d（演示）', caliber_version:'CAL-RANK-V1',
+  operator_version:'bayes_update@1.2.0', env_fingerprint:'未记录',
+  /* 固定 ISO 时间（UTC+8）；不使用相对时间（如“3 分钟前”） */
+  occurred_at:'2026-12-17T08:02:00+08:00', learned_at:'2026-12-17T08:10:00+08:00',
+  trace_depth:{ operator_step_ref:'step_level', metric_result_ref:'result_level' },
+  /* 版本化非算子资产：字典 / 格式化 / canonical（§3.1 落地前为演示标注） */
+  dict_version:'TERMS-V1', fmt_version:'FMT-1', canon_version:'CANON-1（演示标注，待 §3.1 落地）',
+  fmt_display:'FMT-1 · percent:1dp · ratio:2dp · steps:4dp'
+};
+const MOCK_LEDGER = [
+  { ledger_id:'p28-t35-demo-a1-r1-op1', operator_id:'bayes_update', version:'1.2.0',
+    input_snapshot:{ prior:0.40, p_e_h:0.80, p_e_not_h:0.33, evidence_ids:['E-SUP-01'],
+      data_version:'P · p28-iso34-SRC-SUP@v2', caliber_version:'CAL-LR-V1' },
+    param_basis:{ p_e_h:{ basis_ref:'人工判断记录 A-07', estimator:'manual_judgment', reviewed_by:'采购运营 · 李', caliber_version:'CAL-LR-V1' },
+      p_e_not_h:{ basis_ref:'人工判断记录 A-07', estimator:'manual_judgment', reviewed_by:'采购运营 · 李', caliber_version:'CAL-LR-V1' } },
+    steps:[['odds',0.6667],['LR',2.4242],['post_odds',1.6162],['post',0.6178]],
+    output:{ post:0.6178, flip_at_prior:0.2921 },
+    assumptions:['证据条件独立','假设空间仅 H/¬H','似然比口径待专家审定后启用'],
+    value_refs:[{type:'metric_result_ref', trace_depth:'result_level'},
+                {type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op1.steps[3]', trace_depth:'step_level'}],
+    spec:{ spec_id:'SPEC-BAYES-V1', spec_version:'1.0.0', caliber_version:'CAL-LR-V1',
+      shape:'链（odds → LR → post_odds → post）',
+      structure:{ hypothesis_space:['H','¬H'],
+        update_rule:'odds = prior/(1-prior); LR = P(E|H)/P(E|¬H); post_odds = odds×LR; post = post_odds/(1+post_odds)',
+        steps_ref:'op1.steps[0..3]', flip_ref:'op1.output.flip_at_prior',
+        independence_assumption:'证据条件独立（每轮需审计，见 warnings）' },
+      params:[ {name:'prior', value:0.40, basis_ref:'历史延迟与供应商画像 · 口径 v1.2', reviewed_by:'采购运营'},
+        {name:'P(E|H)', value:0.80, basis_ref:'人工判断记录 A-07', estimator:'manual_judgment', reviewed_by:'采购运营 · 李'},
+        {name:'P(E|¬H)', value:0.33, basis_ref:'人工判断记录 A-07', estimator:'manual_judgment', reviewed_by:'采购运营 · 李'} ],
+      assumptions_ref:'op1.assumptions',
+      reconstruct:'给定 spec.structure + steps 可重建 H/¬H 假设空间与更新规则，并复算后验与翻转临界值' },
+    warnings:[{code:'EVIDENCE_CORRELATION',severity:'warn',stage:'input',ref:'E-SUP-01 与 E-SUP-02 同源于 p28-iso34-SRC-SUP@v2，需去重或校准'}] },
+  { ledger_id:'p28-t35-demo-a1-r1-op2', operator_id:'decision_tree_expected_utility', version:'1.0.0',
+    input_snapshot:{ chance_prob:'p28-t35-demo-a1-r1-op1.output.post', chance_prob_resolved:0.6178,
+      actions:['改承诺节奏','前移安全库存','只换15%紧急单'],
+      utility_caliber:'CAL-UTIL-V1', caliber_version:'CAL-UTIL-V1' },
+    tree:{ root:'决策节点 · 选行动', chance_label:'chance 节点',
+      chance_ref:'p28-t35-demo-a1-r1-op1.output.post', branches:[0.6178,0.3822],
+      utility_caliber:'CAL-UTIL-V1',
+      actions:[
+        {name:'改承诺节奏', leaves:[0.41,0.82], ev_step:0, ev_ref:'op2.steps[0]', conclusion:'保留'},
+        {name:'前移安全库存', leaves:[0.30,0.74], ev_step:1, ev_ref:'op2.steps[1]', conclusion:'自动剪枝'},
+        {name:'只换15%紧急单', leaves:[0.55,0.68], ev_step:2, ev_ref:'op2.steps[2]', conclusion:'首选'}
+      ] },
+    steps:[['EV_改承诺节奏',0.5667],['EV_前移安全库存',0.4682],['EV_只换15%紧急单',0.5998]],
+    output:{ best:'只换15%紧急单', best_ev:0.5998, pruned:'前移安全库存', pruned_reason:'EV 0.4682 为三者最低' },
+    assumptions:['效用由业务给出并可解释','chance 概率取自后验'],
+    value_refs:[{type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op2.steps[2]', trace_depth:'step_level'},
+               {type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op2.tree.actions[2].leaves', trace_depth:'step_level'}],
+    spec:{ spec_id:'SPEC-TREE-V1', spec_version:'1.0.0', caliber_version:'CAL-UTIL-V1',
+      shape:'树（决策 / chance / 叶 / EV）', structure_ref:'op2.tree',
+      structure:{ root:'决策节点 · 选行动', node_types:['决策节点','chance 节点','叶效用'],
+        chance_ref:'p28-t35-demo-a1-r1-op1.output.post', branches_ref:'op2.tree.branches',
+        actions_ref:'op2.tree.actions', ev_rule:'EV = Σ(chance 概率 × 叶效用)', prune_rule:'EV 最低者剪枝',
+        utility_caliber:'CAL-UTIL-V1' },
+      params:[ {name:'chance 概率', value_ref:'op1.output.post', basis_ref:'贝叶斯后验（算子输出）', reviewed_by:'确定性路由'},
+        {name:'叶效用', value_ref:'op2.tree.actions[].leaves', basis_ref:'业务给出的效用口径 CAL-UTIL-V1', reviewed_by:'业务人员'} ],
+      assumptions_ref:'op2.assumptions',
+      reconstruct:'给定 spec + op2.tree + steps 可还原唯一的树（节点 / 分支概率 / 叶效用 / EV / 剪枝）' },
+    warnings:[] },
+  { ledger_id:'p28-t35-demo-a1-r1-op3', operator_id:'rdm_regret', version:'1.0.0',
+    input_snapshot:{ scenarios:['正常','仓容紧张','需求回落'], scenario_weights:[0.50,0.30,0.20],
+      actions:['改承诺节奏','前移安全库存','只换15%紧急单'],
+      threshold:{ rule:'可接受 / 勉强 / 不可接受 三档判定（由业务给出）', labels:['可接受','勉强','不可接受'],
+        caliber_version:'CAL-RDM-V1', status:'口径待专家审定；演示数据不逐格复算，不填占位值' },
+      caliber_version:'CAL-RDM-V1' },
+    steps:[['情景归一化和',1.0000],['maxregret_改承诺节奏',0.18],['maxregret_前移安全库存',0.42],['maxregret_只换15%紧急单',0.21]],
+    output:{ winner:'改承诺节奏', winner_max_regret:0.18,
+      matrix:[ ['可接受','可接受','可接受'], ['可接受','不可接受','勉强'], ['勉强','勉强','可接受'] ],
+      note:'不能保证最优，只保证较稳健' },
+    assumptions:['情景列表需覆盖主要风险','矩阵结果依赖仓容、需求与供应假设，共识后需重算','矩阵单元格判定口径待审定；当前仅展示算子输出，不逐格复算'],
+    value_refs:[{type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op3.steps[0]', trace_depth:'step_level'}],
+    spec:{ spec_id:'SPEC-RDM-V1', spec_version:'1.0.0', caliber_version:'CAL-RDM-V1',
+      shape:'矩阵（情景 × 方案）',
+      structure:{ scenarios_ref:'op3.input_snapshot.scenarios', weights_ref:'op3.input_snapshot.scenario_weights',
+        actions_ref:'op3.input_snapshot.actions', maxregret_steps_ref:'op3.steps[1..3]', matrix_ref:'op3.output.matrix',
+        threshold_ref:'op3.input_snapshot.threshold', normalization:'情景权重互斥穷尽，和 = op3.steps[0]',
+        regret_rule:'最小最大后悔：每方案取各情景后悔最大值，再取最小' },
+      params:[ {name:'情景权重', value_ref:'op3.input_snapshot.scenario_weights', basis_ref:'演示示例（业务情景口径待审定）', reviewed_by:'待业务口径资产'},
+        {name:'判定阈值', value:'未记录', basis_ref:'op3.input_snapshot.threshold.status', reviewed_by:'口径待专家审定'} ],
+      assumptions_ref:'op3.assumptions',
+      pending:[ {field:'payoffs（方案 × 情景后果矩阵）', status:'未记录 · 待业务口径资产', reason:'v1/v2 任何文件中均不存在；编造即以演示冒充成功'},
+        {field:'threshold 数值口径', status:'未记录 · 待专家审定'},
+        {field:'情景生成方式', status:'未记录 · 待业务口径资产'} ],
+      reconstruct:'仅可重建情景集 / 权重 / 方案集 / 后悔定义 / 输出矩阵；payoffs 与阈值口径未记录 → 构建层未闭合，如实标注' },
+    warnings:[] },
+  { ledger_id:'p28-t35-demo-a1-r1-op4', operator_id:'evidence_impact_rank', version:'1.0.0',
+    input_snapshot:{ rule:'(credibility 等级, impact_degree 等级) 字典序 · 整数权重', caliber_version:'CAL-RANK-V1',
+      weight_table:{ credibility:{'低':3,'中':2,'高':1}, impact_degree:{'高':3,'中':2,'低':1} } },
+    steps:[['c1.rank_key',33],['c3.rank_key',32],['c2.rank_key',23],['c4.rank_key',23]],
+    output:{ ordered_items:['c1','c3','c2','c4'], note:'只给顺序，不给概率；不进入贝叶斯更新' },
+    assumptions:['credibility 为共识评分（非概率）','权重为口径表登记的整数，非拍脑袋浮点'],
+    value_refs:[{type:'operator_step_ref', ref:'p28-t35-demo-a1-r1-op4.steps[0]', trace_depth:'step_level'}],
+    spec:{ spec_id:'SPEC-RANK-V1', spec_version:'1.0.0', caliber_version:'CAL-RANK-V1',
+      shape:'序列（排序键）',
+      structure:{ rank_key_rule:'(credibility 等级, impact_degree 等级) 整数权重',
+        level_enum:{ credibility:['低','中','高'], impact_degree:['高','中','低'] },
+        weight_table_ref:'op4.input_snapshot.weight_table', steps_ref:'op4.steps[0..3]',
+        tie_break:{ rule:'rank_key 相同时按 output.ordered_items 中登记的稳定次序（c2 先于 c4）', ref:'op4.output.ordered_items', status:'显式登记' },
+        boundary:'只给顺序、不给概率；不进入贝叶斯更新' },
+      params:[ {name:'权重口径表', value_ref:'op4.input_snapshot.weight_table', basis_ref:'版本化口径表 CAL-RANK-V1', reviewed_by:'业务口径资产（整数权重）'} ],
+      assumptions_ref:'op4.assumptions',
+      reconstruct:'给定 spec + weight_table + steps 可复算排序（含并列规则），不产出概率' },
+    warnings:[] }
+];
+
+/* 构建层三态分层（机制完整：清单固定，不按"哪个被问到补哪个"推进）
+   structured = 结构承载语义 → spec 必须进账本；rule_only = 规则即规格 → 不造空 spec；pending = 无算子 → 显式报待补。 */
+const SPEC_TIERS = {
+  structured:{ label:'有结构 · spec 登记', cls:'' },
+  rule_only:{ label:'无构建层 · 规则即规格', cls:'gray' },
+  pending:{ label:'待补能力 · 无算子', cls:'warn' }
+};
+const SPEC_REGISTRY = [
+  {name:'operator_registry', batch:'P0', tier:'rule_only', state:'不适用', note:'注册表即规格，无模型拓扑'},
+  {name:'run_ledger', batch:'P0', tier:'rule_only', state:'不适用', note:'账本结构与编号规范即规格'},
+  {name:'ref_validator', batch:'P0', tier:'rule_only', state:'不适用', note:'校验规则即规格；本页扩展其 spec 引用解析'},
+  {name:'replay_diff', batch:'P0', tier:'rule_only', state:'不适用', note:'只读验算规则即规格'},
+  {name:'bayes_update', batch:'P0', tier:'structured', state:'已登记 SPEC-BAYES-V1', note:'假设空间已由文字升级为结构字段'},
+  {name:'decision_tree_expected_utility', batch:'P0', tier:'structured', state:'已登记 SPEC-TREE-V1', note:'tree 归一为 spec 的统一入口（结构仍在账本）'},
+  {name:'rdm_regret', batch:'P0', tier:'structured', state:'已登记 SPEC-RDM-V1 · 构建层未闭合', note:'payoffs / 阈值 / 情景生成方式待业务口径资产'},
+  {name:'evidence_register', batch:'P1', tier:'rule_only', state:'不适用', note:'证据登记规则即规格'},
+  {name:'evidence_independence_audit', batch:'P1', tier:'rule_only', state:'不适用', note:'组合前置硬门槛，审计规则即规格'},
+  {name:'metric_ref', batch:'P1', tier:'rule_only', state:'不适用', note:'结果级引用（复用既有只读取数接口）'},
+  {name:'evidence_lr_estimator', batch:'P1', tier:'rule_only', state:'不适用 · 口径待审定', note:'A12：无专家审定映射口径表时只接受直接输入'},
+  {name:'sensitivity_flip', batch:'P1', tier:'rule_only', state:'不适用', note:'临界值计算规则即规格'},
+  {name:'scenario_normalize', batch:'P1', tier:'rule_only', state:'不适用', note:'归一化规则即规格'},
+  {name:'consensus_record', batch:'P1', tier:'rule_only', state:'不适用', note:'记录 schema 即规格'},
+  {name:'snapshot_freeze', batch:'P1', tier:'rule_only', state:'不适用', note:'快照 schema 即规格'},
+  {name:'evidence_impact_rank', batch:'演示 S2', tier:'structured', state:'已登记 SPEC-RANK-V1', note:'补并列规则（c2 先于 c4）'},
+  {name:'forecast_baseline', batch:'P2', tier:'structured', state:'机制预留 · 不在当前演示范围', note:'接入后按同一 spec 契约登记'},
+  {name:'forecast_calibration', batch:'P2', tier:'structured', state:'机制预留 · 已具备待对应引擎调用', note:'评估函数，非预测模型'},
+  {name:'safety_stock_rop', batch:'P2', tier:'structured', state:'机制预留 · 已具备待对应引擎调用', note:'闭式公式，可作 C 第二种形态交叉算例'},
+  {name:'scenario_simulator', batch:'P2', tier:'structured', state:'机制预留 · 已具备待对应引擎调用', note:'固定种子下已是纯函数'},
+  {name:'lp_mip_solve', batch:'P2', tier:'structured', state:'机制预留 · 优化库后置', note:'接入后按同一 spec 契约登记'},
+  {name:'hypothesis_generate', batch:'P2 · LLM 侧', tier:'rule_only', state:'后置 · 不在当前演示范围', note:'提议 → 校验 → 人确认三段，理由文本不作依据'},
+  {name:'model_proposal', batch:'P2 · LLM 侧', tier:'rule_only', state:'后置 · 不在当前演示范围', note:'L2 提议机制；当前 L0 取消运行期选型权'},
+  {name:'路由 · 描述', batch:'静态路由表', tier:'pending', state:'已具备 · 指标/画像', note:'无模型算子，不谈构建还原'},
+  {name:'路由 · 诊断', batch:'静态路由表', tier:'pending', state:'不支持 / 待补', note:'因果诊断 + 假设排序待补能力'},
+  {name:'路由 · 预测', batch:'静态路由表', tier:'pending', state:'不支持 / 待补', note:'预测分布 / 区间对应引擎任务'},
+  {name:'路由 · 规范', batch:'静态路由表', tier:'structured', state:'本页演示', note:'贝叶斯 → 决策树 → RDM，四个 spec 已登记'}
+];
+
+const TERMS = {
+  flip_condition:'什么情况下这个结论会变', stop_condition:'什么时候重新评估',
+  direction:'支持 / 削弱哪个判断', credibility:'信息可靠程度（共识评分，非概率）',
+  trace_depth:'这条依据能查到多深', param_basis:'这个参数的依据',
+  caliber_version:'口径版本', rank_key:'共识项排序依据',
+  degrade_status:'本次运行是否降级', occurred_at:'事实发生时间', learned_at:'平台获知时间',
+  step_level:'可查到每一步', result_level:'可查到结果'
+};
+
+/* §12.1 warnings 本地映射表：仅把契约四键 code/severity/stage/ref 翻成可读文案；
+   不新增第二套字典，不读/不渲染契约外 detail 字段；缺失字段显示「不适用/未提供」。 */
+const WARN_META = {
+  code: { three_write_inconsistent:'三写不一致' },
+  severity: { warn:'警告', error:'错误', info:'提示', debug:'调试' },
+  stage: { input:'输入层', ledger:'账本层', reference:'引用层', result:'结果层', output:'结果层' }
+};
+function warnText(w){
+  const code = (w && WARN_META.code[w.code]) || (w && w.code) || '';
+  const sev  = (w && WARN_META.severity[w.severity]) || (w && w.severity) || '';
+  const stage= (w && WARN_META.stage[w.stage]) || (w && w.stage) || '';
+  const ref  = (w && w.ref) || '';
+  const part = function(v){ return v==='' ? '<span class="na">不适用/未提供</span>' : v; };
+  return '['+part(na(code))+'/'+part(na(sev))+'/'+part(na(stage))+'] '+part(na(ref));
+}
+
+const DECISION_STATE = {
+  round:1, combo:['bayes','tree','rdm'],
+  routing:[
+    {task:'描述 · 发生了什么',target:'指标 / 画像',batch:'已具备',status:'已承接'},
+    {task:'诊断 · 问题剖析',target:'因果诊断 + 假设排序',batch:'待补能力',status:'不支持 / 待补'},
+    {task:'预测 · 需求预测',target:'预测分布 / 区间',batch:'对应引擎任务',status:'不支持 / 待补'},
+    {task:'规范 · 制定策略',target:'贝叶斯 → 决策树 → RDM',batch:'当前演示批次',status:'本页演示'}
+  ],
+  flip_condition:{ label:TERMS.flip_condition, value:0.2921,
+    text:'先验低于 29.2% 时结论翻转', from:'p28-t35-demo-a1-r1-op1.output.flip_at_prior' },
+  stop_condition:{ label:TERMS.stop_condition, text:'两周未回升 2% 或改期率超 8% 则重新修剪', kind:'业务执行监控阈值' },
+  consensus_records:[], round_snapshots:[], final_snapshot:null
+};
+
+/* ============ 任务35 B · 对外只读取数层（契约 §12，唯一消费入口） ============
+   - 只发只读 GET：§12.1 /api/v1/strategy-results/{request_id}?version=…
+                     §12.2 /api/v1/operator-registry
+   - 不直读内部 jsonb 快照；不另写字段 / 错误码 / 状态枚举；字段与错误以 §12 为唯一来源。
+   - 接口未就绪：禁用并写明原因，不伪造数字，不静默用 mock 冒充真实。
+   - 三写不一致（consistency_status=inconsistent）：只展示状态与 warnings，不渲染结论数值卡。
+*/
+const URL_PARAMS = new URLSearchParams(location.search);
+/* 默认既有演示/验证记录：任务 35 夹具留库 p28-t35-82716b-a1 v1；非本单新生成策略。
+   URL 未给 version 时按 1 处理，前端不枚举、不取最大版本（不隐式取最新）。 */
+/* 缺失字段统一占位：null / undefined / 空串 → 不适用/未提供 */
+function na(v){ return (v===null||v===undefined||v==='') ? '<span class="na">不适用/未提供</span>' : v; }
+function has(x){ return x!==null && x!==undefined && x!==''; }
+const P39_FIXTURE_NOTE = '推演 → 草稿 → 共识 → 初稿 → 定版 · 既有演示/验证记录，非本单新生成策略';
+const P39_FIXTURE_SUB = 'AI采购与供应链策略平台 · 既有演示/验证记录 · 非本单新生成策略';
+const P39_FIXTURE_PILL = '既有演示/验证记录 · 非本单新生成策略';
+
+const API = {
+  base: (URL_PARAMS.get('api') || '').replace(/\/+$/,''),
+  requestId: URL_PARAMS.get('request_id') || 'p28-t35-82716b-a1',
+  version: URL_PARAMS.get('version') || '1',
+  registry: null,   // §12.2 原始返回（只读消费，不回写、不发运行号）
+  result: null,     // §12.1 原始返回
+  state: 'pending',// pending | ready | degraded | inconsistent
+  reason: '',
+  deepLink: has(URL_PARAMS.get('request_id')) && has(URL_PARAMS.get('version'))
+};
+function apiUrl(path){ return API.base + path; }
+async function apiGet(path){
+  const resp = await fetch(apiUrl(path), { headers:{'Accept':'application/json; charset=utf-8'} });
+  let body=null; const ct=resp.headers.get('content-type')||'';
+  if(ct.indexOf('application/json')===0){ try{ body=await resp.json(); }catch(e){ body=null; } }
+  return { status:resp.status, body };
+}
+
+/* 补充1：深链结果加载 / 失败遮罩控制。结果未成功前覆盖工作区，不露出旧演示夹具。 */
+function p39CoverShow(mode, msg, sub){
+  const c=document.getElementById('p39ResultCover'); if(!c) return;
+  c.hidden=false;
+  const sp=document.getElementById('p39CoverSpinner');
+  const m=document.getElementById('p39CoverMsg');
+  const s=document.getElementById('p39CoverSub');
+  const err=document.getElementById('p39CoverErr');
+  const btn=document.getElementById('p39CoverRetry');
+  if(sp) sp.style.display = mode==='loading' ? '' : 'none';
+  if(m) m.textContent = mode==='failed' ? '结果加载失败' : (msg||'正在加载策略结果…');
+  if(s) s.textContent = sub||'';
+  if(err) err.hidden = mode!=='failed';
+  if(btn) btn.hidden = mode!=='failed';
+  if(mode==='failed' && err) err.textContent = msg||'结果加载失败';
+}
+function p39CoverHide(){ const c=document.getElementById('p39ResultCover'); if(c) c.hidden=true; }
+
+async function bootstrapFromContract(){
+  /* §12.2 能力发现（只读；无写方法、无运行期 LLM 选型入口） */
+  try{
+    const r=await apiGet('/api/v1/operator-registry');
+    if(r.status===200 && r.body && r.body.contract_version==='operator-registry-v1'){ API.registry=r.body; }
+    else { API.reason='能力发现接口未就绪（HTTP '+r.status+'）；未取得 operator_registry 封闭清单。'; }
+  }catch(e){ API.reason='能力发现接口不可达：'+(e&&e.message||String(e))+'；未取得 operator_registry 封闭清单。'; }
+  /* §12.1 策略结果只读投影（只读；不触发重放/算子，不新增 request_id/ledger_id） */
+  const failCover=function(head, detail){
+    API.state='degraded'; API.reason=head+'；'+detail;
+    if(API.deepLink){ p39CoverShow('failed', head, detail); }
+  };
+  if(API.deepLink){
+    p39CoverShow('loading', '正在加载策略结果…', '运行号 '+API.requestId+' · 版本 v'+API.version);
+    if(typeof enterWork==='function'){ enterWork('策略推演'); }
+  }
+  try{
+    const path='/api/v1/strategy-results/'+encodeURIComponent(API.requestId)+'?version='+encodeURIComponent(API.version);
+    const r=await apiGet(path);
+    if(r.status===200 && r.body){
+      API.result=r.body;
+      API.state = (r.body.consistency_status==='inconsistent') ? 'inconsistent' : 'ready';
+      p39CoverHide();
+    } else if(r.status===404){
+      failCover('结果未找到（404 result_not_found）', 'request_id='+API.requestId+'，version='+API.version+'；不静默取最新。');
+    } else if(r.status===400){
+      failCover('请求被拒绝（400 BAD_REQUEST）', '参数缺失/非法或口径不匹配；不静默取最新。');
+    } else {
+      failCover('策略结果接口未就绪（HTTP '+r.status+'）', '本次未展示旧演示内容，不代表真实运行。');
+    }
+  }catch(e){
+    failCover('策略结果接口不可达', (e&&e.message||String(e))+'；本次未展示旧演示内容，不代表真实运行。');
+  }
+  renderApiBanner();
+  if(typeof renderP39FreshBanner==='function'){ renderP39FreshBanner(); }
+}
+/* 遮罩重试：重新拉取结果；失败态与重试入口保留，不回落旧夹具。 */
+(function(){
+  const btn=document.getElementById('p39CoverRetry');
+  if(btn) btn.onclick=function(){ bootstrapFromContract(); };
+})();
+function renderApiBanner(){
+  const els=document.querySelectorAll('.api-banner'); if(!els.length) return;
+  let cls, html;
+  if(API.state==='ready'){
+    const rs=API.result||{}; const reg=API.registry;
+    cls='api-banner ok';
+    html='<i class="fas fa-circle-check"></i> 只读接口已接通：<code>'+(rs.contract_version||'strategy-result-v1')+'</code> · result_kind <code>'+na(rs.result_kind)+'</code> · dict_version <code>'+na(rs.versions&&rs.versions.dict_version)+'</code> · fmt_version <code>'+na(rs.versions&&rs.versions.fmt_version)+'</code>'
+      +(reg?' · 封闭清单 '+((reg.entries||[]).length)+' 条 · registry_hash <code>'+na(reg.registry_hash)+'</code>':'')
+      +'。页面只读消费 §12 投影，不直读内部 jsonb。';
+  } else if(API.state==='inconsistent'){
+    const rs=API.result||{}; const warns=(rs.warnings||[]).map(warnText).join('；');
+    cls='api-banner inconsistent';
+    html='<i class="fas fa-triangle-exclamation"></i> 三写不一致（consistency_status=inconsistent）：按 §12.1 不返回结论数值卡，此处仅展示状态与告警。'+(warns?' 告警：'+warns:'')+'。';
+  } else {
+    cls='api-banner degraded';
+    html='<i class="fas fa-triangle-exclamation"></i> 只读接口未就绪：'+na(API.reason)+'。以下模型卡片与账本为<b>演示示例数据</b>，非真实运行结果；接口就绪前不接入真实数值、不伪造数字。';
+  }
+  els.forEach(function(el){ el.className=cls; el.innerHTML=html; });
+}
+
+/* §12.1 策略结果卡投影渲染：统一走既有 L1/L2/L3 标记与引用 chip；不逐模型写 UI。
+   不一致（result:null）只出状态 + warnings，不出结论数值卡。 */
+function termLabel(labelKey, fallback){
+  if(!labelKey) return na(fallback);
+  return TERMS[labelKey] || labelKey;
+}
+/* 数组/对象值按 §12.1 投影格式化；前端不做数值运算 */
+function fmtProjectionVal(v){
+  if(v===null||v===undefined||v==='') return '<span class="na">不适用/未提供</span>';
+  if(Array.isArray(v)) return v.length? v.map(function(x){return typeof x==='object'?JSON.stringify(x):String(x);}).join('、') : '<span class="na">空</span>';
+  if(typeof v==='object') return '<code>'+JSON.stringify(v)+'</code>';
+  return String(v);
+}
+function resultCardHtml(){
+  const rs=API.result; if(!rs) return '';
+  if(rs.consistency_status==='inconsistent'){
+    const warns=(rs.warnings||[]).map(warnText).join('；');
+    return '<div class="lp-sec"><h4><i class="fas fa-rectangle-xmark"></i> 策略结果卡（§12.1 投影）</h4>'
+      +'<p><span class="state-tag gray">三写不一致（consistency_status=inconsistent）</span> 按 §12.1 不返回结论数值卡，此处仅展示状态与告警。</p>'
+      +'<p style="margin-top:6px;">告警：'+warns+'</p></div>';
+  }
+  const card=rs.result||{}; const sections=card.sections||[];
+  const ts=rs.trace_summary||{};
+  let h='<div class="lp-sec"><h4><i class="fas fa-rectangle-list"></i> 策略结果卡（§12.1 只读投影） <span class="v2tag">'+na(rs.result_kind)+'</span></h4>';
+  h+='<p style="font-size:10.5px;color:#6b8194;">引用可达深度分开统计：trace_depth=step_level '+na(ts.step_level)+' 条 · trace_depth=result_level '+na(ts.result_level)+' 条。</p>';
+  if(!sections.length){ h+='<p class="na">不适用/未提供</p>'; }
+  sections.forEach(function(sec){
+    h+='<div class="spec-box" style="margin-top:7px;"><h5>'+na(sec.section_key)+'</h5>';
+    h+='<table class="lp-table"><tbody>'+(sec.entries||[]).map(function(en){
+      const vr=en.value_ref||{};
+      const ref = vr.ref
+        ? refChip(vr.ref, vr.type==='metric_result_ref'?'结果级引用':'逐行引用', vr.trace_depth==='step_level')
+        : '<span class="na">无逐行引用（结果级）</span>';
+      const val=fmtProjectionVal(en.value);
+      const depth = en.value_ref? na(vr.trace_depth) : '<span class="na">—</span>';
+      return '<tr><td>'+termLabel(en.label_key, en.key)+'</td><td><b>'+val+'</b></td><td>'+ref+'<span style="font-size:9px;color:#7b8fa1;"> · '+depth+'</span></td></tr>';
+    }).join('')+'</tbody></table></div>';
+  });
+  /* metric_result_ref 身份按契约三要素展示：request_id + 字段 + caliber_version；
+     身份信息只取自 §12.1 entries，不新增契约外字段、不造值引用字段。 */
+  if(rs.result_kind==='metric_ref'){
+    const mEntries=[].concat.apply([], sections.map(function(s){ return s.entries||[]; }));
+    const mVal=function(k){ const e=mEntries.find(function(x){ return x.key===k||x.label_key===k; }); return e? e.value : null; };
+    h+='<p style="margin-top:6px;font-size:10.5px;color:#6b8194;">指标引用身份：request_id <code>'+na(mVal('request_id'))+'</code> · 字段 <code>'+na(mVal('field'))+'</code> · caliber_version <code>'+na(mVal('caliber_version'))+'</code></p>';
+  }
+  /* previous 对照（§12.1：v2 指向 v1；不跨版本判不一致） */
+  if(rs.previous){
+    const pv=rs.previous;
+    h+='<p style="margin-top:6px;font-size:10.5px;color:#6b8194;">上一版本对照：result_version <code>'+na(pv.result_version)+'</code> · dict_version <code>'+na(pv.versions&&pv.versions.dict_version)+'</code> · fmt_version <code>'+na(pv.versions&&pv.versions.fmt_version)+'</code> · ledger_ids <code>'+na((pv.ledger_ids||[]).join(', '))+'</code></p>';
+  }
+  h+='</div>';
+  return h;
+}
+/* §12.2 能力发现摘要：封闭清单条数 + 资产版本；只读，无运行期选型入口 */
+function registrySummaryHtml(){
+  const reg=API.registry; if(!reg) return '';
+  const assets=reg.assets||[];
+  const adm={}; (reg.entries||[]).forEach(function(e){ const k=e.admission_status||'unknown'; adm[k]=(adm[k]||0)+1; });
+  const admTxt=Object.keys(adm).map(function(k){return k+' '+adm[k];}).join(' · ');
+  return '<div class="lp-sec"><h4><i class="fas fa-id-card"></i> 能力发现（§12.2 封闭清单）</h4>'
+    +'<p>条目 '+((reg.entries||[]).length)+' 条 · closed_list <code>'+na(reg.closed_list)+'</code> · runtime_selection <code>'+na(reg.runtime_selection)+'</code> · registry_hash <code>'+na(reg.registry_hash)+'</code>。</p>'
+    +'<p>准入分布：'+admTxt+'。</p>'
+    +'<p>非算子资产：'+assets.map(function(a){return na(a.asset_id)+' <code>'+na(a.version)+'</code>';}).join('；')+'</p></div>';
+}
+
+/* 静态路由表：文案 → 已注册算子链（确定性查表，不用 includes 字符串判断模型） */
+const METHOD_ROUTES = {
+  '贝叶斯 → RDM':['bayes','rdm'],
+  '贝叶斯 → 决策树':['bayes','tree'],
+  '决策树 → RDM':['tree','rdm']
+};
+function modelKeyOf(hint){
+  const chain=METHOD_ROUTES[hint]||DECISION_STATE.combo;
+  return chain.length?chain[0]:DECISION_STATE.combo[0];
+}
+
+/* ---- 只读取值与格式化（解释层只读不运算） ---- */
+function byId(lid){ return MOCK_LEDGER.find(r=>r.ledger_id===lid); }
+function L(path){
+  const i=path.indexOf('.'); const lid=path.slice(0,i), field=path.slice(i+1);
+  const r=byId(lid); if(!r) return {value:null, ref:path, ok:false};
+  let v;
+  if(field.indexOf('steps[')===0){ const k=+field.slice(6,-1); v=r.steps[k]?r.steps[k][1]:null; }
+  else {
+    /* 通用递归解析：覆盖 output / input_snapshot（含嵌套）/ spec / tree / param_basis / assumptions */
+    const parts=field.split('.'); let cur=r;
+    for(let k=0;k<parts.length;k++){
+      if(cur===null||cur===undefined) break;
+      const m=/^(\w+)\[(\d+)\]$/.exec(parts[k]);
+      cur = m ? (cur[m[1]]?cur[m[1]][+m[2]]:undefined) : cur[parts[k]];
+    }
+    v=cur;
+  }
+  return {value:v, ref:path, ok:v!==undefined&&v!==null, trace_depth:'step_level', operator_id:r.operator_id};
+}
+/* ref_validator 的演示对应物：校验 spec 内引用（结构描述区间/通配不要求逐值解析，如实区分） */
+function validateSpecRefs(){
+  return MOCK_LEDGER.filter(r=>r.spec).map(function(r){
+    const s=r.spec, refs=[];
+    (function walk(o,key){
+      if(o===null||o===undefined) return;
+      if(typeof o==='string'){
+        if((key==='basis_ref'||key==='value_ref'||key==='ref'||/_ref$/.test(key)) && /^(op\d|p28-|SPEC-)/.test(o)) refs.push({key:key,ref:o});
+        return;
+      }
+      if(Array.isArray(o)){ o.forEach(function(x){walk(x,key);}); return; }
+      if(typeof o==='object'){ Object.keys(o).forEach(function(k){walk(o[k],k);}); }
+    })(s,'');
+    const checked=refs.map(function(x){
+      const structural=/\[\d+\.\.\d+\]|\[\]/.test(x.ref);
+      const m=/^op(\d+)\./.exec(x.ref);
+      const full=m?(LEDGER_META.request_id+'-r1-op'+m[1]+'.'+x.ref.slice(m[0].length)):x.ref;
+      return {key:x.key, ref:x.ref, kind:structural?'structure':'value',
+        ok:/^SPEC-/.test(x.ref)||structural||L(full).ok};
+    });
+    return {operator_id:r.operator_id, spec_id:s.spec_id, total:checked.length,
+      unresolved:checked.filter(x=>!x.ok)};
+  });
+}
+/* 统一 L3 spec 渲染器：任意算子同一套渲染，不逐模型写 UI；只读、不计算 */
+function specHtml(r){
+  const s=r.spec;
+  if(!s) return '<div class="spec-box"><h5>构建层</h5><p>无构建层：规则即规格，不造空 spec。</p></div>';
+  const st=s.structure||{};
+  const rows=Object.keys(st).map(function(k){
+    const v=st[k]; return '<tr><td>'+k+'</td><td>'+(typeof v==='object'?JSON.stringify(v):String(v))+'</td></tr>';
+  }).join('');
+  const pr=(s.params||[]).map(function(p){
+    return '<tr><td>'+p.name+'</td><td>'+(p.value!==undefined?p.value:'<code>'+p.value_ref+'</code>')+'</td><td>'+p.basis_ref+'</td><td>'+p.reviewed_by+'</td></tr>';
+  }).join('');
+  const pend=(s.pending||[]).length?('<div style="margin-top:7px;color:#8a5a22;"><b>待业务口径资产（未记录，不填占位值）</b><br>'
+    + s.pending.map(function(p){return '· '+p.field+'：'+p.status+(p.reason?'（'+p.reason+'）':'');}).join('<br>')+'</div>'):'';
+  return '<div class="spec-box"><h5>构建层 spec · '+s.spec_id+'@'+s.spec_version+' · 口径 '+s.caliber_version+' <span class="tier">'+s.shape+'</span></h5>'
+    + (s.structure_ref?'<p style="font-size:10px;color:#7b8fa1;">结构载体：<code>'+s.structure_ref+'</code>（完整结构在账本，spec 为统一登记入口）</p>':'')
+    + '<table class="lp-table"><thead><tr><th>结构要素</th><th>登记内容 / 引用</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    + '<table class="lp-table" style="margin-top:6px;"><thead><tr><th>参数</th><th>值 / 引用</th><th>依据</th><th>审定</th></tr></thead><tbody>'+pr+'</tbody></table>'
+    + '<p style="margin-top:6px;"><code>assumptions_ref</code>：<code>'+s.assumptions_ref+'</code> · <code>reconstruct</code> 重建说明：'+s.reconstruct+'</p>'+pend+'</div>';
+}
+/* 遮蔽重建验收夹具：只读检查结构 / 引用 / steps 三者可重建，不重算数值（避免第二个计算实现） */
+function reconstructCheck(){
+  return MOCK_LEDGER.filter(r=>r.spec).map(function(r){
+    const s=r.spec;
+    const need=['spec_id','spec_version','caliber_version','shape','structure','params','assumptions_ref','reconstruct'];
+    const missing=need.filter(k=>!s[k]);
+    const vr=validateSpecRefs().find(x=>x.spec_id===s.spec_id);
+    const unresolved=vr?vr.unresolved:[];
+    const pending=(s.pending||[]).map(p=>p.field);
+    return { operator_id:r.operator_id, spec_id:s.spec_id,
+      rebuilt:missing.length===0 && unresolved.length===0,
+      missing:missing, unresolved:unresolved, pending:pending,
+      build_layer:pending.length?'未闭合（口径未记录）':'已闭合',
+      output_match:'由独立验算环节手算推导（本演示不重算，避免第二个计算实现）' };
+  });
+}
+function specDiffHint(){
+  return { layer:'structure',
+    rule:'改动 spec.structure / params 的任一登记项，差异定位到「模型结构」层，而非只有 steps 数值 diff',
+    constraint:'只读假设，不修改示例演示账本；重放为只读验算，不落账本、不发新号' };
+}
+/* B2 已登记参数只读清单（spec.params / param_basis）；不在前端填占位值 */
+function replayParamsHtml(){
+  const rows=[];
+  MOCK_LEDGER.forEach(function(r){
+    (r.spec&&r.spec.params||[]).forEach(function(p){
+      const val=(p.value!==undefined)? p.value : '<code>'+na(p.value_ref)+'</code>';
+      rows.push('<tr><td><code>'+r.ledger_id+'</code></td><td>'+p.name+'</td><td>'+val+'</td><td>'+na(p.basis_ref)+'</td><td>'+na(p.reviewed_by)+'</td></tr>');
+    });
+  });
+  if(!rows.length) return '<div class="na">不适用/未提供</div>';
+  return '<table class="lp-table"><thead><tr><th>账本记录</th><th>参数</th><th>值 / 引用</th><th>依据</th><th>审定</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';
+}
+/* B2 重放可用性：隔离服务未联调前禁用并写原因；版本下线/缺失由服务端判「不可重放」 */
+function replayAvailability(){
+  if(API.state==='ready' && API.result){
+    return { enabled:false, reason:'只读重放工具未在隔离环境就绪：待 A 侧 replay_diff 联调后启用；当前不触发任何重放、不发运行号。' };
+  }
+  return { enabled:false, reason:'只读重放服务未就绪（接口状态：'+API.state+'）；算子版本缺失或下线将报「不可重放」，不跨版本判不一致。' };
+}
+function pct1(n){ return (n*100).toFixed(1)+'%'; }
+function pct0(n){ return Math.round(n*100)+'%'; }
+function r2(n){ return Number(n).toFixed(2); }
+function refChip(path,label,l3){
+  return `<span class="ref-chip ${l3?'l3':''}" title="${path}" onclick="openLedgerPanel('${path}')">${label||'计算记录编号 + 字段'}</span>`;
+}
+function stepsTableHtml(r){
+  return `<table class="steps-tbl"><thead><tr><th>步骤（逐行中间量）</th><th>数值</th></tr></thead><tbody>`
+    + r.steps.map(function(st,i){ return `<tr><td>${r.ledger_id}.steps[${i}] · ${st[0]}</td><td>${typeof st[1]==='number'?(Number.isInteger(st[1])?st[1]:st[1].toFixed(4)):st[1]}</td></tr>`; }).join('')
+    + `</tbody></table>`;
+}
+function ledgerStepsHtml(key){
+  const map={bayes:'p28-t35-demo-a1-r1-op1',tree:'p28-t35-demo-a1-r1-op2',rdm:'p28-t35-demo-a1-r1-op3'};
+  const r=byId(map[key]); if(!r) return '';
+  const uid='lv3_'+key;
+  return `<button class="lv-btn" onclick="document.getElementById('${uid}').classList.toggle('open')">查看构建与计算过程（L3：spec / 逐行 steps / 版本 / 输入快照）</button>
+  <div class="lv3" id="${uid}">
+    <div style="margin-bottom:6px;"><b>账本记录</b> ${refChip(r.ledger_id,r.ledger_id,true)} · ${r.operator_id}@${r.version} · code_hash ${LEDGER_META.code_hash}</div>
+    ${stepsTableHtml(r)}
+    <div style="margin-top:7px;">输入快照：${JSON.stringify(r.input_snapshot)}</div>
+    <div style="margin-top:5px;">假设与局限（解释文本，不作溯源依据）：${r.assumptions.join('；')}</div>
+    <div style="margin-top:5px;">警告：${r.warnings.length?r.warnings.map(w=>'['+w.code+'/'+w.severity+'/'+w.stage+'] '+w.ref).join('；'):'无'}</div>
+    <div style="margin-top:7px;color:#7b8fa1;">可达深度：operator_step_ref = ${LEDGER_META.trace_depth.operator_step_ref}（逐行）；metric_result_ref = ${LEDGER_META.trace_depth.metric_result_ref}（结果级）。重放为只读验算，不落账本、不发新号。</div>
+    ${specHtml(r)}
+    ${key==='tree'?'<div style="margin-top:9px;border-top:1px dashed rgba(180,200,220,.9);padding-top:8px;"><b>L3 · 树状结构（与 L2 表格同源）</b>'+treeGraphSvg()+'</div>':''}
+  </div>`;
+}
+function recompute(reason){
+  /* 共识回写 → 轮次快照（不修改冻结账本，不写库） */
+  DECISION_STATE.round += 1;
+  const snap={ round:DECISION_STATE.round, reason:reason, at:'演示时点',
+    changed_input:'共识项四元组 / 影响方向', ledger_ids:MOCK_LEDGER.map(r=>r.ledger_id),
+    diff:['共识状态变化','影响方向标注','排序键更新'],
+    unchanged:['operator_version','code_hash','caliber_version','steps 序列'],
+    stop_hint:'下一环节不改变决策即停' };
+  DECISION_STATE.round_snapshots.push(snap);
+  const box=document.getElementById('consDiffBox');
+  if(box){ box.classList.add('open'); box.innerHTML=`<b>轮次 r${snap.round} 快照</b> · 触发：${snap.reason}<br>变化的：${snap.diff.join('、')}；未变的：${snap.unchanged.join('、')}（示例演示账本保持逐字节一致）。<br><span style="color:#9a6a2c;">${snap.stop_hint}</span>`; }
+  return snap;
+}
+
+/* ---- 三个模型的 diagram：全部由账本读出 ---- */
+function bayesDiagram(){
+  const r=byId('p28-t35-demo-a1-r1-op1'), o=r.output;
+  const rows=[['原本判断',pct0(r.input_snapshot.prior),'来源：历史延迟与供应商画像 · 口径 v1.2 · '+refChip('p28-t35-demo-a1-r1-op1.input_snapshot.prior','依据引用')],
+    ['这条证据让判断更强','LR '+r2(r.steps[1][1]),'方向：支持 · 目标假设：H1 按期供货风险 · P(E|H)/P(E|¬H) 带 param_basis 依据'],
+    ['现在判断',pct1(o.post),'什么情况下会变：先验低于 '+pct1(o.flip_at_prior)+' 时结论翻转 · '+refChip('p28-t35-demo-a1-r1-op1.output.post','依据引用')]];
+  return `<div class="v2-three">`+rows.map(function(x){return `<div class="v2-row"><span class="k">${x[0]}</span><span class="v">${x[1]}</span><span class="s">${x[2]}</span></div>`;}).join('')
+    +`<button class="lv-btn" onclick="document.getElementById('lv3_bayes_card').classList.toggle('open')">查看计算过程（L3）</button>
+      <div class="lv3" id="lv3_bayes_card">${stepsTableHtml(r)}<div style="margin-top:6px;">${refChip(r.ledger_id,r.ledger_id,true)} · flip_at_prior = ${o.flip_at_prior} · code_hash ${LEDGER_META.code_hash}</div></div></div>`;
+}
+function bayesInputText(){
+  const r=byId('p28-t35-demo-a1-r1-op1');
+  return '先验 '+pct0(r.input_snapshot.prior)+'（历史延迟与供应商画像） + 证据 P(E|H)='+r.input_snapshot.p_e_h+' / P(E|¬H)='+r.input_snapshot.p_e_not_h+' → 后验 '+pct1(r.output.post)+'（由算子逐行 steps 算出，页面不硬编码）';
+}
+function treeDiagram(){
+  const r=byId('p28-t35-demo-a1-r1-op2'), o=r.output, t=r.tree;
+  const rows=t.actions.map(function(a){
+    const cls=a.conclusion==='首选'?'':(a.conclusion==='自动剪枝'?' warn':' gray');
+    const tag='<span class="state-tag'+cls+'">'+a.conclusion+'</span>'+(a.conclusion==='自动剪枝'?' '+o.pruned_reason:(a.conclusion==='首选'?' '+o.best:''));
+    const ev=r.steps[a.ev_step][1].toFixed(4);
+    return '<tr><td>'+a.name+'</td><td>'+pct1(t.branches[0])+' / '+pct1(t.branches[1])+'</td><td>'+a.leaves[0].toFixed(2)+' / '+a.leaves[1].toFixed(2)+'</td><td>'+(a.conclusion==='首选'?'<b>'+ev+'</b>':ev)+'</td><td>'+tag+'</td></tr>';
+  }).join('');
+  return `<div style="font-size:10.5px;color:#5b7185;margin-bottom:6px;">chance 节点概率取自后验 ${pct1(byId('p28-t35-demo-a1-r1-op1').output.post)} · 叶效用由业务给出（${t.utility_caliber}）· L2 表格与 L3 树图同源（op2.tree + steps）</div>
+  <table class="lp-table"><thead><tr><th>行动</th><th>chance 概率</th><th>叶效用</th><th>期望效用 EV</th><th>结论</th></tr></thead><tbody>${rows}</tbody></table>${ledgerStepsHtml('tree')}`;
+}
+function treeGraphSvg(){
+  const r=byId('p28-t35-demo-a1-r1-op2'), t=r.tree;
+  const cx=[120,360,600], fill=['#eef4fb','#fff7e8','#f0faf5'], bd=['#cfe0f0','#ecd5aa','#c9e6d9'];
+  let g='<svg viewBox="0 0 720 344" width="100%" style="display:block;font-family:inherit;margin-top:6px;">';
+  g+='<rect x="300" y="10" width="120" height="34" rx="9" fill="#eef4fb" stroke="#cfe0f0"/>';
+  g+='<text x="360" y="27" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="600" fill="#3f6183">决策节点 · 选行动</text>';
+  t.actions.forEach(function(a,i){
+    const x=cx[i], ev=r.steps[a.ev_step][1];
+    g+='<line x1="360" y1="44" x2="'+x+'" y2="84" stroke="#b9cbdc" stroke-width="1" fill="none"/>';
+    g+='<rect x="'+(x-72)+'" y="84" width="144" height="38" rx="9" fill="#fff" stroke="#cfe0f0"/>';
+    g+='<text x="'+x+'" y="97" text-anchor="middle" font-size="10.5" font-weight="600" fill="#3f6183">'+a.name+'</text>';
+    g+='<text x="'+x+'" y="112" text-anchor="middle" font-size="9.5" fill="#7b8fa1">chance 节点</text>';
+    const lx=[x-46,x+46];
+    for(let j=0;j<2;j++){
+      g+='<line x1="'+x+'" y1="122" x2="'+lx[j]+'" y2="170" stroke="#b9cbdc" stroke-width="1" fill="none"/>';
+      g+='<text x="'+(x+(j?30:-30))+'" y="148" text-anchor="middle" font-size="9.5" fill="#5b7185">'+pct1(t.branches[j])+'</text>';
+      g+='<rect x="'+(lx[j]-43)+'" y="170" width="86" height="30" rx="7" fill="#f0faf5" stroke="#c9e6d9"/>';
+      g+='<text x="'+lx[j]+'" y="185" text-anchor="middle" dominant-baseline="central" font-size="10" fill="#2f7a55">叶效用 '+a.leaves[j].toFixed(2)+'</text>';
+    }
+    g+='<rect x="'+(x-72)+'" y="214" width="144" height="30" rx="8" fill="'+fill[i]+'" stroke="'+bd[i]+'"/>';
+    g+='<text x="'+x+'" y="229" text-anchor="middle" dominant-baseline="central" font-size="10.5" font-weight="600" fill="#3f6183">EV '+ev.toFixed(4)+' · '+a.conclusion+'</text>';
+    g+='<text x="'+x+'" y="258" text-anchor="middle" font-size="9" fill="#7b8fa1">'+a.ev_ref+'</text>';
+  });
+  g+='<text x="360" y="286" text-anchor="middle" font-size="9.5" fill="#7b8fa1">节点 / 分支概率 / 叶效用 / EV 全部读自 op2.tree 与 steps，页面只格式化不计算</text>';
+  g+='<text x="360" y="304" text-anchor="middle" font-size="9.5" fill="#8a5a22">当前为最浅一层树：三条行动共用一个 chance 结构；示例账本下 EV 为账本值，不模拟概率变化</text>';
+  g+='<text x="360" y="324" text-anchor="middle" font-size="9" fill="#7b8fa1">chance 依据 '+t.chance_ref+' · 效用口径 '+t.utility_caliber+'</text>';
+  g+='</svg>';
+  return g;
+}
+function rdmDiagram(){
+  const r=byId('p28-t35-demo-a1-r1-op3'), o=r.output, sn=r.input_snapshot;
+  const w=sn.scenario_weights, acts=sn.actions, scs=sn.scenarios, th=sn.threshold;
+  const cls={'可接受':'state-tag','勉强':'state-tag warn','不可接受':'state-tag gray'};
+  const head='<tr><th>情景 \\ 方案</th>'+acts.map(function(a){return '<th>'+a+'</th>';}).join('')+'</tr>';
+  let rows='';
+  for(let i=0;i<scs.length;i++){
+    rows+='<tr><td>'+scs[i]+' <span class="rank-key">'+w[i].toFixed(2)+'</span></td>'
+      + o.matrix[i].map(function(v){return '<td><span class="'+(cls[v]||'state-tag gray')+'">'+v+'</span></td>';}).join('')+'</tr>';
+  }
+  return `<div style="font-size:10.5px;color:#5b7185;margin-bottom:6px;">情景权重归一化 · 和 = ${r.steps[0][1].toFixed(2)}（互斥穷尽，不再是三个独立写死的百分比）；单元格由 rdm_regret 输出，后验经 decisionState 传入；维名与循环次数由 input_snapshot 驱动</div>
+  <table class="lp-table"><thead>${head}</thead><tbody>${rows}</tbody></table>
+  <div style="font-size:10.5px;color:#6b8194;margin-top:7px;">最小最大后悔胜出：<b>${o.winner}</b>（max regret ${o.winner_max_regret}）· ${o.note}</div>
+  <div style="font-size:10px;color:#8a5a22;margin-top:5px;">判定口径：${th.rule} · ${th.caliber_version} · ${th.status}（不逐格复算，不模拟阈值变化）</div>${ledgerStepsHtml('rdm')}`;
+}
+const MODEL_PARITY = {
+  bayes_update:{shape:'链（odds → LR → post_odds → post）', view:'业务可读三行展开 + 逐行 steps 表', params:'prior / P(E|H) / P(E|¬H)，带 param_basis 依据', status:'已同源'},
+  decision_tree_expected_utility:{shape:'树（决策 / chance / 叶 / EV）', view:'L2 表格 + L3 树状图（同源）', params:'chance branches / leaf utilities / EV steps', status:'已同源'},
+  rdm_regret:{shape:'矩阵（情景 × 方案）', view:'L2 矩阵 + 逐行 steps 表', params:'scenario_weights / matrix / 判定口径（待审定）', status:'已同源 · 口径待审定'},
+  evidence_impact_rank:{shape:'序列（排序键）', view:'逐行 steps 表 + 版本化权重口径表', params:'weight_table / rank_key steps', status:'已同源'}
+};
+
+
+const models = {
+  bayes: {
+    name:'贝叶斯更新',
+    badge:'阶段一 · 更新风险/前提概率',
+    why:'你补充了“供应商可能停产/经营恶化”等系统外信息，需要把可信度转成风险概率变化。',
+    input: bayesInputText(),
+    assumption:'可信度来自你的判断；低可信信息只作为假设，不直接当事实。',
+    limit:'不是事实确认；后续会用更新后的概率进入 RDM 多情景检查。',
+    diagram: bayesDiagram(),
+  },
+  tree: {
+    name:'决策树',
+    badge:'阶段二 · 比较策略路径',
+    why:'当前有三条可选路径（改承诺节奏 / 前移安全库存 / 只换15%紧急单），后果不同，适合展开比较。',
+    input:'各路径的前提、代价/风险、小步行动与观察指标；部分前提待共识。',
+    assumption:'分支后果依据当前指标与规则估计；待共识前提未确认时，结论只能作草稿比较。',
+    limit:'若关键前提未确认，只能作为草稿比较，不能直接定版。',
+    diagram: treeDiagram(),
+  },
+  rdm: {
+    name:'稳健决策 RDM',
+    badge:'阶段二 · 多情景稳健检查',
+    why:'供应、仓容与需求都可能波动，不能只看单一预测；需要检查不同情景下方案是否仍可接受。',
+    input:'正常、仓容紧张、需求回落三种情景；方案为三条策略路径。',
+    assumption:'情景列表需覆盖主要风险；矩阵结果依赖仓容、需求与供应假设，共识后需重算。',
+    limit:'依赖情景与假设，需随共识更新；不能保证最优，只保证较稳健。',
+    diagram: rdmDiagram(),
+  }
+};
+
+const treeData = {
+  id:'root', type:'seed', title:'如果华东区交货再慢一周，除了催交还能做什么？', subtitle:'缘起 · 你放下的半句话',
+  detail:'这是你放下的半句话。AI 先不急着催，而是看看延迟到底卡在哪，再决定从哪下手。',
+  confidence:{ credibility:'中', impact:'中', source:'用户自然语言', status:'事实' },
+  methodHint:'贝叶斯 → RDM',
+  expanded:true, pruned:false,
+  children:[{
+    id:'trunk1', type:'trunk', title:'先看延迟卡在哪', subtitle:'延迟集中在少数 A 类供应商的特定工序',
+    detail:'数据表明：68% 的延迟来自 5 家 A 类供应商的特定工序；一味催交可能把压力甩给备选厂。',
+    confidence:{ credibility:'高', impact:'高', source:'指标：供应商交货及时率', status:'事实' },
+    methodHint:'贝叶斯更新 → RDM 多情景',
+    expanded:true, pruned:false,
+    children:[
+      { id:'path1', type:'path', title:'改承诺节奏', subtitle:'主动错峰交期，最轻的一步',
+        detail:'不新增成本，把非紧急订单的交期承诺调成弹性窗口，先换两周喘息空间。',
+        confidence:{ credibility:'中', impact:'中', source:'规则 + 推演', status:'假设' },
+        methodHint:'贝叶斯 → 决策树',
+        expanded:true, pruned:false, children:[
+          { id:'f1', type:'factor', title:'前提', subtitle:'非紧急订单占比够高', detail:'需要看非紧急订单占比是否 ≥35%，且销售侧接受弹性窗口。',
+            confidence:{ credibility:'低', impact:'高', source:'待确认', status:'待确认' },
+            methodHint:'贝叶斯 → 决策树', expanded:true, pruned:false, children:[] },
+          { id:'f2', type:'risk', title:'代价', subtitle:'销售与客户感知交期变长', detail:'短期客户会感觉交期变长，需要话术与优先级规则配合。',
+            confidence:{ credibility:'中', impact:'中', source:'规则：销售改期需提前3天确认', status:'假设' },
+            methodHint:'决策树后果估计', expanded:true, pruned:false, children:[] },
+          { id:'f3', type:'action', title:'可先试的一小步', subtitle:'挑 2 个非紧急品类试两周', detail:'选 2 个非紧急品类，试跑两周弹性承诺，观察及时率与改期率。',
+            confidence:{ credibility:'中', impact:'低', source:'推演', status:'假设' },
+            methodHint:'RDM 可回退性检查', expanded:true, pruned:false, children:[] }
+        ]
+      },
+      { id:'path2', type:'path', title:'前移安全库存', subtitle:'慢一点但稳，不催供应商',
+        detail:'用一点资金换供应商排产空间，适合不想立刻撕扯关系的时候。',
+        confidence:{ credibility:'中', impact:'高', source:'推演', status:'有争议' },
+        methodHint:'贝叶斯 → RDM',
+        expanded:true, pruned:false, children:[
+          { id:'f4', type:'factor', title:'前提', subtitle:'区域仓还有可用容量', detail:'区域仓需有空余库容，且高延迟物料金额可控。',
+            confidence:{ credibility:'中', impact:'高', source:'共享约束', status:'有争议' },
+            methodHint:'RDM 仓容冲突情景', expanded:true, pruned:false, children:[] },
+          { id:'f5', type:'risk', title:'代价', subtitle:'占用资金与库容', detail:'短期占用资金；若需求回落，需要慢慢消化库存。',
+            confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+            methodHint:'RDM 需求回落情景', expanded:true, pruned:false, children:[] }
+        ]
+      },
+      { id:'path3', type:'path', title:'只换 15% 紧急单', subtitle:'小步试错，压力测试',
+        detail:'不全面分单，只拿紧急单去备选供应商跑两周，看质量与成本是否可控。',
+        confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+        methodHint:'决策树 → RDM',
+        expanded:true, pruned:false, children:[
+          { id:'f7', type:'factor', title:'前提', subtitle:'备选厂产能有余量', detail:'备选供应商需有余量，且质量抽检能跟上。',
+            confidence:{ credibility:'低', impact:'中', source:'待确认', status:'待确认' },
+            methodHint:'决策树分支前提 + 待共识', expanded:true, pruned:false, children:[] },
+          { id:'f8', type:'risk', title:'代价', subtitle:'单价上浮、质检加严', detail:'单价可能上浮 3%-5%，且需要临时加严到货质检。',
+            confidence:{ credibility:'中', impact:'中', source:'推演', status:'假设' },
+            methodHint:'RDM 质检情景', expanded:true, pruned:false, children:[] }
+        ]
+      }
+    ]
+  }]
+};
+
+/* 每条共识项关联两个阶段模型，可二级展开 */
+const consensusItems = [
+  { id:'c1', nodeId:'f1', title:'非紧急订单占比是否 ≥35%', reason:'这条前提直接决定「改承诺节奏」是否可行。',
+    combo:['bayes','tree'], comboLabel:'贝叶斯 → 决策树', comboDesc:'先根据核实结果更新占比概率，再比较不同弹性交期方案。',
+    confidence:{ credibility:'低', impact:'高', source:'待确认', status:'待共识' }, resolved:false },
+  { id:'c2', nodeId:'f4', title:'华东仓可用容量是否足够', reason:'「前移安全库存」与仓容红线存在冲突，需要确认实际可用库容。',
+    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先更新仓容紧张概率，再检查多情景下前移库存是否仍可接受。',
+    confidence:{ credibility:'中', impact:'高', source:'共享约束', status:'待共识' }, resolved:false },
+  { id:'c3', nodeId:'f7', title:'备选厂产能是否有余量、质检能否跟上', reason:'这条前提决定「只换15%紧急单」能否小步试跑。',
+    combo:['tree','rdm'], comboLabel:'决策树 → RDM', comboDesc:'先比较小步与备选方案后果，再在质量/产能波动情景下检查是否可回退。',
+    confidence:{ credibility:'低', impact:'中', source:'待确认', status:'待共识' }, resolved:false },
+  { id:'c4', nodeId:null, title:'供应商近期经营状况可能恶化，或面临停产', reason:'你提到的系统外信息，系统内数据未记录。',
+    combo:['bayes','rdm'], comboLabel:'贝叶斯 → RDM', comboDesc:'先根据可信度更新停产概率，再用 RDM 检查多情景。',
+    confidence:{ credibility:'中', impact:'高', source:'供应商负责人告知', status:'待共识' }, resolved:false }
+];
+
+const decisionSummary = { comboLabel:'贝叶斯 → RDM', comboDesc:'先更新风险/前提概率，再检查多情景下方案是否仍可接受。' };
+
+let selectedTreeId='path1', selectedGraphId='g_root', currentView='tree', briefMode='full', finalized=false;
+
+/* ================= 工具 ================= */
+const toastEl=document.getElementById('toast');
+function toast(msg){ toastEl.textContent=msg; toastEl.classList.add('show'); setTimeout(()=>toastEl.classList.remove('show'),1800); }
+const homeView=document.getElementById('homeView'), workView=document.getElementById('workView');
+function findNode(node,id){ if(node.id===id) return node; if(!node.children) return null; for(const c of node.children){ const f=findNode(c,id); if(f) return f; } return null; }
+function pendingForNode(id){ return consensusItems.find(c=>c.nodeId===id && !c.resolved); }
+function confClass(l){ return l==='高'?'conf-high':l==='中'?'conf-mid':'conf-low'; }
+function confBadge(conf){ if(!conf||!conf.credibility) return ''; return `<span class="conf-badge ${confClass(conf.credibility)}"><span class="conf-dot"></span>${conf.credibility}</span>`; }
+function confInline(conf){ if(!conf||!conf.credibility) return ''; return `<span class="conf-badge ${confClass(conf.credibility)}" style="position:static"><span class="conf-dot"></span>${conf.credibility}</span>`; }
+
+function enterWork(seedText){ if(seedText) treeData.title=seedText.trim(); homeView.classList.add('leaving'); setTimeout(()=>{ workView.classList.add('entering'); switchView('tree'); },120); }
+function backHome(){ workView.classList.remove('entering'); setTimeout(()=>homeView.classList.remove('leaving'),200); }
+document.getElementById('startWarm').onclick=()=>{ const input=document.getElementById('seedInput'), val=input.value.trim(); if(!val){ input.focus(); input.placeholder='哪怕只有半句话也行：比如“华东交货为什么总慢半拍”'; return; } enterWork(val); };
+document.getElementById('backHomeBtn').onclick=backHome;
+
+/* ================= 流程与视图 ================= */
+function switchView(view){
+  currentView=view;
+  document.querySelectorAll('.main-view').forEach(v=>v.classList.remove('active'));
+  const map={tree:'viewTree',graph:'viewGraph',draft:'viewDraft',consensus:'viewConsensus',initial:'viewInitial'};
+  document.getElementById(map[view]||'viewTree').classList.add('active');
+  const isExplore=view==='tree'||view==='graph';
+  document.getElementById('subTabsRow').style.display=isExplore?'flex':'none';
+  document.querySelectorAll('.sub-tab').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  const stage=isExplore?'explore':view==='draft'?'draft':view==='consensus'?'consensus':'initial';
+  updateFlowActive(stage);
+  if(view==='tree'){ renderTree(); updateTreeDetail(); }
+  if(view==='graph'){ renderGraph(); updateGraphDetail(); }
+  if(view==='draft'){ renderDraft(); }
+  if(view==='consensus'){ renderConsensus(); }
+  if(view==='initial'){ renderInitial(); }
+  updatePendingCount();
+}
+function updateFlowActive(stage){
+  const order=['explore','draft','consensus','initial','final'];
+  document.querySelectorAll('.flow-node').forEach(g=>{ const s=g.dataset.stage; g.classList.toggle('active',s===stage); g.classList.toggle('done',order.indexOf(s)<order.indexOf(stage)); });
+}
+document.querySelectorAll('.sub-tab').forEach(btn=>btn.onclick=()=>switchView(btn.dataset.view));
+document.querySelectorAll('.flow-node').forEach(g=>g.onclick=()=>{ const s=g.dataset.stage; if(s==='explore') switchView('tree'); else if(s==='draft') switchView('draft'); else if(s==='consensus') switchView('consensus'); else if(s==='initial') switchView('initial'); else openFinalModal(); });
+document.getElementById('consensusPill').onclick=()=>switchView('consensus');
+function updatePendingCount(){ document.getElementById('consCount').textContent=consensusItems.filter(c=>!c.resolved).length; }
+
+/* ================= 二级收放：方法关系图 ================= */
+function methodRibbonHtml(itemId, comboLabel){
+  return `<div class="cons-method">
+    <span class="method-ribbon" onclick="toggleRelation('rel_${itemId}', this)">
+      <span>相关决策方法</span><span class="arrow">：</span><span>${comboLabel}</span>
+      <span class="tag-m">展开关系</span>
+    </span>
+    <div class="method-relation-wrap" id="rel_${itemId}"></div>
+  </div>`;
+}
+function renderRelationInto(container, combo, desc){
+  const m1 = models[combo[0]], m2 = models[combo[1]];
+  const chain = MOCK_LEDGER.filter(r=>r.ledger_id.indexOf('-r1-')>-1)
+    .map(r=>refChip(r.ledger_id,r.operator_id+' · '+r.ledger_id,true)).join(' ');
+  container.innerHTML = `
+    <div class="relation-stage">
+      <div class="rel-node" onclick="openModelDrawer('${combo[0]}', this)">
+        <span class="k">阶段一</span><span class="v">${m1.name}</span><span class="d">${m1.badge.split('·')[1]||''}</span>
+      </div>
+      <div class="rel-arrow">
+        <span class="line"></span>
+        <span class="txt">输出更新后的判断</span>
+        <span class="line"></span>
+      </div>
+      <div class="rel-node" onclick="openModelDrawer('${combo[1]}', this)">
+        <span class="k">阶段二</span><span class="v">${m2.name}</span><span class="d">${m2.badge.split('·')[1]||''}</span>
+      </div>
+    </div>
+    <div class="relation-note">${desc}<br><span class="v2tag">函数链</span> 后验 ${pct1(byId('p28-t35-demo-a1-r1-op1').output.post)} 经 decisionState 传入阶段二；${chain}
+      <div style="margin-top:5px;color:#7b8fa1;">组合由 DECISION_STATE.combo 驱动（${DECISION_STATE.combo.join(' → ')}），不是界面文案字符串判断。</div></div>
+  `;
+}
+function toggleRelation(id, ribbon){
+  const box=document.getElementById(id); if(!box) return;
+  const open=box.classList.toggle('open');
+  const tag=ribbon.querySelector('.tag-m');
+  if(tag) tag.textContent=open?'收起关系':'展开关系';
+  if(open && !box.dataset.filled){
+    // 从所属卡片 data-combo 读取
+    const card=ribbon.closest('[data-combo]');
+    if(card){
+      const combo=JSON.parse(card.dataset.combo);
+      const desc=card.dataset.comboDesc||'';
+      renderRelationInto(box, combo, desc);
+      box.dataset.filled='1';
+    }
+  }
+}
+
+/* ================= 抽屉（延迟打开 + 仅展示所点模型） ================= */
+function g5ControlsHtml(){
+  return `<div class="view-controls" style="margin:6px 0 2px;">
+    <span class="vc-group" data-param="view_scale">
+      <button data-value="standard" class="active">标准</button>
+      <button data-value="wide">宽视图</button>
+      <button data-value="canvas">大画布</button>
+    </span>
+    <span class="vc-group" data-param="zoom_level">
+      <button data-value="fit" class="active">适应</button>
+      <button data-value="100%">100%</button>
+      <button data-value="125%">125%</button>
+      <button data-value="150%">150%</button>
+    </span>
+    <span class="g5-badge">G5 · 就地宽视图/大画布【设计判断·待立项拍板】</span>
+  </div>`;
+}
+function buildModelCard(key, expanded=false){
+  const m=models[key];
+  return `<div class="model-card" id="card_${key}">
+    <div class="model-card-head">
+      <span class="model-name">${m.name}</span>
+      <span class="model-badge">${m.badge}</span>
+    </div>
+    ${g5ControlsHtml()}
+    <p><b>为什么选：</b>${m.why}</p>
+    <p><b>输出：</b>${m.input}</p>
+    <button class="model-fold-btn" onclick="toggleModelExtra('${key}', this)">${expanded?'收起假设与模型图':'展开假设、局限与模型图'} <i class="fas fa-chevron-${expanded?'up':'down'}"></i></button>
+    <div class="model-extra ${expanded?'open':''}" id="extra_${key}">
+      <div class="diagram">${m.diagram}</div>
+      <p><b>假设与局限：</b>${m.assumption} ${m.limit}</p>
+      ${ledgerStepsHtml(key)}
+    </div>
+  </div>`;
+}
+function wrapZoom(){
+  const body=document.getElementById('mdBody'); if(!body) return;
+  if(!body.querySelector('#viewZoomWrap')){
+    const w=document.createElement('div'); w.id='viewZoomWrap';
+    while(body.firstChild) w.appendChild(body.firstChild);
+    body.appendChild(w);
+  }
+}
+function openModelDrawer(modelKey, triggerEl){
+  if(triggerEl){ triggerEl.classList.add('anchor-pulse'); setTimeout(()=>triggerEl.classList.remove('anchor-pulse'),140); }
+  setTimeout(()=>{
+    const body=document.getElementById('mdBody');
+    const m=models[modelKey];
+    body.innerHTML = `
+      <div class="md-summary"><b>当前查看：</b>${m.name} · ${m.badge}。<br>${m.why}</div>
+      ${buildModelCard(modelKey, true)}
+      <div class="md-summary" style="font-size:10.5px;color:#7b8fa1;">抽屉只展示你点击的这一个模型；如需查看完整组合，可关闭后从顶部「推演底稿」进入。</div>
+    `;
+    wrapZoom(); applyViewParams();
+    document.getElementById('drawerOverlay').classList.add('open');
+    document.getElementById('methodDrawer').classList.add('open');
+  }, 150);
+}
+function openMethodDrawer(modelKey, triggerEl){
+  if(triggerEl){ triggerEl.classList.add('anchor-pulse'); setTimeout(()=>triggerEl.classList.remove('anchor-pulse'),140); }
+  setTimeout(()=>{
+    const body=document.getElementById('mdBody');
+    if(modelKey && models[modelKey]){
+      body.innerHTML=`<div class="md-summary"><b>当前查看：</b>${models[modelKey].name}。<br>${models[modelKey].why}</div>${buildModelCard(modelKey, true)}`;
+    } else {
+      body.innerHTML = `
+        <div class="md-summary">本次策略主要用到：<b>贝叶斯更新</b>（阶段一：更新风险/前提概率） → <b>RDM</b>（阶段二：多情景稳健检查）。方案比较更重时可用 <b>贝叶斯 → 决策树</b> 或 <b>决策树 → RDM</b>。点击单个模型卡片查看图与假设。</div>
+        ${buildModelCard('bayes', true)}
+        ${buildModelCard('tree', false)}
+        ${buildModelCard('rdm', false)}
+        <div class="md-summary" style="font-size:10.5px;color:#7b8fa1;">定版时会冻结上述模型组合、选择理由、输入因素、假设与局限，以及用户补充/共识状态。</div>
+      `;
+    }
+    wrapZoom(); applyViewParams();
+    document.getElementById('drawerOverlay').classList.add('open');
+    document.getElementById('methodDrawer').classList.add('open');
+  }, 150);
+}
+function closeMethodDrawer(){
+  document.getElementById('drawerOverlay').classList.remove('open');
+  document.getElementById('methodDrawer').classList.remove('open');
+}
+function toggleModelExtra(key, btn){
+  const box=document.getElementById('extra_'+key); if(!box) return;
+  const open=box.classList.toggle('open');
+  btn.innerHTML=(open?'收起假设与模型图':'展开假设、局限与模型图')+` <i class="fas fa-chevron-${open?'up':'down'}"></i>`;
+}
+
+/* ================= 生长树 ================= */
+const treeSvg=document.getElementById('treeSvg');
+function computeTreeLayout(){
+  let leaf=0; const SLOT=88,GAP=236,SX=28,SY=34; const nodes=[],edges=[];
+  function layout(node,depth){
+    if(node.pruned) return null; const children=[];
+    if(node.expanded&&node.children) node.children.forEach(c=>{ const r=layout(c,depth+1); if(r) children.push(r); });
+    let y; if(!children.length){ y=SY+leaf*SLOT; leaf++; } else { const ys=children.map(c=>c.y); y=(Math.min(...ys)+Math.max(...ys))/2; }
+    const item={node,x:SX+depth*GAP,y}; children.forEach(c=>edges.push({from:item,to:c})); nodes.push(item); return item;
+  }
+  layout(treeData,0);
+  return {nodes,edges,width:Math.max(1020,Math.max(...nodes.map(n=>n.x))+240),height:Math.max(520,Math.max(...nodes.map(n=>n.y))+110)};
+}
+function renderTree(){
+  const {nodes,edges,width,height}=computeTreeLayout();
+  treeSvg.setAttribute('width',width); treeSvg.setAttribute('height',height); treeSvg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+  const NW=192,NH=76;
+  let html=`<defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b9d0e6"/><stop offset="100%" stop-color="#cfdfe9"/></linearGradient></defs>`;
+  edges.forEach(({from,to})=>{ const x1=from.x+NW,y1=from.y+NH/2,x2=to.x,y2=to.y+NH/2,mid=(x1+x2)/2; html+=`<path d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}" fill="none" stroke="url(#eg)" stroke-width="2"/>`; });
+  const ordered=[...nodes].sort((a,b)=>(a.node.id===selectedTreeId?1:0)-(b.node.id===selectedTreeId?1:0));
+  ordered.forEach(({node,x,y})=>{
+    const isSel=node.id===selectedTreeId, isPending=!!pendingForNode(node.id);
+    html+=`<g transform="translate(${x},${y})"><foreignObject width="${NW+24}" height="${NH+18}" style="overflow:visible;">
+      <div xmlns="http://www.w3.org/1999/xhtml" class="node-card ${isSel?'selected':''}" data-id="${node.id}">
+        ${confBadge(node.confidence)}${isPending?'<div class="pending-flag">待共识</div>':''}
+        <div class="node-title">${node.title}</div><div class="node-sub">${node.subtitle||''}</div>
+      </div></foreignObject></g>`;
+  });
+  treeSvg.innerHTML=html;
+  treeSvg.querySelectorAll('.node-card').forEach(card=>card.onclick=e=>{ e.stopPropagation(); selectedTreeId=card.dataset.id; renderTree(); updateTreeDetail(); });
+}
+function updateTreeDetail(){
+  const node=findNode(treeData,selectedTreeId)||treeData;
+  const map={seed:'缘起',trunk:'主干',path:'策略路径',factor:'考量',risk:'风险/代价',action:'可试小步'};
+  document.getElementById('treeDetailTitle').textContent=node.title;
+  document.getElementById('treeDetailType').textContent=map[node.type]||'节点';
+  document.getElementById('treeDetailDesc').textContent=node.detail||'';
+  const conf=node.confidence||{};
+  document.getElementById('treeConfBadge').innerHTML=conf.credibility?confBadge(conf).replace('position:absolute',''):'';
+  let confHtml=conf.credibility?`<span>可信度 <b>${conf.credibility}</b></span><span>影响 <b>${conf.impact||'—'}</b></span><span>来源 <b>${conf.source||'—'}</b></span><span>状态 <b>${conf.status||'—'}</b></span>`:'';
+  if(node.methodHint) confHtml+=`<span>推演方式 <b>${node.methodHint}</b></span>`;
+  document.getElementById('treeDetailConf').innerHTML=confHtml;
+  document.getElementById('toConsensusBtn').style.display=pendingForNode(node.id)?'inline-flex':'none';
+  document.getElementById('cutBtn').disabled=node.type==='seed';
+}
+document.getElementById('toConsensusBtn').onclick=()=>{ const item=pendingForNode(selectedTreeId); switchView('consensus'); if(item) setTimeout(()=>openConsensusItem(item.id),140); };
+document.getElementById('cutBtn').onclick=()=>{ const node=findNode(treeData,selectedTreeId); if(!node||node.type==='seed') return; node.pruned=true; selectedTreeId='root'; renderTree(); updateTreeDetail(); toast('已修剪该枝'); };
+
+/* ================= 策略网 ================= */
+const graphNodes=[
+  { id:'g_root', type:'目标 / 缘起', title:'华东区交货延迟应对', sub:'目标：两周内止跌', x:40, y:290, conf:'中', desc:'当前策略围绕华东区交货延迟，希望在不显著增加成本的前提下止跌。', treeId:'root' },
+  { id:'g_p1', type:'策略路径', title:'改承诺节奏', sub:'错峰交期，最轻一步', x:300, y:90, conf:'中', treeId:'path1' },
+  { id:'g_p2', type:'策略路径', title:'前移安全库存', sub:'不催供应商，用资金换空间', x:300, y:240, conf:'中', conflict:true, treeId:'path2' },
+  { id:'g_p3', type:'策略路径', title:'只换 15% 紧急单', sub:'小步压力测试', x:300, y:390, conf:'中', treeId:'path3' },
+  { id:'g_share1', type:'共享前提', title:'非紧急订单占比 ≥35%', sub:'同时影响：改承诺 + 产能协同', x:590, y:120, conf:'低', pending:true },
+  { id:'g_share2', type:'共享约束', title:'华东仓可用容量有限', sub:'与“前移安全库存”冲突', x:590, y:270, conf:'中', conflict:true, pending:true },
+  { id:'g_share3', type:'共享前提', title:'质检能力余量', sub:'同时影响：紧急单 + 产能协同', x:590, y:420, conf:'中' },
+  { id:'g_metric1', type:'监控指标', title:'供应商交货及时率', sub:'IM-C-001 · 已验证', x:860, y:120, conf:'高' },
+  { id:'g_metric2', type:'监控指标', title:'销售侧改期率', sub:'阈值：8%', x:860, y:270, conf:'中' },
+  { id:'g_ext', type:'系统外风险', title:'供应商可能停产 / 经营恶化', sub:'系统内未记录 · 待确认', x:40, y:470, conf:'中', pending:true, desc:'来自用户补充的系统外信息：供应商负责人告知近期经营状况恶化。' }
+];
+const graphEdges=[
+  { from:'g_root', to:'g_p1', kind:'derive' },{ from:'g_root', to:'g_p2', kind:'derive' },{ from:'g_root', to:'g_p3', kind:'derive' },
+  { from:'g_p1', to:'g_share1', kind:'share' },{ from:'g_p3', to:'g_share1', kind:'share' },
+  { from:'g_p2', to:'g_share2', kind:'share' },{ from:'g_p1', to:'g_share2', kind:'share' },
+  { from:'g_p3', to:'g_share3', kind:'share' },{ from:'g_p1', to:'g_metric1', kind:'monitor', label:'监控' },
+  { from:'g_p1', to:'g_metric2', kind:'monitor', label:'观察改期率' },
+  { from:'g_share2', to:'g_p2', kind:'conflict', label:'冲突' },
+  { from:'g_ext', to:'g_p1', kind:'risk', label:'系统外风险' },{ from:'g_ext', to:'g_p2', kind:'risk', label:'可能影响' }
+];
+const graphSvg=document.getElementById('graphSvg');
+function renderGraph(){
+  const W=1100,H=620,NW=176,NH=62;
+  graphSvg.setAttribute('width',W); graphSvg.setAttribute('height',H); graphSvg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const map={}; graphNodes.forEach(n=>map[n.id]=n);
+  let html=`<defs>
+    <marker id="arrD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9ab7d2"/></marker>
+    <marker id="arrS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6fa3c7"/></marker>
+    <marker id="arrC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d47a5a"/></marker>
+    <marker id="arrM" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6fa987"/></marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c08a4a"/></marker>
+  </defs>`;
+  graphEdges.forEach(ed=>{
+    const a=map[ed.from],b=map[ed.to]; if(!a||!b) return;
+    const x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2;
+    let stroke='#9ab7d2',dash='',marker='url(#arrD)',sw=1.8;
+    if(ed.kind==='share'){stroke='#6fa3c7';dash='4 4';marker='url(#arrS)';}
+    if(ed.kind==='conflict'){stroke='#d47a5a';dash='5 4';marker='url(#arrC)';sw=2.1;}
+    if(ed.kind==='monitor'){stroke='#6fa987';dash='3 4';marker='url(#arrM)';}
+    if(ed.kind==='risk'){stroke='#c08a4a';dash='3 4';marker='url(#arrR)';}
+    let d;
+    if(x2<x1){ const cy=Math.min(y1,y2)-40; d=`M ${x1} ${y1} C ${x1+30} ${cy}, ${x2-30} ${cy}, ${x2} ${y2}`; }
+    else { const mid=(x1+x2)/2, off=ed.kind==='conflict'?22:0; d=`M ${x1} ${y1} C ${mid} ${y1+off}, ${mid} ${y2+off}, ${x2} ${y2}`; }
+    html+=`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" ${dash?`stroke-dasharray="${dash}"`:''} marker-end="${marker}" opacity=".88"/>`;
+    if(ed.label){ const lx=(x1+x2)/2, ly=(y1+y2)/2-7; html+=`<rect x="${lx-22}" y="${ly-9}" width="44" height="16" rx="8" fill="#fff" stroke="${stroke}" opacity=".92"/><text x="${lx}" y="${ly+3}" text-anchor="middle" font-size="8.5" fill="${stroke}">${ed.label}</text>`; }
+  });
+  graphNodes.forEach(n=>{
+    const sel=n.id===selectedGraphId; const cls='g-node'+(sel?' selected':'')+(n.conflict?' conflict':'');
+    html+=`<g transform="translate(${n.x},${n.y})"><foreignObject width="${NW+10}" height="${NH+16}" style="overflow:visible;">
+      <div xmlns="http://www.w3.org/1999/xhtml" class="${cls}" data-gid="${n.id}" style="width:${NW}px;min-height:${NH}px;">
+        <div class="g-type"><span>${n.type}</span><span>${n.conflict?'⚠ 冲突':''}</span></div>
+        <div class="g-title">${n.title}</div><div class="g-sub">${n.sub||''}</div>
+        ${n.pending?'<div class="pending-flag" style="left:8px;bottom:4px;">待共识</div>':''}
+        <span class="conf-badge ${confClass(n.conf)}" style="top:6px;right:6px;"><span class="conf-dot"></span>${n.conf}</span>
+      </div></foreignObject></g>`;
+  });
+  graphSvg.innerHTML=html;
+  graphSvg.querySelectorAll('.g-node').forEach(el=>el.onclick=e=>{ e.stopPropagation(); selectedGraphId=el.dataset.gid; renderGraph(); updateGraphDetail(); });
+}
+function updateGraphDetail(){
+  const n=graphNodes.find(x=>x.id===selectedGraphId)||graphNodes[0];
+  document.getElementById('graphDetailTitle').textContent=n.title;
+  document.getElementById('graphDetailType').textContent=n.type;
+  document.getElementById('graphDetailDesc').textContent=n.desc||n.sub||'点击其他节点查看关系。';
+  document.getElementById('graphDetailConf').innerHTML=`<span>置信度 <b>${n.conf}</b></span>${n.pending?'<span style="color:#b45309;">存在待共识要素</span>':''}`;
+}
+
+/* ================= 草稿 ================= */
+function renderDraft(){
+  const methodRoot=document.getElementById('draftMethodFold');
+  methodRoot.innerHTML=`<div class="method-fold" style="border:1px solid rgba(205,222,238,.75);background:rgba(248,251,255,.72);border-radius:14px;overflow:hidden;margin-bottom:14px;">
+    <div class="method-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#3f5871;font-weight:550;"><i class="fas fa-compass-drafting" style="color:#5b86ad;"></i> 本次推演方式 <span style="font-size:11px;color:#758a9d;font-weight:400;">${decisionSummary.comboLabel} · ${decisionSummary.comboDesc}</span></div>
+      <button class="btn-soft" onclick="openMethodDrawer(null, this)" style="font-size:10.5px;">查看推演底稿 →</button>
+    </div>
+  </div>`;
+
+  let html='';
+  (function walk(node,depth){
+    if(node.pruned) return;
+    const pending=pendingForNode(node.id), conf=node.confidence||{};
+    html+=`<div class="outline-row l${Math.min(depth+1,4)} ${pending?'pending':''}">
+      <span class="outline-dot"></span>
+      <div class="outline-main">
+        <div class="outline-title">${node.title} ${conf.credibility?confInline(conf):''} ${pending?`<button class="mini-link" onclick="goConsensusFor('${pending.id}')">去共识 →</button>`:''}</div>
+        <div class="outline-sub">${node.subtitle||node.detail||''}</div>
+        ${node.methodHint?`<div style="margin-top:5px;"><span class="method-ribbon" onclick="openModelDrawer('${modelKeyOf(node.methodHint)}', this)"><span>推演方式（静态路由查表）</span><span class="arrow">：</span><span>${node.methodHint}</span></span></div>`:''}
+      </div>
+    </div>`;
+    if(node.expanded&&node.children) node.children.forEach(c=>walk(c,depth+1));
+  })(treeData,0);
+  document.getElementById('draftOutline').innerHTML=html;
+
+  const pendingList=consensusItems.filter(c=>!c.resolved);
+  document.getElementById('draftPending').innerHTML=pendingList.length?pendingList.map(item=>`
+    <div class="pending-card" onclick="goConsensusFor('${item.id}')" data-combo='${JSON.stringify(item.combo)}' data-combo-desc="${item.comboDesc}">
+      <div class="t"><span>${item.title}</span><span class="conf-badge ${confClass(item.confidence.credibility)}" style="position:static"><span class="conf-dot"></span>${item.confidence.credibility}</span></div>
+      <div class="d">${item.reason}</div>
+      <div style="margin-top:6px;">
+        <span class="method-ribbon" onclick="event.stopPropagation();toggleRelation('rel_draft_${item.id}', this)">
+          <span>相关决策方法</span><span class="arrow">：</span><span>${item.comboLabel}</span><span class="tag-m">展开关系</span>
+        </span>
+        <div class="method-relation-wrap" id="rel_draft_${item.id}"></div>
+      </div>
+    </div>`).join(''):'<div style="font-size:11.5px;color:#6f8f7c;line-height:1.6;">当前没有待定要素，可形成策略初稿。</div>';
+
+  // 为草稿中的关系展开填充数据
+  document.querySelectorAll('#draftPending [id^="rel_draft_"]').forEach(box=>{
+    const id=box.id.replace('rel_draft_','');
+    const item=consensusItems.find(c=>c.id===id);
+    const ribbon=box.previousElementSibling;
+    if(ribbon){ ribbon.onclick=()=>{ const open=box.classList.toggle('open'); const tag=ribbon.querySelector('.tag-m'); if(tag) tag.textContent=open?'收起关系':'展开关系'; if(open&&!box.dataset.filled){ renderRelationInto(box,item.combo,item.comboDesc); box.dataset.filled='1'; } }; }
+  });
+}
+function goConsensusFor(id){ switchView('consensus'); setTimeout(()=>openConsensusItem(id),140); }
+
+/* ================= 共识 ================= */
+function renderConsensus(){
+  const methodRoot=document.getElementById('consMethodFold');
+  methodRoot.innerHTML=`<div class="method-fold" style="border:1px solid rgba(205,222,238,.75);background:rgba(248,251,255,.72);border-radius:14px;overflow:hidden;margin-bottom:14px;">
+    <div class="method-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#3f5871;font-weight:550;"><i class="fas fa-compass-drafting" style="color:#5b86ad;"></i> 本次推演方式 <span style="font-size:11px;color:#758a9d;font-weight:400;">${decisionSummary.comboLabel} · ${decisionSummary.comboDesc}</span></div>
+      <button class="btn-soft" onclick="openMethodDrawer(null, this)" style="font-size:10.5px;">查看推演底稿 →</button>
+    </div>
+  </div>`;
+
+  const list=document.getElementById('consList');
+  const order=byId('p28-t35-demo-a1-r1-op4').output.ordered_items;
+  const sorted=consensusItems.slice().sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  list.innerHTML=sorted.map(item=>{
+    const conf=item.confidence, resolved=item.resolved;
+    const rk=(byId('p28-t35-demo-a1-r1-op4').steps.find(s=>s[0]===item.id+'.rank_key')||[])[1];
+    return `<div class="cons-card ${resolved?'resolved':''}" data-cons="${item.id}" data-combo='${JSON.stringify(item.combo)}' data-combo-desc="${item.comboDesc}">
+      <div class="cons-head">
+        <div>
+          <div class="cons-title">${item.title} <span class="conf-badge ${confClass(conf.credibility)}" style="position:static"><span class="conf-dot"></span>${conf.credibility}</span></div>
+          <div class="cons-sub">${item.reason}</div>
+          <div class="cons-meta"><span class="cons-tag">影响：${conf.impact}</span><span class="cons-tag">来源：${conf.source}</span><span class="cons-tag">状态：${resolved?conf.status:'待共识'}</span>
+            <span class="rank-key" title="共识项排序依据（S2）">rank_key ${rk}</span>${refChip('p28-t35-demo-a1-r1-op4.steps[0]','排序依据')}</div>
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:10px;color:#7b8fa1;">${TERMS.direction}：</span>
+            <span class="dir-chip" onclick="toggleDirection('${item.id}',this)" data-dir="support">支持 · H1 按期供货风险</span>
+            <span style="font-size:10px;color:#7b8fa1;">${TERMS.credibility}</span>
+          </div>
+          ${methodRibbonHtml(item.id, item.comboLabel)}
+          <button class="lv-btn" onclick="document.getElementById('lv2_cons_${item.id}').classList.toggle('open')">依据摘要（L2） · 展开一手记录</button>
+          <div class="lv2" id="lv2_cons_${item.id}">
+            来源系统：供应商主数据 / 采购订单行 · 事实发生时间 ${LEDGER_META.occurred_at} · 平台获知时间 ${LEDGER_META.learned_at}<br>
+            数据版本：P · p28-iso34-SRC-SUP@v2 · 口径版本 ${LEDGER_META.caliber_version} · 责任人：采购运营<br>
+            可达深度：operator_step_ref = ${TERMS.step_level}；metric_result_ref = ${TERMS.result_level}。<br>
+            ${refChip('p28-t35-demo-a1-r1-op1.input_snapshot.data_version','版本引用')}
+          </div>
+        </div>
+        ${resolved?`<div class="resolved-note"><i class="fas fa-check-circle"></i> 已放回</div>`:`<button class="btn-soft" data-toggle="${item.id}">展开补充</button>`}
+      </div>
+      ${resolved?'':`<div class="cons-body" id="consBody_${item.id}">
+        <div class="q-row"><div class="q-label">你对这条信息的可信度判断？</div><div class="q-options" data-q="credibility">
+          <button class="q-chip ${conf.credibility==='高'?'active':''}" data-val="高">高</button>
+          <button class="q-chip ${conf.credibility==='中'?'active':''}" data-val="中">中</button>
+          <button class="q-chip ${conf.credibility==='低'?'active':''}" data-val="低">低</button>
+        </div></div>
+        <div class="q-row"><div class="q-label">如果这条信息错了，对策略影响有多大？</div><div class="q-options" data-q="impact">
+          <button class="q-chip ${conf.impact==='高'?'active':''}" data-val="高">高</button>
+          <button class="q-chip ${conf.impact==='中'?'active':''}" data-val="中">中</button>
+          <button class="q-chip ${conf.impact==='低'?'active':''}" data-val="低">低</button>
+        </div></div>
+        <div class="q-row"><div class="q-label">来源或补充说明（可选）</div><input class="q-input" placeholder="例如：供应商负责人告知 / 行业渠道 / 内部未确认" /></div>
+        <div class="cons-actions"><button class="btn-soft" data-observe="${item.id}">先标为「继续观察」</button><button class="btn-soft primary" data-resolve="${item.id}"><i class="fas fa-check"></i> 确认并放回</button></div>
+      </div>`}
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('[data-toggle]').forEach(btn=>btn.onclick=()=>{ const body=document.getElementById('consBody_'+btn.dataset.toggle); const open=body.classList.toggle('open'); btn.textContent=open?'收起':'展开补充'; });
+  list.querySelectorAll('.q-options').forEach(g=>g.querySelectorAll('.q-chip').forEach(chip=>chip.onclick=()=>{ g.querySelectorAll('.q-chip').forEach(c=>c.classList.remove('active')); chip.classList.add('active'); }));
+  list.querySelectorAll('[data-resolve]').forEach(btn=>btn.onclick=()=>{
+    const item=consensusItems.find(c=>c.id===btn.dataset.resolve); if(!item) return;
+    const body=document.getElementById('consBody_'+item.id);
+    const cred=body.querySelector('[data-q="credibility"] .q-chip.active')?.dataset.val||item.confidence.credibility;
+    const impact=body.querySelector('[data-q="impact"] .q-chip.active')?.dataset.val||item.confidence.impact;
+    const input=body.querySelector('.q-input').value.trim();
+    applyConsensus(item,cred,impact,input,'已共识'); toast('已确认并放回草稿与初稿');
+  });
+  list.querySelectorAll('[data-observe]').forEach(btn=>btn.onclick=()=>{
+    const item=consensusItems.find(c=>c.id===btn.dataset.observe); if(!item) return;
+    applyConsensus(item,item.confidence.credibility,item.confidence.impact,item.confidence.source,'继续观察'); toast('已标为继续观察并放回');
+  });
+}
+function toggleDirection(id,el){
+  const cur=el.dataset.dir; const next=cur==='support'?'weaken':'support';
+  el.dataset.dir=next; el.classList.toggle('weaken',next==='weaken');
+  el.textContent=next==='support'?'支持 · H1 按期供货风险':'削弱 · H1 按期供货风险';
+  if(!el.dataset.note){ el.dataset.note='1'; }
+}
+function applyConsensus(item,cred,impact,source,status){
+  const before={ credibility:item.confidence.credibility, impact:item.confidence.impact, status:item.confidence.status };
+  item.confidence.credibility=cred; item.confidence.impact=impact; if(source) item.confidence.source=source;
+  const dirEl=document.querySelector('[data-cons="'+item.id+'"] .dir-chip');
+  item.confidence.direction=dirEl?dirEl.dataset.dir:'support';
+  item.confidence.target_hypothesis='H1 按期供货风险';
+  item.confidence.status=status; item.resolved=true;
+  DECISION_STATE.consensus_records.push({ round:DECISION_STATE.round+1, item:item.id,
+    participant:'业务人员（演示）', before:before,
+    after:{credibility:cred,impact:impact,status:status,direction:item.confidence.direction},
+    basis_ref:source||'人工判断记录 A-07', at:'演示时点' });
+  recompute('共识项 '+item.id+' 回写：'+status+' / '+item.confidence.direction);
+  if(item.nodeId){ const node=findNode(treeData,item.nodeId); if(node){ node.confidence.credibility=cred; node.confidence.impact=impact; node.confidence.status=status; if(source) node.confidence.source=source; } }
+  const g=graphNodes.find(x=>x.pending && ((x.id==='g_share1'&&item.id==='c1')||(x.id==='g_share2'&&item.id==='c2')||(x.id==='g_ext'&&item.id==='c4')));
+  if(g) g.pending=false;
+  renderConsensus(); renderDraft(); updatePendingCount();
+  const d=document.getElementById('consDiffBox'); if(d&&d.classList.contains('open')) recompute.last=d.innerHTML;
+  if(currentView==='tree'){ renderTree(); updateTreeDetail(); }
+  if(currentView==='initial') renderInitial();
+}
+function openConsensusItem(id){
+  const body=document.getElementById('consBody_'+id); if(!body) return;
+  body.classList.add('open'); const btn=document.querySelector(`[data-toggle="${id}"]`); if(btn) btn.textContent='收起';
+  document.querySelector(`[data-cons="${id}"]`)?.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+/* ================= 初稿 ================= */
+function renderInitial(){
+  document.getElementById('initialTitle').textContent=finalized?'策略初稿 · 已定版 v1':'策略初稿 · 共识已放回';
+  const briefEl=document.getElementById('initialBrief');
+  const resolved=consensusItems.filter(c=>c.resolved), pending=consensusItems.filter(c=>!c.resolved);
+
+  if(briefMode==='short'){
+    briefEl.innerHTML=`<h4>一句话问题</h4><div>${treeData.title}</div>
+      <h4>建议先试的一小步</h4><div>改承诺节奏：挑 2 个非紧急品类，试跑两周弹性承诺，观察及时率与改期率。</div>
+      <h4>关键前提 / 未决点</h4><div class="muted">${resolved.length?resolved.map(c=>c.title+'（'+c.confidence.status+'）').join('；'):'当前无已共识项。'}</div>
+      <h4>观察与停止</h4><div class="muted">观察及时率与改期率（阈值 8%）；两周未回升 2% 则回树上重新修剪。</div>`;
+  } else {
+    briefEl.innerHTML=`<h4>一、缘起与问题</h4><div>${treeData.title}</div><div class="muted">${treeData.detail}</div>
+      <h4>二、问题拆解</h4><div>延迟集中在少数 A 类供应商的特定工序；一味催交可能把压力甩给备选厂。</div>
+      <h4>三、保留策略路径</h4>
+      <div><b>改承诺节奏：</b>前提是非紧急订单占比 ≥35%，代价是销售与客户感知交期变长，先挑 2 个非紧急品类试两周。</div>
+      <div><b>前移安全库存：</b>前提是区域仓还有可用容量，与仓容红线存在冲突。</div>
+      <div><b>只换 15% 紧急单：</b>前提是备选厂产能有余量、质检能跟上。</div>
+      <h4>四、共享前提与冲突</h4><div>共享前提：非紧急订单占比、质检能力余量；冲突：华东仓可用容量有限。</div>
+      <h4>五、观察与停止</h4><div>监控供应商交货及时率与销售侧改期率（阈值 8%）；两周未回升 2% 或改期率超 8% 则重新修剪。</div>`;
+  }
+
+  const methodEl=document.getElementById('initialMethodFold');
+  if(briefMode==='short'){
+    methodEl.innerHTML='<div style="font-size:11px;color:#7b8fa1;line-height:1.7;">本策略以贝叶斯更新风险、RDM 多情景检查为主；关键未决：非紧急订单占比与仓容。</div>';
+  } else {
+    methodEl.innerHTML=`<div class="method-fold" style="border:1px solid rgba(205,222,238,.75);background:rgba(248,251,255,.72);border-radius:14px;overflow:hidden;">
+      <div class="method-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#3f5871;font-weight:550;"><i class="fas fa-compass-drafting" style="color:#5b86ad;"></i> 本次推演方式 <span style="font-size:11px;color:#758a9d;font-weight:400;">${decisionSummary.comboLabel}</span></div>
+        <button class="btn-soft" onclick="openMethodDrawer(null, this)" style="font-size:10.5px;">查看模型记录 →</button>
+      </div>
+      <div style="padding:0 14px 12px;font-size:11px;color:#6d8296;line-height:1.65;">${decisionSummary.comboDesc}</div>
+    </div>`;
+  }
+
+  const sumEl=document.getElementById('initialConsensusSummary');
+  if(!consensusItems.length) sumEl.innerHTML='<div class="cons-sub">暂无共识记录。</div>';
+  else {
+    let html=consensusItems.map(item=>{
+      const ok=item.resolved;
+      return `<div class="outline-row ${ok?'':'pending'}" style="padding-left:0;margin-bottom:10px;">
+        <span class="outline-dot" style="background:${ok?'#7eb89a':'#e0a35a'}"></span>
+        <div class="outline-main">
+          <div class="outline-title">${item.title} ${ok?`<span class="cons-tag" style="color:#2f7a55;background:#e8f6ef;border-color:#b9e3cf;">${item.confidence.status}</span>`:'<span class="cons-tag">待共识</span>'}</div>
+          <div class="outline-sub">${item.reason}</div>
+          <div style="margin-top:5px;">
+            <span class="method-ribbon" onclick="toggleRelation('rel_init_${item.id}', this)"><span>相关决策方法</span><span class="arrow">：</span><span>${item.comboLabel}</span><span class="tag-m">展开关系</span></span>
+            <div class="method-relation-wrap" id="rel_init_${item.id}"></div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+    if(pending.length) html+=`<div style="font-size:11px;color:#9a6a2c;margin-top:6px;">仍有 ${pending.length} 项待共识；可回共识继续处理，或带“继续观察”状态定版。</div>`;
+    sumEl.innerHTML=html;
+
+    consensusItems.forEach(item=>{
+      const box=document.getElementById('rel_init_'+item.id);
+      const ribbon=box?.previousElementSibling;
+      if(box&&ribbon){ ribbon.onclick=()=>{ const open=box.classList.toggle('open'); const tag=ribbon.querySelector('.tag-m'); if(tag) tag.textContent=open?'收起关系':'展开关系'; if(open&&!box.dataset.filled){ renderRelationInto(box,item.combo,item.comboDesc); box.dataset.filled='1'; } }; }
+    });
+  }
+}
+document.getElementById('briefFullBtn').onclick=()=>{ briefMode='full'; document.getElementById('briefFullBtn').classList.add('active'); document.getElementById('briefShortBtn').classList.remove('active'); renderInitial(); };
+document.getElementById('briefShortBtn').onclick=()=>{ briefMode='short'; document.getElementById('briefShortBtn').classList.add('active'); document.getElementById('briefFullBtn').classList.remove('active'); renderInitial(); };
+
+/* ================= 定版 ================= */
+const finalMask=document.getElementById('finalMask');
+function openFinalModal(){ if(!finalized) finalMask.classList.add('open'); else toast('当前已定版 v1；如需调整请升版'); }
+document.getElementById('openFinalBtn').onclick=openFinalModal;
+document.getElementById('finalClose').onclick=()=>finalMask.classList.remove('open');
+document.getElementById('finalCancel').onclick=()=>finalMask.classList.remove('open');
+finalMask.onclick=e=>{ if(e.target===finalMask) finalMask.classList.remove('open'); };
+document.getElementById('finalConfirm').onclick=()=>{
+  finalized=true; finalMask.classList.remove('open'); updateFlowActive('final');
+  DECISION_STATE.final_snapshot={ version:'v1', at:'演示时点', round:DECISION_STATE.round,
+    combo:DECISION_STATE.combo.slice(), combo_reason:'静态路由表命中「规范 · 制定策略」→ 贝叶斯 → 决策树 → RDM',
+    ledger_ids:MOCK_LEDGER.map(r=>r.ledger_id), code_hash:LEDGER_META.code_hash,
+    dict_version:LEDGER_META.dict_version, fmt_version:LEDGER_META.fmt_version, canon_version:LEDGER_META.canon_version,
+    caliber_version:LEDGER_META.caliber_version, operator_versions:MOCK_LEDGER.map(r=>r.operator_id+'@'+r.version),
+    consensus_records:DECISION_STATE.consensus_records.slice(), round_snapshots:DECISION_STATE.round_snapshots.slice(),
+    evidence_snapshot:{ data_version:'P · p28-iso34-SRC-SUP@v2', occurred_at:LEDGER_META.occurred_at, learned_at:LEDGER_META.learned_at },
+    brief:{ full:'完整版', short:'精简版' }, degrade_status:(API.result&&API.result.degrade_status)||'未提供' };
+  renderInitial();
+  const card=document.getElementById('finalSnapshotCard');
+  if(card){ card.classList.add('open'); card.innerHTML='<b>已生成 v1 快照（可回看）</b><br><code style="font-size:9.5px;word-break:break-all;">'+JSON.stringify(DECISION_STATE.final_snapshot)+'</code>'; }
+  toast('已生成 v1 快照：冻结证据、共识记录、算子运行号与代码版本');
+};
+
+
+/* ================= v2 · 账本与对照面板 ================= */
+function ledgerBodyHtml(focus){
+  const bayes=byId('p28-t35-demo-a1-r1-op1');
+  const s=DECISION_STATE;
+  let h='';
+  /* §12 取数状态摘要：ready / degraded / inconsistent；不一致不出结论数值卡 */
+  h+='<div class="lp-sec"><h4><i class="fas fa-plug"></i> 取数来源与一致性状态（契约 §12）</h4>'
+    +'<p>消费入口仅两条只读 GET：<code>GET /api/v1/strategy-results/{request_id}?version=</code>、<code>GET /api/v1/operator-registry</code>；不直读内部 jsonb 快照，不另写字段/错误码。</p>'
+    +'<p id="lpApiState"></p></div>';
+  h+=resultCardHtml();
+  h+=registrySummaryHtml();
+
+  /* 修正前/后对照：数值全部读自账本；前端不复算 LR / 后验 / EV / flip（复算只在 C 侧） */
+  h+='<div class="lp-sec"><h4><i class="fas fa-code-compare"></i> 叙述层 / 计算层对照 <span class="v2tag">同一组输入</span></h4>'
+    +'<p>旧式 <code>lr = r/(1-r)</code> 把「信源可靠度」当「似然比」；且可靠度下限 51% 使 LR 恒 &gt; 1、后验永远 ≥ 先验，结构上无法表达反证。叙述层不产出后验数值，本页不替它复算。</p>'
+    +'<div class="cmp-grid"><div class="cmp-box bad"><div class="t">修正前 · 叙述层（可靠度 71%）</div><div class="v na">不适用/未提供</div><div class="d">范畴错误，且不允许 LR&lt;1；叙述层不作溯源依据。</div></div>'
+    +'<div class="cmp-box good"><div class="t">修正后 · 计算层（P(E|H)=0.80 / P(E|¬H)=0.33）</div><div class="v">'+pct1(bayes.output.post)+'</div><div class="d">odds → LR → post_odds → post 逐行可读；允许 LR&lt;1；临界值 '+pct1(bayes.output.flip_at_prior)+'（读自账本，非前端计算）。</div></div></div>'
+    +'<button class="lv-btn" onclick="document.getElementById(\'cmpL3\').classList.toggle(\'open\')">展开修正后逐行 steps（L3）</button>'
+    +'<div class="lv3" id="cmpL3">'+stepsTableHtml(bayes)+'<div style="margin-top:6px;">'+refChip('p28-t35-demo-a1-r1-op1.output.post','后验字段路径',true)+' · 参数依据 basis_ref：人工判断记录 A-07（manual_judgment，采购运营 · 李）</div></div></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-list-ol"></i> 账本记录（演示示例 · 只读，只追加不改写）</h4>'
+    +'<table class="lp-table"><thead><tr><th>ledger_id</th><th>算子 / 版本</th><th>关键输出</th><th>可达深度</th></tr></thead><tbody>'
+    + MOCK_LEDGER.map(function(r){ return '<tr><td><code>'+r.ledger_id+'</code></td><td>'+r.operator_id+'@'+r.version+'</td><td>'+(typeof r.steps[r.steps.length-1][1]==='number'?r.steps[r.steps.length-1][1]:JSON.stringify(r.output))+'</td><td>'+TERMS.step_level+'</td></tr>'; }).join('')
+    +'</tbody></table><p style="margin-top:7px;">编号规范 <code>request_id-r&lt;round&gt;-op&lt;N&gt;</code>；parent_ledger_id 同格式。引用两类：operator_step_ref（逐行）、metric_result_ref（结果级）。</p></div>';
+
+  const ROUTE_NEXT = {
+    '描述 · 发生了什么':'已承接：指标 / 画像（既有模块）',
+    '诊断 · 问题剖析':'不支持 / 待补能力：需先补因果诊断与假设排序工具（P2 后置）；当前转人工',
+    '预测 · 需求预测':'不支持 / 待补能力：需先补预测分布 / 区间工具（P2 后置）；当前转人工',
+    '规范 · 制定策略':'当前演示批次承接：贝叶斯 → 决策树 → RDM'
+  };
+  h+='<div class="lp-sec"><h4><i class="fas fa-route"></i> 路由表（附录 A 单一事实来源 · 逐条一致）</h4>'
+    +'<table class="lp-table"><thead><tr><th>任务类型</th><th>目标方法</th><th>承接批次</th><th>当前状态</th><th>下一步</th></tr></thead><tbody>'
+    + s.routing.map(function(x){return '<tr><td>'+x.task+'</td><td>'+x.target+'</td><td>'+x.batch+'</td><td>'+x.status+'</td><td>'+ROUTE_NEXT[x.task]+'</td></tr>';}).join('')
+    +'</tbody></table><p style="margin-top:7px;">模型组合由路由表 + DECISION_STATE.combo 决定，<b>不是 LLM 运行期自动选型</b>；理由文本属辅助讨论，不作溯源依据。未覆盖场景显式报「不支持 / 待补能力」；未排期项<b>不写预计可用日期</b>。动态序贯 / 实时控制不在本页承接。</p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-arrows-spin"></i> 两个条件（不互相替代）</h4>'
+    +'<p><b>'+TERMS.flip_condition+'</b>（模型层 · 敏感性 / 反事实）：'+s.flip_condition.text+' · 来自 '+s.flip_condition.from+'。</p>'
+    +'<p style="margin-top:6px;"><b>'+TERMS.stop_condition+'</b>（执行层 · 业务监控阈值）：'+s.stop_condition.text+'。二者分两区展示，互不替代。</p>'
+    +'<p style="margin-top:6px;color:#8a5a22;">停止判据：下一环节不改变决策即停；迭代次数不是确定性的证据，同源证据需每轮做独立性审计。</p></div>';
+
+  /* B2 受控只读重放：仅已登记参数；不写库、不发业务运行号、不写账本/快照 */
+  h+='<div class="lp-sec"><h4><i class="fas fa-arrows-rotate"></i> 受控只读重放（B2） <span class="v2tag">只读 · 不落账本</span></h4>'
+    +'<p>重放仅作用于已登记参数；不写库、不发业务运行号、不写账本/快照；如需留痕只落独立访问审计（<code>replay=true</code>）。算子版本缺失或下线报「不可重放」，不跨版本判不一致。</p>'
+    +'<div class="replay-row"><button class="btn-soft replay-btn" id="replayBtn" disabled>只读试算（重放）</button>'
+    +'<span class="replay-reason" id="replayReason"></span></div>'
+    +'<div style="margin-top:8px;font-size:10.5px;color:#6b8194;">已登记参数（只读展示，来源 spec.params / param_basis）：</div>'
+    + replayParamsHtml() +'</div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-tree"></i> 决策树结构与表格展开（同一份账本）</h4>'
+    +'<p>L2 表格与 L3 树图共用 op2.tree 与 steps；决策节点、chance 节点、分支概率、叶效用、EV 逐项可读，页面只格式化不计算。还原检验：从账本可还原出一棵唯一的树，表格即其等价展开。</p>'
+    + treeGraphSvg()
+    +'<p style="margin-top:6px;color:#8a5a22;">诚实标注：当前为最浅一层树（三条行动共用一个 chance 结构，无多层序贯分支）；示例账本下 EV 为账本值，概率变化对 EV 的影响需由真实算子验算，本页不模拟，不填占位值。</p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-table-list"></i> 模型同源验收清单（统一判据，不按被问到的顺序补）</h4>'
+    +'<p>判据只有一条：<b>结构本身承载语义 → 结构描述与参数必须进账本，渲染只读账本</b>。视图是解释层、不增加可核查性；给每个模型都配一张图，等于把视图数量当证据强度。</p>'
+    +'<table class="lp-table"><thead><tr><th>算子</th><th>结构形态</th><th>现有视图</th><th>参数 / 依据</th><th>状态</th><th>构建层</th></tr></thead><tbody>'
+    + MOCK_LEDGER.map(function(r){const p=MODEL_PARITY[r.operator_id]; return '<tr><td><code>'+r.operator_id+'</code></td><td>'+p.shape+'</td><td>'+p.view+'</td><td>'+p.params+'</td><td>'+p.status+'</td><td><code>'+(r.spec?r.spec.spec_id:'—')+'</code></td></tr>';}).join('')
+    +'</tbody></table><p style="margin-top:7px;">贝叶斯是链、三行展开即其结构视图；RDM 是矩阵、L2 矩阵已同源；排序是序列、steps 表已可复算 —— 三者<b>无需补结构图</b>。决策树因拓扑承载语义，才需 L3 树图。RDM 判定口径仍为待审定，已如实标注，不逐格复算。<b>构建层状态见下节（视图同源 ≠ 构建可还原）。</b></p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-layer-group"></i> 构建层 · spec 统一还原（机制完整） <span class="v2tag">一个渲染器，不逐模型写 UI</span></h4>'
+    +'<p>三层分开：<b>结论层 output / 计算层 steps / 构建层 spec</b>。判据只有一条：<b>遮蔽页面，只给账本，能否重建模型并复算同一结论</b>；steps 能复算 ≠ 构建可还原，input_snapshot 是"这次喂了什么"、不是"模型怎么搭"。spec 与 steps / output 由同一 ledger_id 串起。</p>'
+    +'<button class="lv-btn" onclick="document.getElementById(\'specAll\').classList.toggle(\'open\')">展开四个算子的 spec（L3 · 默认收起）</button>'
+    +'<div class="lv3" id="specAll">'+ MOCK_LEDGER.map(function(r){return specHtml(r);}).join('') +'</div>'
+    +'<p style="margin-top:7px;">统一模板：<code>spec_id / spec_version / caliber_version / shape / structure / params(value + basis_ref + reviewed_by) / assumptions_ref / reconstruct / pending</code>。<code>validateSpecRefs()</code> 解析 spec 内引用（ref_validator 的演示对应物），结构描述区间（如 steps[1..3]）与通配（actions[].leaves）如实区分、不要求逐值解析；<code>specHtml()</code> 是唯一渲染器。</p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-list-check"></i> 机制完整 · 三态分层清单（清单固定，内容不编造）</h4>'
+    +'<p>范围由注册白名单封闭：22 项工具（P0 7 / P1 8 / P2 7）+ 演示 S2 排序规则 + 静态路由表 4 类。三态：<span class="tier">'+SPEC_TIERS.structured.label+'</span> <span class="tier gray">'+SPEC_TIERS.rule_only.label+'</span> <span class="tier warn">'+SPEC_TIERS.pending.label+'</span>。<b>只按有无构建结构分层，不按"哪个被问到补哪个"推进</b>；规则即规格的不造空 spec。</p>'
+    +'<table class="lp-table"><thead><tr><th>算子 / 路由</th><th>批次</th><th>三态</th><th>spec 状态</th><th>说明</th></tr></thead><tbody>'
+    + SPEC_REGISTRY.map(function(x){return '<tr><td><code>'+x.name+'</code></td><td>'+x.batch+'</td><td><span class="tier '+SPEC_TIERS[x.tier].cls+'">'+SPEC_TIERS[x.tier].label+'</span></td><td>'+x.state+'</td><td>'+x.note+'</td></tr>';}).join('')
+    +'</tbody></table><p style="margin-top:7px;">P2 的预测 / 优化类标为「机制预留」：接入后按同一 spec 契约登记，当前不在本页演示范围（仅改标注，符合补充评估 S3）。LLM 侧 hypothesis_generate / model_proposal 后置，L0 取消运行期选型权不变。</p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-clipboard-check"></i> 机制完整 · 五条 done 判据（可验收，不用"看起来都有"）</h4>'
+    +'<table class="lp-table"><thead><tr><th>#</th><th>判据</th><th>本页状态</th></tr></thead><tbody>'
+    +'<tr><td>1</td><td>22 项 + 4 类路由按三态标注，页面状态列可核对</td><td>已落地（上一节清单）</td></tr>'
+    +'<tr><td>2</td><td>结论数值 → ledger_id.字段路径 → L3 可展开 spec.structure / params / assumptions / reconstruct</td><td>已落地（三个模型卡 L3 + 上节 spec）；L() 已支持 spec. / tree. 路径</td></tr>'
+    +'<tr><td>3</td><td>遮蔽页面只给账本，逐算子重建并复算，与 output 逐字节一致；改 spec 参数定位到结构层</td><td>结构与引用可重建（reconstructCheck 全通过）；数值复算由独立验算环节手算推导，本演示不重算</td></tr>'
+    +'<tr><td>4</td><td>未就绪口径显示"待审定 / 未记录"，无占位值</td><td>已落地（RDM spec.pending 三项）</td></tr>'
+    +'<tr><td>5</td><td>折叠前后账本不变、L3 字段集合 ⊇ 首屏、四条硬验收 + 故障注入仍通过</td><td>本演示不改变这些性质；由独立验算环节断言验收</td></tr>'
+    +'</tbody></table>'
+    +'<p style="margin-top:7px;">遮蔽重建结果：'+reconstructCheck().map(function(x){return x.spec_id+' '+(x.rebuilt?'可重建':'待补')+' / '+x.build_layer;}).join('；')+'。引用校验未解析项：'+validateSpecRefs().reduce(function(a,x){return a+x.unresolved.length;},0)+' 条。'+specDiffHint().rule+'；'+specDiffHint().constraint+'。</p></div>';
+
+  h+='<div class="lp-sec"><h4><i class="fas fa-circle-nodes"></i> 共识排序规则（S2：只给顺序，不给概率）</h4>'
+    +'<p>排序键 = (credibility 等级, impact_degree 等级) 的整数权重，权重进版本化口径表 '+LEDGER_META.caliber_version+'；credibility 为共识评分（非概率），不进入贝叶斯更新。</p>'
+    + stepsTableHtml(byId('p28-t35-demo-a1-r1-op4'))
+    +'<p style="margin-top:6px;">轮次快照：'+s.round_snapshots.length+' 条；共识记录：'+s.consensus_records.length+' 条；定版快照：'+(s.final_snapshot?'已生成 v1':'未生成')+'。</p></div>';
+
+  /* 状态由账本/接口返回驱动：缺省显示「未提供」，不固定背「未接入/未降级」文案 */
+  const degradeStatus=(API.result&&API.result.degrade_status)||'未提供';
+  const allWarnings=(bayes.warnings||[]).concat((API.result&&API.result.warnings)||[]);
+  const warnText=allWarnings.length?allWarnings.map(function(w){return '['+na(w.code)+'/'+na(w.severity)+'/'+na(w.stage)+'] '+na(w.ref);}).join('；'):'无';
+  h+='<div class="lp-sec"><h4><i class="fas fa-shield-halved"></i> 状态与诚实标注（A14）</h4>'
+    +'<p><span class="state-tag '+(degradeStatus==='未提供'?'gray':'warn')+'">'+TERMS.degrade_status+'：'+na(degradeStatus)+'</span> <span class="state-tag gray">env_fingerprint：'+na(LEDGER_META.env_fingerprint)+'</span> <span class="state-tag gray">故障字段：未采纳，不填占位值</span></p>'
+    +'<p style="margin-top:6px;">构建层：4 个有结构算子的 spec 已登记；RDM 的 payoffs / threshold 数值口径 / 情景生成方式如实标「未记录 · 待业务口径资产」，不填占位值、不做假徽标。<b>机制完整靠设计，内容完整靠口径资产升版</b>，不是页面层一次能补齐的。</p>'
+    +'<p style="margin-top:6px;">快照/账本版本：dict_version <code>'+na(LEDGER_META.dict_version)+'</code> · fmt_version <code>'+na(LEDGER_META.fmt_version)+'</code> · canon_version <code>'+na(LEDGER_META.canon_version)+'</code> · code_hash <code>'+na(LEDGER_META.code_hash)+'</code> · ledger_ids <code>'+na(MOCK_LEDGER.map(function(r){return r.ledger_id;}).join(', '))+'</code>。</p>'
+    +'<p style="margin-top:6px;">两种时间（固定 ISO，不用相对时间）：事实发生 '+na(LEDGER_META.occurred_at)+' / 平台获知 '+na(LEDGER_META.learned_at)+'。</p>'
+    +'<p style="margin-top:6px;">警告：'+warnText+'</p></div>';
+
+  if(focus){ h+='<div class="lp-sec"><h4><i class="fas fa-crosshair"></i> 本次定位</h4><p><code>'+focus+'</code> → 解析 '+ (L(focus).ok?'成功':'失败') +' · 可达深度 '+TERMS.step_level+' / '+TERMS.result_level+' · 层级 '+(focus.indexOf('.spec.')>-1||focus.indexOf('.tree.')>-1?specDiffHint().layer+'（构建层）':'output / steps / input_snapshot（结论或计算层）')+'。</p></div>'; }
+  return h;
+}
+function openLedgerPanel(focus){
+  document.getElementById('ledgerBody').innerHTML=ledgerBodyHtml(focus);
+  /* B2 重放控件状态：未就绪禁用并写原因 */
+  const rp=replayAvailability();
+  const rbtn=document.getElementById('replayBtn'), rreason=document.getElementById('replayReason');
+  if(rbtn){ rbtn.disabled=!rp.enabled; }
+  if(rreason){ rreason.textContent=rp.reason; }
+  /* §12 取数状态回填到账本面板摘要 */
+  const lpState=document.getElementById('lpApiState');
+  if(lpState){ renderApiBanner(); const b=document.getElementById('apiBanner'); lpState.innerHTML=b?b.innerHTML:''; }
+  document.getElementById('ledgerMask').classList.add('open');
+  document.getElementById('ledgerPanel').classList.add('open');
+}
+function closeLedgerPanel(){
+  document.getElementById('ledgerMask').classList.remove('open');
+  document.getElementById('ledgerPanel').classList.remove('open');
+}
+
+/* ---- G5 视图参数（本地 UI 状态；不写库 / 不发运行号 / 不写账本 / 不新增算子表） ----
+   取值定义唯一位于 01 字段字典 §3：view_scale ∈ {standard, wide, canvas}；
+   zoom_level ∈ {fit, 100%, 125%, 150%}。沿用同一渲染器，只切容器尺寸与缩放。 */
+const VIEW_STATE = { view_scale:'standard', zoom_level:'fit' };
+function applyViewParams(){
+  const drawer=document.getElementById('methodDrawer'); if(!drawer) return;
+  ['scale-wide','scale-canvas'].forEach(function(c){ drawer.classList.remove(c); });
+  if(VIEW_STATE.view_scale==='wide') drawer.classList.add('scale-wide');
+  if(VIEW_STATE.view_scale==='canvas') drawer.classList.add('scale-canvas');
+  ['zoom-fit','zoom-100','zoom-125','zoom-150'].forEach(function(c){ drawer.classList.remove(c); });
+  drawer.classList.add('zoom-'+String(VIEW_STATE.zoom_level).replace('%',''));
+}
+document.addEventListener('click', function(e){
+  const vc=e.target.closest('.vc-group button');
+  if(vc){
+    const group=vc.closest('.vc-group'), param=group.dataset.param, val=vc.dataset.value;
+    VIEW_STATE[param]=val;
+    group.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active',b===vc); });
+    applyViewParams();
+    return;
+  }
+  const d=e.target.closest('#depthToggle button');
+  if(d){
+    const depth=d.dataset.depth;
+    document.querySelectorAll('#depthToggle button').forEach(function(b){ b.classList.toggle('active',b===d); });
+    const body=document.getElementById('ledgerBody');
+    body.querySelectorAll('.lv2,.lv3').forEach(function(box){ box.classList.toggle('open', depth==='ops'); });
+  }
+});
+
+/* 初始化：先经契约 §12 只读取数；未就绪则降级展示冻结 mock 夹具并写明原因 */
+renderTree(); updateTreeDetail(); renderGraph(); updateGraphDetail(); renderDraft(); renderConsensus(); renderInitial(); updatePendingCount();
+
+/* ===== 任务 39：本次策略推演（metric_ref）发起区 + 新旧结果区分标识 ===== */
+function p39Esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+API.fresh = (URL_PARAMS.get('fresh')==='1') || API.requestId.indexOf('p39-')===0;
+function p39DepRid(result){
+  if(!result||!result.result||!Array.isArray(result.result.sections)) return '';
+  for(const sec of result.result.sections){
+    for(const en of (sec.entries||[])){ if(en.key==='request_id') return String(en.value||''); }
+  }
+  return '';
+}
+function p39Caliber(rs){
+  if(!rs) return '';
+  if(rs.caliber_version) return String(rs.caliber_version);
+  if(rs.versions && rs.versions.caliber_version) return String(rs.versions.caliber_version);
+  for(const sec of (rs.result&&rs.result.sections)||[]){
+    for(const en of (sec.entries||[])){
+      if(en.value_ref && en.value_ref.caliber_version) return String(en.value_ref.caliber_version);
+    }
+  }
+  return '';
+}
+async function renderP39FreshBanner(){
+  const el=document.getElementById('p39FreshBanner'); if(!el) return;
+  const note=document.getElementById('p39WsNote');
+  const sub=document.getElementById('p39BrandSub');
+  const pill=document.getElementById('p39BrandPill');
+  const rs=API.result;
+  const isFresh=API.fresh && API.state==='ready' && rs;
+  if(!isFresh){
+    el.style.display='none';
+    if(note) note.textContent=P39_FIXTURE_NOTE;
+    if(sub) sub.textContent=P39_FIXTURE_SUB;
+    if(pill) pill.textContent=P39_FIXTURE_PILL;
+    return;
+  }
+  const depRid=p39DepRid(rs);
+  let srcVer='不适用/未提供', taskAt='不适用/未提供', metricAt='不适用/未提供';
+  const warns=(rs.warnings||[]).length;
+  const ledgerN=(rs.ledger_ids||[]).length;
+  const ts=(rs.trace_summary||{});
+  const caliber=p39Caliber(rs) || '不适用/未提供';
+  /* 策略任务完成时间：优先任务详情 finished_at，缺则用快照 created_at；指标运行时间单独列示，不混用 */
+  if(rs.task_id){
+    try{
+      const tk=await apiGet('/api/v1/tasks/'+encodeURIComponent(rs.task_id));
+      if(tk.status===200&&tk.body){ taskAt=tk.body.finished_at||tk.body.task_finished_at||rs.created_at||taskAt; }
+    }catch(e){}
+  }
+  if(!has(taskAt)) taskAt=rs.created_at||taskAt;
+  if(depRid){
+    try{
+      const mr=await apiGet('/api/v1/metric-results/'+encodeURIComponent(depRid));
+      if(mr.status===200&&mr.body&&mr.body.run){
+        const run=mr.body.run; metricAt=run.at||metricAt;
+        const srcs=run.sources||[]; if(srcs.length) srcVer=srcs[0].objectId+'@'+srcs[0].version;
+      }
+    }catch(e){}
+  }
+  /* 补充2：仅当 source_page 规范化后明确指向策略共建页（本页 / #strategylab）才写「由该页面发起」；
+     trigger=manual 只能证明手动触发，不能证明来源页面，不据其推断。缺少可靠证据时用中性描述。 */
+  function p39FromThisPage(sp){
+    if(!has(sp)) return false;
+    const s=String(sp).trim().toLowerCase();
+    if(s==='策略共建页.html'||s.endsWith('/策略共建页.html')) return true;
+    if(s.indexOf('#strategylab')>=0) return true;
+    return false;
+  }
+  const pageOrigin = p39FromThisPage(rs.source_page);
+  const originText = pageOrigin ? '本次新生成策略（SYNTHETIC/TEST），由该页面发起；属既有演示记录，非本单新策略。'
+                                : '本次新生成策略（SYNTHETIC/TEST），属既有演示记录，非本单新策略。';
+  if(note) note.textContent='本次新生成策略结果（SYNTHETIC/TEST）';
+  if(sub) sub.textContent='AI采购与供应链策略平台 · 本次新生成策略结果（SYNTHETIC/TEST）';
+  if(pill) pill.textContent='本次新生成策略结果（SYNTHETIC/TEST）';
+  el.style.display='';
+  el.innerHTML='<i class="fas fa-circle-check"></i> <b>本次新生成策略（SYNTHETIC/TEST）</b>'
+    +' · 策略运行号 <code>'+p39Esc(API.requestId)+'</code> · 策略任务完成时间 <code>'+p39Esc(taskAt)+'</code>'
+    +' · 指标运行时间 <code>'+p39Esc(metricAt)+'</code>'
+    +' · 依赖指标结果 <code>'+p39Esc(depRid||'不适用/未提供')+'</code> · 口径版本 <code>'+p39Esc(caliber)+'</code>'
+    +' · 来源版本 <code>'+p39Esc(srcVer)+'</code>'
+    +' · 证据摘要：trace_summary step='+p39Esc(ts.step_level==null?'—':ts.step_level)+' / result='+p39Esc(ts.result_level==null?'—':ts.result_level)+'，ledger 引用 '+ledgerN+' 条'+(warns?('，warnings '+warns+' 键'):'')
+    +'。'+originText+' 固定合成场景（固定数据版本 mat.master@v-bcde3be20687 / bom.list@v-a681285bb70b），非任意上传自动映射。';
+}
+function initP39Cobuild(){
+  const ridIn=document.getElementById('p39MetricRid');
+  const pick=document.getElementById('p39MetricPick');
+  const btn=document.getElementById('p39Submit');
+  const out=document.getElementById('p39Out');
+  if(URL_PARAMS.get('metric_request_id')){ ridIn.value=URL_PARAMS.get('metric_request_id'); }
+  apiGet('/api/v1/tasks?type=metric_recalc&limit=30').then(function(r){
+    if(r.status!==200||!r.body) return;
+    const ok=(r.body.items||[]).filter(function(t){ return t.request_id && t.status==='succeeded'; });
+    if(!ok.length){
+      const o=document.createElement('option');
+      o.value='';
+      o.textContent='暂无可选的成功指标结果';
+      pick.appendChild(o);
+      pick.disabled=true;
+      return;
+    }
+    ok.forEach(function(t){
+      const opt=document.createElement('option');
+      opt.value=t.request_id;
+      opt.textContent=t.request_id+' · '+((t.scope&&t.scope.metric&&t.scope.metric.id)||'')+' · succeeded';
+      pick.appendChild(opt);
+    });
+  }).catch(function(){});
+  pick.onchange=function(){ ridIn.value=pick.value; };
+  btn.onclick=function(){ submitP39Cobuild(ridIn,out); };
+}
+/* 补充3：202 缺 request_id 时按准确 task_id 持续轮询；快照版本只取该任务 output_versions 中
+   kind=snapshot 的 ref/version；不从「最近 20 条任务」查找，取不到不默认版本 1。 */
+const P39_POLL = { max: 40, tickMs: 1500, deadlineMs: 60000 };
+
+function p39TaskHubLink(tid){
+  return has(tid) ? 'index.html#taskhub?task='+encodeURIComponent(tid) : 'index.html#taskhub';
+}
+function p39SnapshotVerFromTask(body){
+  if(!body||!Array.isArray(body.output_versions)) return '';
+  const sv=body.output_versions.find(function(v){return v&&v.kind==='snapshot';});
+  return sv ? (sv.ref||sv.version||'') : '';
+}
+async function p39PollTaskForResult(tid, out){
+  const t0=Date.now();
+  for(let i=0;i<P39_POLL.max;i++){
+    let tk=null;
+    try{ tk=await apiGet('/api/v1/tasks/'+encodeURIComponent(tid)); }catch(e){ tk=null; }
+    if(tk&&tk.status===200&&tk.body){
+      const b=tk.body;
+      if(has(b.request_id)&&b.status==='succeeded'){
+        return { rid:b.request_id, ver:p39SnapshotVerFromTask(b), body:b, done:true };
+      }
+      if(b.status==='failed'||b.status==='canceled'){
+        return { rid:b.request_id||'', ver:p39SnapshotVerFromTask(b), body:b, failed:true };
+      }
+    }
+    if(Date.now()-t0>=P39_POLL.deadlineMs) break;
+    await new Promise(function(r){ setTimeout(r,P39_POLL.tickMs); });
+  }
+  return { rid:'', ver:'', body:null, timeout:true };
+}
+async function p39PollResult(rid, ver, out){
+  if(!ver){
+    out.innerHTML='任务未登记 snapshot 结果版本，不猜测版本。<a href="'+p39TaskHubLink('')+'">到任务中心</a>';
+    return;
+  }
+  let tries=0;
+  const tick=async function(){
+    tries++;
+    try{
+      const r=await apiGet('/api/v1/strategy-results/'+encodeURIComponent(rid)+'?version='+encodeURIComponent(ver));
+      if(r.status===200&&r.body){
+        API.requestId=rid; API.version=ver; API.result=r.body; API.fresh=true;
+        API.state=(r.body.consistency_status==='inconsistent')?'inconsistent':'ready';
+        renderApiBanner(); renderP39FreshBanner();
+        const verDisp=/^v/i.test(String(ver||'')) ? ver : 'v'+ver;
+        out.innerHTML='策略结果已就绪：<a href="策略共建页.html?request_id='+encodeURIComponent(rid)+'&version='+encodeURIComponent(ver)+'&fresh=1">打开新策略结果（'+p39Esc(rid)+' v'+p39Esc(verDisp.replace(/^v/i,''))+'）</a>';
+        return;
+      }
+    }catch(e){}
+    if(tries<20){ setTimeout(tick,1500); }
+    else { out.innerHTML='等待策略结果超时，请到任务中心核对，未冒充成功。<a href="'+p39TaskHubLink('')+'">到任务中心</a>'; }
+  };
+  tick();
+}
+async function submitP39Cobuild(ridIn,out){
+  const rid=(ridIn.value||'').trim();
+  if(!rid){ out.textContent='请先选择或粘贴本次指标重算结果号；不提交空引用。'; return; }
+  const token='p39-token-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+  /* 口径版本取自被引用指标结果的实际值，不在页面写死；取不到则不下发该字段，由后端按契约默认 */
+  let cal='';
+  try{
+    const mr=await apiGet('/api/v1/metric-results/'+encodeURIComponent(rid));
+    if(mr.status===200&&mr.body){
+      const b=mr.body;
+      const mv=b.metric_version;
+      const cand=b.caliber_version||(mv&&(mv.version||mv.id))||(b.run&&b.run.metric&&b.run.metric.version)||'';
+      cal=typeof cand==='string' ? cand : '';
+    }
+  }catch(e){}
+  const ref={ type:'metric_result_ref', ref:rid+'.value', trace_depth:'result_level' };
+  if(cal) ref.caliber_version=cal;
+  const body={ operator_id:'metric_ref', args:{ ref }, client_token:token };
+  out.textContent='正在提交…';
+  let resp;
+  try{
+    resp=await fetch(apiUrl('/api/v1/strategy-cobuild'),{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)});
+    const txt=await resp.text(); let data=null; try{data=txt?JSON.parse(txt):null;}catch(e){data=null;}
+    if(resp.status===202||resp.status===201||resp.status===200){
+      const tid=data&&(data.task_id||data.taskId); const nrid=data&&(data.request_id||data.requestId);
+      if(!tid&&!nrid){ out.textContent='服务受理但未返回任务号/运行号（响应不完整），未假装成功。'; return; }
+      if(!tid){
+        out.innerHTML='已受理运行号 <code>'+p39Esc(nrid)+'</code>，但未返回任务号，无法核对快照版本；请到任务中心查看。<a href="'+p39TaskHubLink('')+'">到任务中心</a>';
+        return;
+      }
+      out.innerHTML='已受理：任务号 <code>'+p39Esc(tid)+'</code>，正在轮询策略结果… <a href="'+p39TaskHubLink(tid)+'">查看任务中心</a>';
+      const res=await p39PollTaskForResult(tid,out);
+      const finalRid=nrid||res.rid;
+      if(res.timeout){ out.innerHTML='等待策略结果超时（≤'+P39_POLL.deadlineMs/1000+'s），任务号 '+p39Esc(tid)+'，未冒充成功。<a href="'+p39TaskHubLink(tid)+'">到任务中心</a>'; return; }
+      if(res.failed){ out.innerHTML='任务未成功（status='+p39Esc((res.body&&res.body.status)||'failed')+'），未冒充成功。<a href="'+p39TaskHubLink(tid)+'">到任务中心</a>'; return; }
+      if(!finalRid){ out.innerHTML='已受理任务号 '+p39Esc(tid)+'，但未取到策略运行号；请到任务中心核对，未冒充成功。<a href="'+p39TaskHubLink(tid)+'">到任务中心</a>'; return; }
+      p39PollResult(finalRid, res.ver, out);
+    } else {
+      const msg=(data&&data.error&&(data.error.message||data.error.code))||('HTTP '+resp.status);
+      out.textContent='提交未被受理（'+resp.status+'）：'+msg+'；本次未创建策略，未冒充成功。';
+    }
+  }catch(e){ out.textContent='网络异常：未确认是否创建策略（'+(e&&e.message||e)+'），请稍后重试。'; }
+}
+initP39Cobuild();
+if(!URL_PARAMS.has('policy_v01') || API.deepLink) bootstrapFromContract();
+renderP39FreshBanner();
+</script>
+<script src="assets/policy-v01.js"></script>
+</body>
+</html>

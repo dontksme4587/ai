@@ -1,0 +1,295 @@
+/* ============================================================================
+ * 任务 24B · 策略文案模块样式（完整版 / 精简版）
+ * 文件：assets/council-doc.css
+ * 作用域：仅 .cd24-root 及其后代；沿用负责人原件（白纸、浅暖底色、轻量工具条）
+ * ==========================================================================*/
+
+.cd24-root {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 0;
+  background: #f7f6f2;
+  background-image: none;
+  color: #24384c;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cd24-root,
+.cd24-root *,
+.cd24-root *::before,
+.cd24-root *::after {
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.cd24-root button { font-family: inherit; }
+
+.cd24-shell { max-width: 900px; margin: 0 auto; padding: 14px 20px 50px; }
+
+/* 轻量内工具条 */
+.cd24-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #c9dcf0;
+  border-radius: 14px;
+  padding: 9px 13px;
+  margin-bottom: 12px;
+  position: sticky;
+  top: 8px;
+  z-index: 6;
+}
+
+.cd24-toolbar-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.cd24-sync-badge {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  white-space: nowrap;
+}
+
+.cd24-sync-badge.edited { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.cd24-sync-badge.pending { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+
+.cd24-version-switch {
+  display: inline-flex;
+  background: #eef4fb;
+  border: 1px solid #d5e3f2;
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.cd24-dv-tab {
+  border: none;
+  background: transparent;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #516a82;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cd24-dv-tab.active { background: #2f4c6b; color: #fff; }
+.cd24-dv-tab:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+.cd24-sync-bar {
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #fffaf3;
+  border: 1px solid #eed9bb;
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  color: #7a5a36;
+}
+
+.cd24-sync-bar.show { display: flex; }
+
+/* 白纸 */
+.cd24-paper {
+  background: #fff;
+  border: 1px solid #e6eef6;
+  border-radius: 20px;
+  padding: 26px 34px 30px;
+  box-shadow: 0 20px 50px -28px rgba(35, 55, 75, 0.22);
+  color: #24384c;
+  line-height: 1.75;
+  font-size: 13.5px;
+}
+
+.cd24-paper-header { border-bottom: 1px solid #e8eef5; padding-bottom: 14px; margin-bottom: 16px; }
+.cd24-paper-header h2 { font-size: 19px; font-weight: 650; color: #162b3e; margin-bottom: 5px; }
+.cd24-paper-header p { font-size: 11.5px; color: #77899b; }
+
+.cd24-section { margin-bottom: 20px; }
+.cd24-section:last-child { margin-bottom: 0; }
+
+.cd24-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a334a;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cd24-section-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 3px;
+  background: #3b6f9c;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.cd24-paragraph {
+  margin-bottom: 8px;
+  color: #334b60;
+  border-radius: 8px;
+  padding: 3px 6px;
+  margin-left: -6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cd24-paragraph:focus { outline: none; background: #f3f9ff; box-shadow: 0 0 0 2px rgba(91, 134, 173, 0.2); }
+.cd24-paragraph.hit { background: #f3f9ff; box-shadow: 0 0 0 2px rgba(91, 134, 173, 0.2); }
+
+/* 可编辑纯文本与独立锚点：锚点不属于可编辑内容 */
+.cd24-para-text { white-space: pre-wrap; word-break: break-word; }
+.cd24-para-text:focus { outline: none; background: #f3f9ff; box-shadow: 0 0 0 2px rgba(91, 134, 173, 0.2); border-radius: 6px; }
+.cd24-anchors { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; vertical-align: baseline; }
+.cd24-kv-line .cd24-anchors { margin-left: 4px; }
+.cd24-footer-meta .cd24-anchors { margin-top: 4px; }
+
+.cd24-path-card {
+  background: #f8fbff;
+  border: 1px solid #d5e3f2;
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin-bottom: 11px;
+  transition: 0.15s;
+}
+
+.cd24-path-card.active-anchor { border-color: #6f9cc8; background: #f2f9ff; box-shadow: 0 0 0 3px rgba(111, 156, 200, 0.16); }
+
+.cd24-path-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.cd24-path-title { font-size: 14px; font-weight: 600; color: #1b354f; }
+.cd24-path-sub { font-size: 11.5px; color: #6d8296; }
+.cd24-kv-line { font-size: 12.5px; color: #3e556a; line-height: 1.65; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+.cd24-kv-line .cd24-block-edit { display: block; margin-top: 3px; }
+
+.cd24-kv-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eaf3fc;
+  color: #355f86;
+  margin-right: 6px;
+  font-weight: 500;
+}
+
+.cd24-kv-tag.risk { background: #fff3e6; color: #a65d1e; }
+.cd24-kv-tag.action { background: #eef0fc; color: #484a9e; }
+
+.cd24-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #2f5b86;
+  background: #eaf4fc;
+  border: 1px solid #c6dcf0;
+  border-radius: 999px;
+  padding: 1px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cd24-ref-pill:hover { background: #dbeafc; }
+.cd24-ref-pill:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+
+.cd24-brief-grid { display: flex; flex-direction: column; gap: 10px; }
+.cd24-brief-item { background: #f8fbff; border: 1px solid #d8e6f4; border-radius: 12px; padding: 10px 13px; }
+.cd24-brief-item.active-anchor { border-color: #6f9cc8; background: #f2f9ff; box-shadow: 0 0 0 3px rgba(111, 156, 200, 0.16); }
+.cd24-brief-label { font-size: 11px; font-weight: 600; color: #6f8599; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cd24-brief-content { font-size: 13px; color: #24384c; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.cd24-brief-content:focus { outline: none; background: #f3f9ff; box-shadow: 0 0 0 2px rgba(91, 134, 173, 0.2); }
+.cd24-brief-content.hit { background: #f3f9ff; box-shadow: 0 0 0 2px rgba(91, 134, 173, 0.2); }
+.cd24-brief-content .cd24-ref-pill { margin-left: 4px; }
+
+.cd24-pruned-list {
+  font-size: 12px;
+  color: #7a6a58;
+  background: #fffaf3;
+  border: 1px dashed #e5cfb3;
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+.cd24-pruned-list ul { margin: 0; padding-left: 18px; }
+.cd24-pruned-list li { margin-bottom: 3px; }
+
+.cd24-footer-meta {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px dashed #d9e4ef;
+  font-size: 11px;
+  color: #7c8fa1;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cd24-muted { font-size: 12px; color: #8a99a8; }
+
+/* 软按钮（与 23 工作区一致） */
+.cd24-btn {
+  border: 1px solid rgba(160, 180, 200, 0.4);
+  background: rgba(255, 255, 255, 0.72);
+  color: #42586d;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cd24-btn:hover { background: #fff; }
+.cd24-btn:focus-visible { outline: 2px solid #7fa6d0; outline-offset: 1px; }
+.cd24-btn.primary { background: #2f4c6b; color: #fff; border-color: #2f4c6b; }
+.cd24-btn.primary:hover { background: #27405b; }
+
+.cd24-ico { width: 1em; height: 1em; flex-shrink: 0; display: inline-block; vertical-align: -0.125em; }
+.cd24-ref-pill .cd24-ico { width: 10px; height: 10px; }
+.cd24-btn .cd24-ico { width: 11px; height: 11px; }
+
+/* 就地反馈 */
+.cd24-toast {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 150;
+  max-width: 62%;
+  background: #2f4c6b;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 10px 24px rgba(35, 55, 75, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  word-break: break-word;
+}
+
+.cd24-toast.show { opacity: 1; }
+.cd24-toast.warn { background: #8a5a12; }
+.cd24-toast.bad { background: #a4372f; }
+.cd24-toast.ok { background: #1c6b45; }
+
+.cd24-hidden { display: none !important; }
+
+@media (max-width: 800px) {
+  .cd24-paper { padding: 20px 18px 22px; border-radius: 16px; }
+  .cd24-shell { padding: 12px 12px 40px; }
+}

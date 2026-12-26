@@ -1,0 +1,16 @@
+--- 00-基线/site/auto/assets/real-runs.js
++++ 运行副本/site/auto/assets/real-runs.js
+@@ -5,5 +5,5 @@
+  * 配置独立保存在 localStorage 键 atp.b3.real.cfg（与原型状态 atp.v1.state 分离）。
+  * 第四批新增「按操作号定位原作业」深链入口（只影响运行管理，不扩展其他三个菜单）：
+- *   index.html?op=<operation_id>[&base=http://127.0.0.1:<port>][&tab=lookup|list]
++ *   index.html?op=<operation_id>[&base=<同源 origin>][&tab=lookup|list]
+  *   index.html?real=1[&base=...][&tab=list|lookup]
+  *   带 op 时自动切到真实模式、进入运行管理「操作号回查」并回查该操作号（只读 GET，不发写请求）；
+@@ -19,5 +19,5 @@
+   A.real = {
+     S: S, KEY: CFG_KEY,
+-    CFG: { mode: 'demo', base: 'http://127.0.0.1:18464' }
++    CFG: { mode: 'demo', base: (window.location && window.location.origin) || '' }
+   };
+   try {

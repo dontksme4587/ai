@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- offline-demo adapter (auto-injected by build_offline.py) --><link rel="stylesheet" href="../../shared.css"><script src="../../shared.js"></script><script src="../../offline/offline-data.js"></script><script src="../../offline/offline-core.js"></script><script src="../../offline/offline-api.js"></script><script src="../../offline/offline-boot.js"></script>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雷神产销平衡工作台 · 演示（DEMO-V1）</title>
+<style>
+:root{--navy:#0b2a4a;--navy2:#123e68;--blue:#1f6feb;--ink:#17212f;--muted:#627187;--line:#dce6f2;--bg:#f4f7fb;--card:#fff;--ok:#0f7b55;--warn:#b25b00;--bad:#b42318;--chip:#eef4fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:linear-gradient(120deg,var(--navy),var(--navy2));color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.5px}header .tag{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);padding:3px 9px;border-radius:999px;font-size:12px}
+header .clock{margin-left:auto;font-size:12px;opacity:.94;text-align:right;line-height:1.5}.wrap{max-width:1580px;margin:0 auto;padding:14px 18px 30px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px;box-shadow:0 4px 16px -10px #17345c55}
+.tabs{display:flex;gap:8px}.tab{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 14px;font-weight:600;cursor:pointer}.tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.role{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.role button{border:0;background:#fff;padding:8px 13px;cursor:pointer;font-weight:600;color:var(--muted)}.role button.on{background:#e8f1ff;color:var(--blue)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:600;color:var(--ink)}.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.trace{margin-left:auto;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}.trace code{background:var(--chip);padding:3px 8px;border-radius:6px;color:#17436f;font-size:12px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;align-items:start}@media(max-width:1200px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px -12px #17345c55;margin-bottom:12px}
+.card h2{font-size:14px;margin:0;padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}.card h2 .sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:auto}
+.card .body{padding:12px 14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fbfdff}.kpi .k{font-size:11.5px;color:var(--muted)}.kpi .v{font-size:20px;font-weight:700;margin-top:2px}.kpi .s{font-size:11.5px;color:var(--muted);margin-top:2px}.kpi.hot{border-color:#f5b74a;background:#fffaf0}
+.weekscroll{overflow-x:auto}.wgrid{border-collapse:separate;border-spacing:0;width:100%;min-width:1020px;font-size:12px}.wgrid th,.wgrid td{border-bottom:1px solid var(--line);border-right:1px solid #edf2f8;padding:7px 5px;text-align:center;white-space:nowrap}.wgrid th{background:#f7faff;color:#33465d;font-weight:600;position:sticky;top:0}.wgrid th:first-child,.wgrid td:first-child{text-align:left;padding-left:12px;position:sticky;left:0;background:#fff;z-index:2;min-width:138px;font-weight:600}.wgrid th:first-child{background:#f7faff;z-index:3}
+.wgrid .target{background:#fff5dc}.wgrid .nowcol{outline:2px solid #1f6feb;outline-offset:-2px}.wgrid .label{text-align:left!important;color:#42566f;font-weight:500;background:#fff;position:sticky;left:0}
+.wgrid .cellbtn{border:1px solid #b8cdea;background:#f7fbff;color:#154a82;border-radius:7px;padding:4px 8px;cursor:pointer;font-weight:600;font-size:11.5px;min-width:64px}.wgrid .cellbtn:hover{background:#e7f1ff}.wgrid .cellbtn.target{border-color:#d98b00;background:#ffedc2;color:#8a4c00}.wgrid .cellbtn.seen{border-color:#86c9af;background:#eefaf5;color:#0f6b4b}
+.neg{color:var(--bad);font-weight:700}.pos{color:var(--ok);font-weight:700}.mut{color:var(--muted)}
+.weekstrip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.wk{border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:11.5px;background:#fff}.wk.hot{border-color:#d98b00;background:#fff5dc;font-weight:700}.wk.cur{border-color:#1f6feb;background:#edf5ff;font-weight:700}.wk.done{color:#99a6b6}
+.notice{border:1px solid #f0c27a;background:#fff9ee;border-radius:9px;padding:8px 10px;font-size:12px;color:#744500;margin-bottom:8px}.notice.blue{border-color:#b8d3f4;background:#f3f8ff;color:#17436f}.notice.red{border-color:#f0b4ae;background:#fff5f4;color:#8f1d14}
+.advice h3{margin:0 0 4px;font-size:13px}.advice .meta{font-size:11.5px;color:var(--muted);margin-bottom:7px}.advice .text{white-space:pre-wrap;background:#f8fbff;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:12.5px}
+.advice .blocked{background:#fff5f4;border:1px solid #f0b4ae;color:#8f1d14;border-radius:9px;padding:10px;white-space:pre-wrap}
+.chip{display:inline-block;background:var(--chip);border-radius:999px;padding:2px 8px;font-size:11.5px;color:#1d4e7d;margin-right:4px}.chip.ok{background:#eaf8f2;color:#0f6b4b}.chip.warn{background:#fff3df;color:#8a4c00}.chip.bad{background:#fdecea;color:#9d1c12}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.small{font-size:11.5px;color:var(--muted)}
+table.plan{border-collapse:collapse;width:100%;font-size:12px}table.plan th,table.plan td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:center}table.plan th{background:#f7faff}table.plan td:first-child,table.plan th:first-child{text-align:left;padding-left:8px}
+.overlay{position:fixed;inset:0;background:rgba(8,24,42,.55);display:none;align-items:center;justify-content:center;z-index:100;padding:18px}.overlay.on{display:flex}.modal{background:#fff;border-radius:14px;max-width:680px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.3)}.modal h3{margin:0;padding:14px 16px;border-bottom:1px solid var(--line)}.modal .mb{padding:14px 16px}.modal .mf{padding:12px 16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+.timeline{display:flex;gap:8px;flex-wrap:wrap}.timeline span{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:11.5px;background:#fbfdff}
+.links{display:flex;gap:8px;flex-wrap:wrap}.links a{color:#1b5aa6;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#fff;font-size:12px}.toast{position:fixed;right:18px;bottom:18px;background:#102c48;color:#fff;padding:10px 14px;border-radius:9px;display:none;z-index:120;max-width:460px;font-size:12.5px}.toast.on{display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>雷神产销平衡工作台</h1><span class="tag">演示环境 · DEMO-V1 · 模拟数据</span>
+  <div class="clock">模拟日期：<b id="simClock">—</b>（演示时钟，不随电脑日期变化）<br>真实操作时间：<span id="realClock">—</span></div>
+</header>
+<div class="wrap">
+  <div class="bar">
+    <div class="tabs"><button class="tab on" data-sc="promo">场景 A · ZERO 18（双十一备料）</button><button class="tab" data-sc="trial">场景 B · ZERO Air 15（试产）</button></div>
+    <div class="role" title="分别以销售、计划员角色查看建议"><button data-role="sales" class="on">销售</button><button data-role="planning">计划员</button></div>
+    <button class="btn primary" id="modeBtn" title="切换回放/从零共建体验">体验：已发布回放</button>
+    <button class="btn" id="refreshBtn">刷新同源快照</button>
+    <div class="trace">同号追踪 <code id="traceChip">—</code><button class="btn" id="copyTrace" style="padding:4px 8px">复制</button></div>
+  </div>
+  <div id="activityBox"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid2" style="margin-top:12px">
+    <div>
+      <div class="card">
+        <h2><span id="gridTitle">ZERO 18 · 周计划</span><span class="sub">计划版本 DEMO-V1 · 周期 2026-W39 至 W50 · 点击周格查看建议（首屏定位目标周）</span></h2>
+        <div class="body">
+          <div class="weekstrip" id="weekStrip"></div>
+          <div class="weekscroll" style="margin-top:8px">
+            <table class="wgrid" id="weekGrid"></table>
+          </div>
+          <div class="small" style="margin-top:8px">口径：查看建议为只读、不写计划；人工预览并确认后仅写演示内存确认记录，不写业务计划库。峰值只来自周计划，活动目标为空不重复叠加。</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>上游与联动入口<span class="sub">同源会话 · 模拟资产</span></h2>
+        <div class="body links">
+          <a id="linkPolicy" href="/policy/">策略共建（同一状态）</a>
+          <a id="linkBrain" href="/brain/">企业大脑（七菜单/上游资产）</a>
+          <a href="/flow/">Agent 编排</a><a href="/auto/">自动化任务</a><a href="/ucc/">统一能力中心</a>
+          <a href="/demo/">演示控制台（导演台）</a><a href="/supply/original/">原始产销静态页（只读包）</a>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>策略建议与人工确认<span class="sub" id="roleSub">角色：销售</span></h2>
+      <div class="body advice" id="advicePanel">
+        <div class="notice blue">请选择左侧周格（例如场景 A 的 <b>ZERO 18 · 2026-W46</b>，或场景 B 的 <b>ZERO Air 15 · 2026-W44</b>）查看策略建议。</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="previewOverlay"><div class="modal">
+  <h3>人工预览 · 模拟确认</h3>
+  <div class="mb" id="previewBody"></div>
+  <div class="mf"><button class="btn" id="cancelPreview">取消</button><button class="btn ok" id="confirmBtn">确认采用（模拟，仅内存记录）</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<script>
+const S={scenario:'promo',role:'sales',snap:null,state:null,selected:null,advice:null,adviceRole:null,confirm:null,traces:{}};
+const SC={promo:{product:'ZERO 18',target:'2026-W46',material:'10000003',plant:'1200',vendor:'20000003',label:'A 双十一备料'},trial:{product:'ZERO Air 15',target:'2026-W44',material:'10000005',plant:'1100',vendor:'20000003',label:'B 新品试产'}};
+function qs(k){return new URLSearchParams(location.search).get(k)}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3200)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function opId(){return 'op-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4)}
+function traceFor(sc){
+  if(qs('trace_id')){S.traces[sc]=qs('trace_id');localStorage.setItem('eb_trace_'+sc,qs('trace_id'));localStorage.setItem('eb_leader_trace',qs('trace_id'));return qs('trace_id')}
+  let t=localStorage.getItem('eb_trace_'+sc);
+  if(!t){t='trace-'+sc+'-'+Math.random().toString(16).slice(2,10);localStorage.setItem('eb_trace_'+sc,t)}
+  localStorage.setItem('eb_leader_trace',t);return t;
+}
+function trace(){return S.traces[S.scenario]}
+function setTrace(t){localStorage.setItem('eb_trace_'+S.scenario,t);localStorage.setItem('eb_leader_trace',t);S.traces[S.scenario]=t;document.getElementById('traceChip').textContent=t}
+async function loadAll(){
+  const [snapR,stateR]=await Promise.all([fetch('/snapshot?version=DEMO-V1',{cache:'no-store'}),fetch('/demo/v1/state',{cache:'no-store'})]);
+  const sj=await snapR.json(),st=await stateR.json();
+  if(!sj.success)throw new Error((sj.data&&sj.data.error)||sj.error||'快照读取失败');
+  S.snap=sj.data;S.state=st;
+  document.getElementById('simClock').textContent=st.clock.slice(0,16).replace('T',' ')+' · '+st.clock_week;
+  document.getElementById('realClock').textContent=(st.real_now||'').replace('T',' ').slice(0,19);
+  render();
+}
+async function act(action,payload){
+  const st=await (await fetch('/demo/v1/state',{cache:'no-store'})).json();
+  const body={action,session_id:st.session_id,revision:st.revision,operation_id:opId(),trace_id:trace(),payload:payload||{}};
+  let r=await fetch('/demo/v1/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let j=await r.json();
+  if(r.status===409&&j.conflict){body.revision=j.current_revision;body.operation_id=opId();r=await fetch('/demo/v1/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});j=await r.json()}
+  if(!r.ok)throw new Error(j.error||'动作失败');
+  S.state=j;return j;
+}
+function render(){
+  const sc=S.scenario,cfg=SC[sc],st=S.state,d=S.snap.derived[sc];
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.sc===sc));
+  document.querySelectorAll('.role button').forEach(b=>b.classList.toggle('on',b.dataset.role===S.role));
+  document.getElementById('roleSub').textContent='角色：'+(S.role==='sales'?'销售':'计划员')+' · 场景 '+cfg.label;
+  document.getElementById('gridTitle').textContent=cfg.product+' · 周计划（'+cfg.label+'）';
+  setTrace(traceFor(sc));
+  document.getElementById('linkPolicy').href='/policy/?scenario='+sc+'&trace_id='+encodeURIComponent(trace())+'&week='+(S.selected&&S.selected.material===cfg.material?S.selected.week_label:cfg.target);
+  document.getElementById('linkBrain').href='/brain/?scenario='+sc+'&trace_id='+encodeURIComponent(trace());
+  const mb=document.getElementById('modeBtn');mb.textContent='体验：'+(st.experience_mode==='playback'?'已发布回放（点击切到从零共建）':'从零共建（点击切回回放）');
+  // 活动/时钟提示
+  const ab=document.getElementById('activityBox');
+  let html='';
+  if(sc==='promo'){
+    const a=d.activity||{},actCls=a.approved?'blue':'';
+    html+='<div class="notice '+(a.approved?'blue':'')+'" id="activityNotice"><b>主动感知 · 活动：</b>'+esc(a.message||'')+'</div>';
+    if(!a.approved)html+='<div class="notice">活动未批准（待确认）：仅提示待确认，不采用增量策略、不撤销原计划；历史建议可按旧快照查看。</div>';
+  } else {
+    const a=d.activity||{};
+    html+='<div class="notice blue" id="activityNotice"><b>主动感知 · 试产：</b>'+esc(a.message||'试产对象不在活动范围内，不命中活动增量策略。')+'</div>';
+  }
+  if(st.clock_week==='2026-W45')html+='<div class="notice">模拟日期已到 W45：双十一峰值周下周开始，首批备料窗口已过；系统按“不假定已错过周已执行”重算并提示缺口风险。</div>';
+  if(st.clock_week==='2026-W46')html+='<div class="notice">模拟日期已到 W46（活动当周）：峰值周只保留常规供给时，首批启动周已错过，不假定已执行。</div>';
+  if(st.clock_week==='2026-W48')html+='<div class="notice">模拟日期已到 W48：双十一活动已结束，不再作为未来活动，不生成新增备货建议。</div>';
+  ab.innerHTML=html;
+  // KPI
+  const end=d.ending||d.ending||[];const wi=w=>S.snap.weeks.indexOf(w);const endAt=w=>end[wi(w)];
+  let kpis='';
+  if(sc==='promo'){
+    kpis+='<div class="kpi '+(st.clock_week==='2026-W40'?'hot':'')+'"><div class="k">模拟时钟</div><div class="v">'+st.clock_week+'</div><div class="s">'+st.clock.slice(0,10)+' · 模拟日期</div></div>';
+    kpis+='<div class="kpi"><div class="k">额外保障需求</div><div class="v">'+(d.extra_needed==null?'—':d.extra_needed+' 台')+'</div><div class="s">峰值周 '+(d.peak_weeks||[]).map(w=>w.split('-')[1]).join('/')+' · 只来自周计划</div></div>';
+    kpis+='<div class="kpi '+(d.first_start_missed?'hot':'')+'"><div class="k">计划首批启动 / 入库</div><div class="v">'+(d.first_start_week||'—')+'</div><div class="s">'+(d.first_start_missed?'已错过：'+(d.missed_start_weeks||[]).join('、'):'计划启动 '+(d.planned_start_weeks||[]).join(' '))+'</div></div>';
+    kpis+='<div class="kpi"><div class="k">W45末 / W46末 / W47末</div><div class="v">'+endAt('2026-W45')+' / '+endAt('2026-W46')+' / '+endAt('2026-W47')+'</div><div class="s">'+(d.feasible?'按期可满足':'存在缺口或错过')+' · '+(d.peak_mode==='boost'?'峰周可增产':'峰值周仅常规供给')+'</div></div>';
+  } else {
+    kpis+='<div class="kpi"><div class="k">期初合格可用</div><div class="v">'+(d.opening_qty||0)+' 台</div><div class="s">W39 期初 · 验收合格可用</div></div>';
+    kpis+='<div class="kpi"><div class="k">确认订单（W44 + W48）</div><div class="v">'+(d.orders_total||0)+' 台</div><div class="s">销售计划 '+(d.sales_plan_total||0)+' 台（仅展示，不混加）</div></div>';
+    kpis+='<div class="kpi '+(d.missed_start_weeks&&d.missed_start_weeks.length?'hot':'')+'"><div class="k">建议启动周</div><div class="v">'+(d.start_weeks||[]).map(w=>w.split('-')[1]).join(' / ')||'—'+'</div><div class="s">'+(d.missed_start_weeks&&d.missed_start_weeks.length?'已错过：'+d.missed_start_weeks.join('、'):'先耗期初，按订单分批启动')+'</div></div>';
+    kpis+='<div class="kpi"><div class="k">建议期末 / 原方案期末</div><div class="v">'+(d.recommended_ending==null?'—':d.recommended_ending)+' / '+(d.original_ending==null?'—':d.original_ending)+'</div><div class="s">按订单保障 · 原方案仅作对照</div></div>';
+  }
+  document.getElementById('kpis').innerHTML=kpis;
+  // week strip
+  const ws=S.snap.weeks.map(w=>{
+    const isTarget=w===cfg.target,isNow=w===st.clock_week;const dThis=S.snap.details.find(x=>x.material===cfg.material&&x.week_label===w);
+    return '<span class="wk '+(isTarget?'hot ':'')+(isNow?'cur':'')+'">'+w.split('-')[1]+(isTarget?' ★目标周':'')+(isNow?' · 模拟当周':'')+'<br><span class="mut">期末 '+(dThis?dThis.ending:'—')+'</span></span>';
+  }).join('');
+  document.getElementById('weekStrip').innerHTML=ws;
+  // grid: rows sales_plan/due, starts, arrivals, ending, action
+  const rows=S.snap.weeks.map(w=>S.snap.details.find(x=>x.material===cfg.material&&x.week_label===w));
+  const cols=S.snap.weeks.map(w=>{
+    const isTarget=w===cfg.target,isNow=w===st.clock_week;
+    return '<th class="'+(isTarget?'target ':'')+(isNow?'nowcol':'')+'" title="'+(S.snap.week_labels.find(x=>x.week_label===w).week_start)+' 至 '+S.snap.week_labels.find(x=>x.week_label===w).week_end+'">'+w.split('-')[1]+(isTarget?'<br><span style="font-size:10px;color:#a25a00">目标周</span>':'')+(isNow?'<br><span style="font-size:10px;color:#1f6feb">模拟当周</span>':'')+'</th>';
+  }).join('');
+  const rowHtml=(label,fn,cls)=>'<tr><td class="label">'+label+'</td>'+rows.map((r,i)=>'<td class="'+(S.snap.weeks[i]===cfg.target?'target':'')+' '+(cls||'')+'">'+fn(r,i)+'</td>').join('')+'</tr>';
+  let g='<thead><tr><th>'+cfg.product+' / 周次</th>'+cols+'</tr></thead><tbody>';
+  g+=rowHtml(sc==='promo'?'销售计划（含峰值）':'确认订单 / 销售计划',r=>sc==='promo'?r.sales_plan:(r.due||'·')+' / '+r.sales_plan);
+  g+=rowHtml(sc==='promo'?'建议生产启动':'建议生产启动（批量）',r=>r.starts);
+  g+=rowHtml('预计入库',r=>r.arrivals);
+  g+=rowHtml('期末库存',r=>'<span class="'+(r.ending<0?'neg':(r.ending>0?'pos':'mut'))+'">'+r.ending+'</span>');
+  g+='<tr><td class="label">周格操作</td>'+rows.map((r,i)=>{
+    const w=r.week_label;const seen=S.advice&&S.advice.ok&&S.advice.week_label===w&&S.advice.role===S.role;
+    return '<td class="'+(w===cfg.target?'target':'')+'"><button class="cellbtn '+(w===cfg.target?'target ':'')+(seen?'seen':'')+'" data-week="'+w+'" title="点击查看 '+esc(cfg.product)+' '+w+' 策略建议">'+(seen?'✓ ':'查看 ')+w.split('-')[1]+'</button></td>';
+  }).join('')+'</tr></tbody>';
+  document.getElementById('weekGrid').innerHTML=g;
+  document.querySelectorAll('.cellbtn').forEach(b=>b.onclick=()=>viewAdvice(b.dataset.week));
+  renderAdvice();
+  setTimeout(()=>{const el=document.querySelector('.wgrid th.target');if(el&&el.scrollIntoView)el.scrollIntoView({inline:'center',block:'nearest'})},50);
+}
+function renderAdvice(){
+  const p=document.getElementById('advicePanel');const a=S.advice;
+  if(!a){p.innerHTML='<div class="notice blue">请选择左侧周格（例如场景 A 的 <b>ZERO 18 · 2026-W46</b>，或场景 B 的 <b>ZERO Air 15 · 2026-W44</b>）查看策略建议。</div>';return}
+  const cfg=SC[S.scenario];let h='';
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="chip">'+S.scenario.toUpperCase()+'</span><span class="chip">'+cfg.product+'</span><span class="chip">周格 '+esc(a.week_label||'')+'</span><span class="chip">角色 '+(a.role==='sales'?'销售':'计划员')+'</span><span class="chip">计划版本 '+esc(a.version_id||'DEMO-V1')+'</span></div>';
+  if(a.ok){
+    h+='<h3>'+esc(a.title)+'</h3><div class="meta">来源：'+esc(a.source)+' · 策略修订 <b>v'+a.revision_no+'</b> · 有效期 '+esc(a.effective_at)+' 至 '+esc(a.expires_at)+' · <b>只读查看，不写计划</b></div>';
+    h+='<div class="text" id="adviceText">'+esc(a.text)+'</div>';
+    if(a.payload&&a.payload.example_result){const ex=a.payload.example_result;h+='<div class="small" style="margin-top:8px">策略计算摘要：'+esc(JSON.stringify(ex))+'</div>'}
+    h+='<div class="actions"><button class="btn primary" id="previewBtn">人工预览并确认（'+(a.role==='sales'?'销售':'计划员')+'）</button><button class="btn" id="adviceReClick">重新读取建议</button></div>';
+    if(S.confirmPos&&S.confirmPos.week===a.week_label&&S.confirmPos.role===a.role){h+='<div class="notice blue" style="margin-top:9px">已确认：'+esc(S.confirmPos.summary)+' · 同号 '+esc(S.confirmPos.trace)+'</div>'}
+  } else {
+    h+='<div class="blocked"><b>'+esc(a.title||'未匹配 / 阻断')+'</b>（'+esc(a.code||'no_match')+'）\n'+esc(a.reason||a.text||'')+'</div>';
+    if(!['activity_unapproved','activity_ended'].includes(a.code)){
+      h+='<div class="actions"><button class="btn primary" id="goCo">发起共建（沿用同一追踪号）</button></div>';
+      h+='<div class="small" style="margin-top:6px">将带着当前场景、周格和 trace_id 进入“策略共建 /policy/”；共建、发布、启用完成后返回本页重新点开同一周格消费策略。</div>';
+    } else {
+      h+='<div class="notice" style="margin-top:8px">仅提示，不采用增量策略、不撤销原计划；请等待审批或复核原计划。历史建议可在策略共建的“旧快照”中查看。</div>';
+    }
+  }
+  p.innerHTML=h;
+  const pb=document.getElementById('previewBtn');if(pb)pb.onclick=openPreview;
+  const ar=document.getElementById('adviceReClick');if(ar)ar.onclick=()=>viewAdvice(a.week_label);
+  const gc=document.getElementById('goCo');if(gc)gc.onclick=goCoCreate;
+}
+async function viewAdvice(week){
+  const sc=S.scenario,cfg=SC[sc],tr=traceFor(sc);
+  const op=opId();
+  try{
+    const r=await fetch('/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:S.role,scenario:sc,material:cfg.material,plant:cfg.plant,vendor:cfg.vendor,week_label:week,version_id:'DEMO-V1',trace_id:tr,operation_id:op})});
+    const j=await r.json();
+    if(!r.ok){S.advice={ok:false,title:'策略库不可用',code:'pg_unavailable',reason:(j.detail||'独立演示库不可用，已阻断，不回退旧样例'),week_label:week,role:S.role};renderAdvice();render();return}
+    j.role=S.role;j.week_label=week;S.advice=j;
+    S.state=await (await fetch('/demo/v1/state',{cache:'no-store'})).json();
+    render();
+  }catch(e){toast('读取失败：'+e.message)}
+}
+function openPreview(){
+  const a=S.advice;if(!a||!a.ok)return;
+  const cfg=SC[S.scenario];const d=S.snap.derived[S.scenario];const row=S.snap.details.find(x=>x.material===cfg.material&&x.week_label===a.week_label);
+  let body='<div class="notice blue"><b>人工预览（模拟）</b>：确认前不写任何计划；确认仅记录演示内存中的“人工确认”，不写业务计划库。</div>';
+  body+='<table class="plan"><tbody>';
+  body+='<tr><th>对象 / 周格</th><td>'+esc(cfg.product)+'（'+cfg.material+' / '+cfg.plant+' / '+cfg.vendor+'） · '+esc(a.week_label)+'</td></tr>';
+  body+='<tr><th>角色 / 计划版本</th><td>'+(a.role==='sales'?'销售':'计划员')+' · DEMO-V1 · 同号 '+esc(trace())+'</td></tr>';
+  body+='<tr><th>引用策略</th><td>'+esc(a.strategy_id)+' v'+a.revision_no+'（'+esc(a.source)+'）</td></tr>';
+  body+='<tr><th>当前周格</th><td>期初 '+row.opening+' · 入库 '+row.arrivals+' · 期末 '+row.ending+'</td></tr>';
+  body+='<tr><th>建议摘要</th><td>'+esc(a.text)+'</td></tr>';
+  body+='<tr><th>确认口径</th><td>确认采用该策略建议并按周格记录人工确认；不自动修改上游周计划，不写业务库。</td></tr>';
+  body+='</tbody></table>';
+  document.getElementById('previewBody').innerHTML=body;
+  document.getElementById('previewOverlay').classList.add('on');
+}
+async function confirmAdopt(){
+  const a=S.advice;if(!a||!a.ok)return;
+  try{
+    const resp=await act('plan_confirm',{role:a.role,week_label:a.week_label,version_id:'DEMO-V1'});
+    S.confirmPos={week:a.week_label,role:a.role,trace:trace(),summary:(a.role==='sales'?'销售':'计划员')+'已人工预览并确认 '+SC[S.scenario].product+' '+a.week_label+'（策略 '+a.strategy_id+' v'+a.revision_no+'）'};
+    document.getElementById('previewOverlay').classList.remove('on');
+    toast('已记录模拟人工确认（同号 '+trace()+'），不写业务库');
+    S.state=resp;await loadAll(); // 同时刷新同源快照（计划版本/派生值）
+  }catch(e){toast('确认失败：'+e.message)}
+}
+async function goCoCreate(){
+  const week=(S.advice&&S.advice.week_label)||SC[S.scenario].target;const tr=trace();
+  try{await act('start_discussion',{week_label:week,version_id:'DEMO-V1'});}catch(e){}
+  location.href='/policy/?scenario='+S.scenario+'&trace_id='+encodeURIComponent(tr)+'&week='+week+'&mode=from_zero';
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{S.scenario=b.dataset.sc;S.selected=null;S.advice=null;S.confirmPos=null;render()});
+document.querySelectorAll('.role button').forEach(b=>b.onclick=()=>{S.role=b.dataset.role;S.advice=null;S.confirmPos=null;render()});
+document.getElementById('refreshBtn').onclick=async()=>{try{await loadAll();toast('已刷新同源快照')}catch(e){toast(e.message)}};
+document.getElementById('modeBtn').onclick=async()=>{const next=S.state.experience_mode==='playback'?'from_zero':'playback';try{await act('set_experience_mode',{mode:next});S.advice=null;S.confirmPos=null;await loadAll();toast(next==='from_zero'?'已切到从零共建：预置回放不命中，点击周格后发起共建':'已切回已发布回放：读取预置已发布策略')}catch(e){toast(e.message)}};
+document.getElementById('copyTrace').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(trace());toast('已复制同号 trace_id：'+trace())};
+document.getElementById('cancelPreview').onclick=()=>document.getElementById('previewOverlay').classList.remove('on');
+document.getElementById('confirmBtn').onclick=confirmAdopt;
+document.getElementById('previewOverlay').onclick=e=>{if(e.target.id==='previewOverlay')e.target.classList.remove('on')};
+(async()=>{const q=qs('scenario');if(q&&SC[q])S.scenario=q;try{await loadAll();if(S.scenario==='promo'){/* 首屏默认不自动点，保留明确点击 */} }catch(e){document.getElementById('activityBox').innerHTML='<div class="notice red">加载失败：'+esc(e.message)+'。请确认 18860 演示服务已启动；同类口不可用时不会回退旧示例数据。</div>'}})();
+</script>
+</body>
+</html>

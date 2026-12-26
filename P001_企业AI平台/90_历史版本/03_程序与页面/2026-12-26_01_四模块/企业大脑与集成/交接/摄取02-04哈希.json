@@ -1,0 +1,79 @@
+{
+  "base_lock_files": 147,
+  "base_lock_checked": 147,
+  "base_lock_bad": [],
+  "modules": {
+    "02-编排": {
+      "source": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\02-编排\\site\\flow",
+      "runtime": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\运行副本\\site\\flow",
+      "files": {
+        "app.html": "0284fd43310339295f1629f4b13f712b4edbee8ae2beabc896dbdb53c3d272e7",
+        "app.js": "15e749eb5ccd9ba8de9eb6d69d75ee3fea7917b9bd46b931e97282c54a04358d",
+        "demo.css": "d506712839c0fba08965de928934884d74a31ddbae5ddd4d8ea38d80cb48f7f2",
+        "demo.js": "ecc03030ab364238231b9f4172c96093b8c93e5e92fdafb84a458f6e224718ee"
+      }
+    },
+    "03-自动化": {
+      "source": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\03-自动化\\site\\auto",
+      "runtime": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\运行副本\\site\\auto",
+      "files": {
+        "assets/app.js": "a4413eeb7e3d3897a005e357706db59d86bfb445c671fe3ea40084f81409d914",
+        "assets/calendar.js": "3370f21c70018e31b36fbe27e520fca195345068cb0436d27d3aa276e6041477",
+        "assets/core.js": "c8207357b1291b0c09d53c4f8f9a91704b1d499f2bb948d144426ca7e1301062",
+        "assets/demo-presets.js": "666e6c541cc5c66bad02fc97e87ca5dedce525867873b8d3448c22145acd5e26",
+        "assets/demo-session.js": "5271dd5f3fae79cfda1abc61948b22a58f970f433b00ed0e6b83a5032838919a",
+        "assets/demo-views.js": "3ef3a6fb4a1dc925a059e3a726f73aba446de1e13f5ea4e16de8f93ecd648550",
+        "assets/demo.js": "f72b848a3e796cf05aa3b0aac21381faa13ab143a5d98142908120182ebffa93",
+        "assets/domain-run.js": "b816ae997cdd68a21e19f26164f564f91323634e5ad194522e50b1a0bf78ff52",
+        "assets/domain-task.js": "8021d000a139c11316d7b482024095d3efdb685f6eefcb6a652369ff467ce77b",
+        "assets/rules.js": "6486cf3fe2c14429eca587bf85e7752ab383d408c89cd61010fb249e3915811c",
+        "assets/styles.css": "7126c248eecc1cf6edda52db82afafbe09172796d9f25765b43aaf8657975879",
+        "assets/ui-runs.js": "8b1659bd82315ccb4ddbea389e895f100e9e1f323e8f1331e2463bc6a108634b",
+        "assets/ui-schedule.js": "6001be2a1f50c06f3c616ef5c0cf0a999e015954b13edcf0136b53284a15a695",
+        "assets/ui-shell.js": "25d4a68899b20b2443d246deeb994a2af0b550bcd06113e6132ab98b8eb671d5",
+        "assets/ui-tasks.js": "6ad92efc43c022ebb0ac3ae659d72e841dd687aa0323bd1463f447e2d0788840",
+        "assets/ui-templates.js": "c94ad58e890e213ccfcf81b4135824f883e9ae55988e612d1163cf2346157578",
+        "index.html": "ba258c767c5660d56eacf007258820476dc7e3991be78d49c69d47e8199d9bc2"
+      }
+    },
+    "04-能力中心": {
+      "source": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\04-能力中心\\site\\ucc",
+      "runtime": "C:\\sjw-agent-studio\\企业AI平台-产销演示-v1.0\\01-大脑与集成\\运行副本\\site\\ucc",
+      "files": {
+        "assets/app.js": "a26bb4558398a614c62b95467a978adc40fd4caedc05925690ba98743697b2b8",
+        "assets/core.js": "d5dfb9042073718491adc570459863512baa9d543566fb446b2df8d8901c6d5f",
+        "assets/demo.js": "6f9b69aff22bda71d8e8786c6e4ea8d9af32cc3ad9b832c9f77ed8333034fd8c",
+        "assets/rules.js": "626bf2c8c10e8f800a0e99b55a7c32921a751639c591a56e999d586b5929b242",
+        "assets/styles.css": "9ab3705692dd3c2fb5fc13be7de901ac069688740f1b2453b1481f46955a1f35",
+        "assets/ui-calls.js": "a4c266c3eb951b1e2a71aaff559d8b7c180eeb0ea00097989270787de17bfaed",
+        "assets/ui-catalog.js": "3dc8e408ed8c7e7147d82970133ccfcecc8e07e11fe541688e6eea1426844203",
+        "assets/ui-providers.js": "9629f79d34eaa1771ea53033c5fa89ef6b1edfbaa5f2b1071ed0f141d7ac3989",
+        "assets/ui-shell.js": "ff151b69ac755633335e1436d3202d6c47aaa0e106798f2081d3cbe46e29fc61",
+        "assets/ui-test.js": "d458b1b23677ece187cf05ada27821c0daf91e7d71817ede4e28d0872645c00b",
+        "index.html": "632835a81563784a4025282330e4f4ead938bf3aaac1ac4f5373e4d32d1ac723"
+      }
+    }
+  },
+  "manifest_02_verify": [
+    [
+      "app.html",
+      true
+    ],
+    [
+      "app.js",
+      true
+    ],
+    [
+      "index.html",
+      false
+    ],
+    [
+      "demo.js",
+      true
+    ],
+    [
+      "demo.css",
+      true
+    ]
+  ]
+}

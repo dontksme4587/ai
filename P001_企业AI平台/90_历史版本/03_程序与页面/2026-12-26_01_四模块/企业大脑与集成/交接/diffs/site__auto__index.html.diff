@@ -1,0 +1,8 @@
+--- 00-基线/site/auto/index.html
++++ 运行副本/site/auto/index.html
+@@ -34,4 +34,5 @@
+ <script src="assets/real-runs.js"></script>
+ <script src="assets/app.js"></script>
++<script src="assets/supply-seed.js"></script>
+ </body>
+ </html>

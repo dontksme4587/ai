@@ -1,0 +1,394 @@
+{
+  "contract_version": "demo-v2.0 (rework 2026-12-23)",
+  "updated_at": "2026-12-23T20:10:30+08:00",
+  "owner": "01-大脑与集成",
+  "rework_basis": "总设计复核/01_独立复核与返工单.md；派工/05_双十一主动感知.md；派工/05_活动样本.json",
+  "endpoints": {
+    "state": {
+      "method": "GET",
+      "path": "/demo/v1/state",
+      "same_origin": true,
+      "response": "{session_id,revision,clock,clock_week,real_now,clock_note,experience_mode,scenario,weeks(W39–W50),activity:{promo,trial},derived,upstream,co,plans_confirmed,advice_log,events}"
+    },
+    "action": {
+      "method": "POST",
+      "path": "/demo/v1/action",
+      "same_origin": true,
+      "request": {
+        "session_id": "必填（demo-supply-0001）",
+        "revision": "必填（当前 revision）",
+        "trace_id": "必填，同号追踪",
+        "operation_id": "必填幂等键",
+        "action": "主线动作名",
+        "payload": "动作参数"
+      },
+      "actions": [
+        "reset_demo",
+        "set_clock_week(W39–W50)",
+        "advance_week",
+        "select_scenario",
+        "set_experience_mode(playback|from_zero)",
+        "set_param",
+        "start_discussion",
+        "start_cocreate",
+        "toggle_branch",
+        "select_branch",
+        "confirm_consensus",
+        "recheck",
+        "recompute",
+        "publish_strategy",
+        "enable_strategy",
+        "plan_confirm",
+        "reset"
+      ],
+      "idempotency": "相同 operation_id 重放返回首次结果不推进状态；旧 revision 409 并返回最新 revision。"
+    },
+    "strategy": {
+      "method": "GET",
+      "path": "/demo/v1/strategy?scenario=promo|trial&role=sales|planning&week=2026-Wxx",
+      "response": "{ok,matched,blocked,code,reason,strategy_id,revision_no,source,schema_version,plan_version,scope_weeks,effective_at,expires_at,strategy,payload}；只读不写计划；仅返回 schema_version>=2 修正版；旧稿/错稿不再被选中；状态变化导致失效返回 blocked+code。"
+    },
+    "advice": {
+      "method": "POST",
+      "path": "/advice",
+      "alias": "/supply/advice",
+      "request": "{version_id:'DEMO-V1',scenario:promo|trial,role:sales|planning,material,plant,vendor,week_label,detail_id?,trace_id?,operation_id?}",
+      "response": "{ok,matched,blocked,code,reason,title,text,strategy_id,revision_no,source,trace_id,operation_id,read_only:true,payload}；按周格与计划版本校验，无关周 week_out_of_scope，版本不符 version_mismatch，参数/活动变化阻断，不返回同一建议；查看同 trace 写 consume 事件并保存旧建议快照；PG 故障返回 503 不回退旧 JSON。"
+    },
+    "snapshots": {
+      "method": "GET",
+      "paths": [
+        "/snapshot?version=DEMO-V1",
+        "/supply/snapshot?version=DEMO-V1"
+      ],
+      "response": "同源同内容：{success,source,version_id,clock:{clock,clock_date,clock_week,real_now,note},weeks:[W39..W50],week_labels,materials,details(2物料×12周=24),derived,activity,policy}；非 DEMO-V1 返回 404 version_not_found。"
+    }
+  },
+  "scenarios": {
+    "promo": {
+      "label": "A 双十一促销备料",
+      "product": "ZERO 18",
+      "subject_code": "10000003",
+      "plant": "1200",
+      "vendor": "20000003",
+      "strategy_ids": {
+        "sales": "DEMO-1111-S",
+        "planning": "DEMO-1111-P"
+      },
+      "target_week": "2026-W46"
+    },
+    "trial": {
+      "label": "B 新品试产",
+      "product": "ZERO Air 15",
+      "subject_code": "10000005",
+      "plant": "1100",
+      "vendor": "20000003",
+      "strategy_ids": {
+        "sales": "DEMO-TRIAL-S",
+        "planning": "DEMO-TRIAL-P"
+      },
+      "target_week": "2026-W44"
+    }
+  },
+  "weeks": [
+    "2026-W39",
+    "2026-W40",
+    "2026-W41",
+    "2026-W42",
+    "2026-W43",
+    "2026-W44",
+    "2026-W45",
+    "2026-W46",
+    "2026-W47",
+    "2026-W48",
+    "2026-W49",
+    "2026-W50"
+  ],
+  "week_bounds": {
+    "2026-W39": {
+      "start": "2026-09-21",
+      "end": "2026-09-27"
+    },
+    "2026-W40": {
+      "start": "2026-09-28",
+      "end": "2026-10-04"
+    },
+    "2026-W41": {
+      "start": "2026-10-05",
+      "end": "2026-10-11"
+    },
+    "2026-W42": {
+      "start": "2026-10-12",
+      "end": "2026-10-18"
+    },
+    "2026-W43": {
+      "start": "2026-10-19",
+      "end": "2026-10-25"
+    },
+    "2026-W44": {
+      "start": "2026-10-26",
+      "end": "2026-11-01"
+    },
+    "2026-W45": {
+      "start": "2026-11-02",
+      "end": "2026-11-08"
+    },
+    "2026-W46": {
+      "start": "2026-11-09",
+      "end": "2026-11-15"
+    },
+    "2026-W47": {
+      "start": "2026-11-16",
+      "end": "2026-11-22"
+    },
+    "2026-W48": {
+      "start": "2026-11-23",
+      "end": "2026-11-29"
+    },
+    "2026-W49": {
+      "start": "2026-11-30",
+      "end": "2026-12-06"
+    },
+    "2026-W50": {
+      "start": "2026-12-07",
+      "end": "2026-12-13"
+    }
+  },
+  "clock": "2026-09-28T10:00:00+08:00",
+  "activity": {
+    "sample_event_id": "DEMO-2026-1111",
+    "start_date": "2026-11-09",
+    "end_date": "2026-11-22",
+    "material": "10000003",
+    "product": "ZERO 18",
+    "plant": "1200",
+    "vendor": "20000003",
+    "position": "核心主推",
+    "channel": "电商",
+    "target_qty": null,
+    "approved": true,
+    "rule": "按活动起止日与周一到周日交集（含首尾日）推导峰值周 W46/W47，不依赖固定下标；按物料/工厂/OEM 匹配，试产 ZERO Air 15 不命中（not_in_scope）；W48 活动结束后不再作为未来活动（hit=false,ended=true,code=activity_ended）；未批准仅提示待确认、不采用增量策略、不撤销原计划（code=activity_unapproved）；活动目标为空时峰值只来自周计划（200 台/周），不重复叠加。",
+    "promo_default_message": "ZERO 18 已列入双十一主推清单（11 月 9 日至 22 日，距开始 42 天），连续 2 个峰值周（2026-W46、2026-W47）计划各 200 台，合计需补 200 台。如峰值周只能常规供货，最迟本周启动首批备料。活动周还能否增产？",
+    "trial_default": {
+      "hit": false,
+      "code": "not_in_scope",
+      "message": "ZERO Air 15（10000005）不在该活动参与物料中，试产不命中活动增量策略，不采用活动备货。"
+    }
+  },
+  "phase_order": [
+    "graph",
+    "match",
+    "co_create",
+    "evidence",
+    "consensus",
+    "trial",
+    "audit",
+    "repair",
+    "recheck",
+    "publish",
+    "enable",
+    "consume",
+    "plan_confirm",
+    "monitor",
+    "evaluate"
+  ],
+  "status_values": [
+    "pending",
+    "running",
+    "waiting",
+    "succeeded",
+    "failed",
+    "unknown",
+    "cancelled"
+  ],
+  "event_fields": {
+    "required": [
+      "event_id",
+      "seq",
+      "scenario",
+      "trace_id",
+      "phase",
+      "status",
+      "at",
+      "summary",
+      "payload"
+    ],
+    "optional_payload": [
+      "material",
+      "plant",
+      "vendor",
+      "week_label",
+      "plan_version",
+      "detail_id",
+      "role",
+      "strategy_id",
+      "revision_no",
+      "flow_run_id",
+      "step_id",
+      "operation_id",
+      "job_id",
+      "capability_id",
+      "instance_id",
+      "receipt_id",
+      "inputs",
+      "outputs",
+      "evidence",
+      "activity_ref"
+    ]
+  },
+  "expected_rework_values": {
+    "promo_default_base50": {
+      "planned_start_weeks": [
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43"
+      ],
+      "planned_arrival_weeks": [
+        "2026-W42",
+        "2026-W43",
+        "2026-W44",
+        "2026-W45"
+      ],
+      "ending_w45_w46_w47": [
+        200,
+        100,
+        0
+      ],
+      "feasible": true
+    },
+    "promo_extra40": {
+      "planned_start_weeks": [
+        "2026-W39",
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43"
+      ],
+      "missed_start_weeks": [
+        "2026-W39"
+      ],
+      "ending_w45_w46_w47": [
+        160,
+        60,
+        -40
+      ],
+      "rule": "W40 尚未启动 W39，明确报已错过，不假定 W39 已执行"
+    },
+    "promo_boost": {
+      "pre_start_weeks": [
+        "2026-W42",
+        "2026-W43"
+      ],
+      "pre_arrival_weeks": [
+        "2026-W44",
+        "2026-W45"
+      ],
+      "peak_extra_weeks": [
+        "2026-W46",
+        "2026-W47"
+      ],
+      "ending_w45_w46_w47": [
+        100,
+        50,
+        0
+      ],
+      "feasible": true
+    },
+    "promo_w45": {
+      "missed_start_weeks": [
+        "2026-W40",
+        "2026-W41",
+        "2026-W42",
+        "2026-W43"
+      ],
+      "ending_w45_w46_w47": [
+        0,
+        -100,
+        -200
+      ],
+      "feasible": false
+    },
+    "promo_w48": {
+      "hit": false,
+      "ended": true,
+      "code": "activity_ended"
+    },
+    "trial_default": {
+      "start_weeks": [
+        "2026-W42",
+        "2026-W46"
+      ],
+      "ending_w44_w48": [
+        0,
+        0
+      ],
+      "feasible": true
+    },
+    "trial_order250": {
+      "start_weeks": [
+        "2026-W41",
+        "2026-W42",
+        "2026-W46"
+      ]
+    }
+  },
+  "compat_replay_sources": {
+    "seed": "demo_seed_playback（回放体验只启用此类最新 schema>=2 修订）",
+    "cocreate": "demo_co_create（从零共建本次发布并人工启用后才命中）"
+  },
+  "simulation_notice": "全部为本地模拟与演示内存/PG 独立演示表；无真实大模型、外部业务调用、真实消息或后台循环；模拟标识与真实报错保留，开发旁白清除。",
+  "session_id": "demo-supply-0001",
+  "revision": 1,
+  "clock_week": "2026-W40",
+  "experience_mode": "playback",
+  "scenario": "promo",
+  "events_sample": [
+    {
+      "event_id": "evt-init-promo",
+      "scenario": "promo",
+      "trace_id": "trace-graph-demo-v1-promo",
+      "phase": "graph",
+      "status": "succeeded",
+      "at": "2026-09-28T10:00:00+08:00",
+      "summary": "演示预置：模型 v1 发布后生成图谱快照（ZERO 18，模拟）",
+      "payload": {
+        "material": "10000003",
+        "plant": "1200",
+        "vendor": "20000003",
+        "plan_version": "demo-v1",
+        "flow_run_id": "flow-graph-demo-v1",
+        "step_id": "step-graph-promo",
+        "job_id": "job-graph-promo",
+        "capability_id": "cap-graph-build",
+        "instance_id": "inst-graph-1",
+        "receipt_id": "rcpt-graph-promo",
+        "simulated": true
+      },
+      "seq": 1
+    },
+    {
+      "event_id": "evt-init-trial",
+      "scenario": "trial",
+      "trace_id": "trace-graph-demo-v1-trial",
+      "phase": "graph",
+      "status": "succeeded",
+      "at": "2026-09-28T10:00:00+08:00",
+      "summary": "演示预置：模型 v1 发布后生成图谱快照（ZERO Air 15，模拟）",
+      "payload": {
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003",
+        "plan_version": "demo-v1",
+        "flow_run_id": "flow-graph-demo-v1",
+        "step_id": "step-graph-trial",
+        "job_id": "job-graph-trial",
+        "capability_id": "cap-graph-build",
+        "instance_id": "inst-graph-1",
+        "receipt_id": "rcpt-graph-trial",
+        "simulated": true
+      },
+      "seq": 2
+    }
+  ]
+}

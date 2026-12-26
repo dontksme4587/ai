@@ -1,0 +1,23 @@
+--- 00-基线/site/brain/assets/dataobject.js
++++ 运行副本/site/brain/assets/dataobject.js
+@@ -262,5 +262,5 @@
+     let originLine = derivationDesc(o);
+     if (o.based_on_published) originLine += ' · 修改草稿（已发布 v' + (o.published_version_no || '') + ' 仍生效）';
+-    return '<article>' +
++    return '<article style="cursor:pointer" data-open="' + esc(o.id) + '">' +
+       '<div class="row"><small>' + esc(o.source_name || '') + '</small>' +
+       '<span class="push tag ' + statusTagCls(o) + '">' + esc(o.status_label) + '</span></div>' +
+@@ -1782,5 +1782,5 @@
+       mode: null, parent: null, objectId: null,
+       createdVia: createdVia || 'manual',
+-      name: '', groupId: null, sourceId: null, mainTableId: null,
++      name: '', groupId: groupFilter === -1 ? null : groupFilter, sourceId: null, mainTableId: null,
+       grain: '', ruleText: '', description: '',
+       joins: [], attrs: [], parentAttrs: [],
+@@ -2233,5 +2233,5 @@
+     return {
+       name: e.name.trim(),
+-      group_id: e.groupId || (groupFilter !== -1 ? groupFilter : null),
++      group_id: e.groupId ?? null,
+       description: e.description || '',
+       source_id: e.sourceId,

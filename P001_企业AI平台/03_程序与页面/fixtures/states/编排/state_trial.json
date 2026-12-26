@@ -1,0 +1,343 @@
+{
+  "session_id": "sess-demo-trial-002",
+  "revision": 3,
+  "clock": "2026-11-10T14:40:00+08:00",
+  "scenario": "trial",
+  "events": [
+    {
+      "event_id": "ev-t-001",
+      "seq": 1,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "graph",
+      "status": "succeeded",
+      "at": "2026-11-10T14:00:00+08:00",
+      "summary": "读取图谱快照 trial-v1：试产画像与依据清单（模拟）",
+      "payload": {
+        "plan_version": "PV-TRIAL-01",
+        "week_label": "2026-W44",
+        "material": "10000005",
+        "plant": "1100",
+        "vendor": "20000003"
+      }
+    },
+    {
+      "event_id": "ev-t-002",
+      "seq": 2,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "co_create",
+      "status": "succeeded",
+      "at": "2026-11-10T14:01:10+08:00",
+      "summary": "共策台形成试产场景讨论草稿：对照预测 900、销售计划 1100、已确认订单 300（模拟）",
+      "payload": {
+        "role": "sales",
+        "plan_version": "PV-TRIAL-01",
+        "week_label": "2026-W44",
+        "material": "10000005"
+      }
+    },
+    {
+      "event_id": "ev-t-003",
+      "seq": 3,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "evidence",
+      "status": "succeeded",
+      "at": "2026-11-10T14:03:00+08:00",
+      "summary": "取证·可用库存与期初：期初 100 台是否验收合格可用（现场确认：是，模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n1",
+        "branch": "可用库存与期初",
+        "capability_id": "demo-profile-query",
+        "operation_id": "op-t-101",
+        "job_id": "job-t-101",
+        "material": "10000005",
+        "plant": "1100",
+        "inputs": {
+          "snapshot": "trial-v1"
+        },
+        "outputs": {
+          "opening_usable": 100,
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-004",
+      "seq": 4,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "evidence",
+      "status": "succeeded",
+      "at": "2026-11-10T14:03:30+08:00",
+      "summary": "取证·订单证据：两笔已确认订单，W44 到期 200 台、W48 到期 100 台（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n1",
+        "branch": "订单证据",
+        "capability_id": "demo-graph-fetch",
+        "operation_id": "op-t-102",
+        "job_id": "job-t-102",
+        "material": "10000005",
+        "inputs": {
+          "snapshot": "trial-v1"
+        },
+        "outputs": {
+          "orders_total": 300,
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-005",
+      "seq": 5,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "consensus",
+      "status": "succeeded",
+      "at": "2026-11-10T14:05:20+08:00",
+      "summary": "用户确认：试产仅按确认订单安排；期初 100 台验收合格可用（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n2",
+        "role": "user",
+        "detail_id": "draft-trial-01"
+      }
+    },
+    {
+      "event_id": "ev-t-006",
+      "seq": 6,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "trial",
+      "status": "succeeded",
+      "at": "2026-11-10T14:07:10+08:00",
+      "summary": "试算：先耗用合格库存，W42、W46 各启动 100 台；订单口径期末 0（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n3",
+        "capability_id": "demo-supply-calc",
+        "operation_id": "op-t-103",
+        "job_id": "job-t-103",
+        "inputs": {
+          "basis": "orders_only"
+        },
+        "outputs": {
+          "starts": {
+            "2026-W42": 100,
+            "2026-W46": 100
+          },
+          "ending": 0,
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-007",
+      "seq": 7,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "audit",
+      "status": "succeeded",
+      "at": "2026-11-10T14:08:30+08:00",
+      "summary": "审计正常通过：未发现叠加或口径冲突，不触发修复（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n4",
+        "capability_id": "demo-strategy-audit",
+        "operation_id": "op-t-104",
+        "job_id": "job-t-104",
+        "outputs": {
+          "findings": [],
+          "passed": true,
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-008",
+      "seq": 8,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "publish",
+      "status": "succeeded",
+      "at": "2026-11-10T14:11:00+08:00",
+      "summary": "人工发布：试产销售建议与生产建议分开发布（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n7",
+        "role": "sales",
+        "strategy_id": "DEMO-TRIAL-S",
+        "revision_no": 1,
+        "actor": "human"
+      }
+    },
+    {
+      "event_id": "ev-t-009",
+      "seq": 9,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "enable",
+      "status": "succeeded",
+      "at": "2026-11-10T14:12:00+08:00",
+      "summary": "人工启用：试产生产建议启用（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0001",
+        "step_id": "n7",
+        "role": "planning",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "actor": "human"
+      }
+    },
+    {
+      "event_id": "ev-t-010",
+      "seq": 10,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "match",
+      "status": "succeeded",
+      "at": "2026-11-10T14:20:00+08:00",
+      "summary": "策略匹配：试产按订单保障策略命中 DEMO-TRIAL-S / DEMO-TRIAL-P（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0002",
+        "step_id": "n1",
+        "capability_id": "demo-strategy-read",
+        "operation_id": "op-t-105",
+        "job_id": "job-t-105",
+        "role": "sales",
+        "strategy_id": "DEMO-TRIAL-S",
+        "revision_no": 1,
+        "plan_version": "PV-TRIAL-01",
+        "week_label": "2026-W44",
+        "material": "10000005",
+        "plant": "1100",
+        "inputs": {
+          "role": "sales"
+        },
+        "outputs": {
+          "matched": true,
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-011",
+      "seq": 11,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "consume",
+      "status": "succeeded",
+      "at": "2026-11-10T14:20:40+08:00",
+      "summary": "建议预览（模拟）：区分意向与订单，原计划超出订单部分列待销售复核",
+      "payload": {
+        "flow_run_id": "fr-trial-0002",
+        "step_id": "n2",
+        "capability_id": "demo-strategy-read",
+        "operation_id": "op-t-106",
+        "job_id": "job-t-106",
+        "role": "sales",
+        "strategy_id": "DEMO-TRIAL-S",
+        "revision_no": 1,
+        "receipt_id": "rcp-t-001",
+        "inputs": {
+          "role": "sales"
+        },
+        "outputs": {
+          "preview": "区分意向与订单",
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-012",
+      "seq": 12,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "plan_confirm",
+      "status": "waiting",
+      "at": "2026-11-10T14:21:10+08:00",
+      "summary": "等待计划员在产销工作台确认（流程页不重复审批）",
+      "payload": {
+        "flow_run_id": "fr-trial-0002",
+        "step_id": "n3",
+        "role": "planning",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1
+      }
+    },
+    {
+      "event_id": "ev-t-013",
+      "seq": 13,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "monitor",
+      "status": "succeeded",
+      "at": "2026-11-10T14:30:00+08:00",
+      "summary": "监控取证：读取 W44 到期订单变化（演示变化：250 台，模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0003",
+        "step_id": "n1",
+        "capability_id": "demo-graph-fetch",
+        "operation_id": "op-t-107",
+        "job_id": "job-t-107",
+        "week_label": "2026-W44",
+        "plan_version": "PV-TRIAL-01",
+        "strategy_id": "DEMO-TRIAL-P",
+        "revision_no": 1,
+        "outputs": {
+          "facts": [
+            "W44 到期订单变化"
+          ],
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-014",
+      "seq": 14,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "evaluate",
+      "status": "succeeded",
+      "at": "2026-11-10T14:31:00+08:00",
+      "summary": "评价：按期供给核对完成，提示已过期时段不可超产（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0003",
+        "step_id": "n2",
+        "capability_id": "demo-run-evaluate",
+        "operation_id": "op-t-108",
+        "job_id": "job-t-108",
+        "week_label": "2026-W44",
+        "outputs": {
+          "evaluation": "按期供给与偏差已核对",
+          "simulated": true
+        }
+      }
+    },
+    {
+      "event_id": "ev-t-015",
+      "seq": 15,
+      "scenario": "trial",
+      "trace_id": "tr-trial-0001",
+      "phase": "audit",
+      "status": "succeeded",
+      "at": "2026-11-10T14:32:00+08:00",
+      "summary": "异常审计：订单变化幅度已记录，无规则冲突（模拟）",
+      "payload": {
+        "flow_run_id": "fr-trial-0003",
+        "step_id": "n3",
+        "capability_id": "demo-strategy-audit",
+        "operation_id": "op-t-109",
+        "job_id": "job-t-109",
+        "outputs": {
+          "findings": [],
+          "passed": true,
+          "simulated": true
+        }
+      }
+    }
+  ]
+}

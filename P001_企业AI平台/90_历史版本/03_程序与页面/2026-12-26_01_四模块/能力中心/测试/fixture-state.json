@@ -1,0 +1,237 @@
+{
+  "session_id": "demo-supply-20261223-01",
+  "revision": 3,
+  "clock": "2026-12-23T10:30:00+08:00",
+  "scenario": "promo",
+  "events": [
+    {
+      "event_id": "evt-A1-01", "seq": 1, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T09:12:01+08:00", "summary": "画像查询：读取 ZERO 18 周画像与来源（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略共建", "flow_version": "v1", "step_id": "step_profile", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W42", "plan_version": "P-2026-11",
+        "capability_id": "cap_profile_query", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-profile-01", "job_id": "job-A1-profile", "receipt_id": "rcpt-A1-profile", "duration_ms": 420,
+        "inputs": { "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W42" },
+        "outputs": { "profile": { "峰值周": "W45", "来源": "工作台画像（演示）" }, "asOf": "2026-12-23T08:00:00+08:00" },
+        "evidence": { "source": "演示快照 · 画像查询", "snapshot_at": "2026-12-23T08:00:00+08:00" }
+      }
+    },
+    {
+      "event_id": "evt-A1-02", "seq": 2, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T09:12:02+08:00", "summary": "图谱取数：读取活动范围与 OEM 产能线路（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略共建", "flow_version": "v1", "step_id": "step_graph", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W42", "plan_version": "P-2026-11",
+        "capability_id": "cap_graph_query", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-graph-01", "job_id": "job-A1-graph", "receipt_id": "rcpt-A1-graph", "duration_ms": 610,
+        "inputs": { "material": "ZERO 18", "plant": "盘锦工厂", "route": "活动范围/OEM 产能" },
+        "outputs": { "nodes": 12, "edges": 18, "locked": true },
+        "evidence": { "source": "演示图谱快照（锁定模型版本）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-03", "seq": 3, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "trial", "status": "succeeded",
+      "at": "2026-12-23T09:12:03+08:00", "summary": "供需试算：W45 峰值计划余缺 1200 台（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "产能倒排试算", "flow_version": "v1", "step_id": "step_trial", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W45", "plan_version": "P-2026-11",
+        "capability_id": "cap_supply_trial", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-trial-01", "job_id": "job-A1-trial", "receipt_id": "rcpt-A1-trial", "duration_ms": 860,
+        "inputs": { "material": "ZERO 18", "plant": "盘锦工厂", "scenario": "双十一备料" },
+        "outputs": { "gap": 1200, "unit": "台", "peak_week": "W45", "plan_gap_rule": "期初+预计入库-销售计划-安全库存" },
+        "evidence": { "source": "演示周计划 W39–W50", "snapshot_at": "2026-12-23T08:00:00+08:00" }
+      }
+    },
+    {
+      "event_id": "evt-A1-04", "seq": 4, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "trial", "status": "succeeded",
+      "at": "2026-12-23T09:12:04+08:00", "summary": "BOM 展开：按锁定 BOM 版本给出组件毛需求（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "BOM 试算", "flow_version": "v1", "step_id": "step_bom", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W45", "plan_version": "P-2026-11",
+        "capability_id": "cap_bom_expand", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-bom-01", "job_id": "job-A1-bom", "receipt_id": "rcpt-A1-bom", "duration_ms": 330,
+        "inputs": { "material": "ZERO 18", "plant": "盘锦工厂", "qty": 1200 },
+        "outputs": { "components": [ { "code": "C-1001", "gross_qty": 1200, "unit": "件" }, { "code": "C-1002", "gross_qty": 2400, "unit": "件" } ], "note": "缺组件库存/在途/损耗时只给毛需求" },
+        "evidence": { "source": "演示 BOM 版本（锁定）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-05", "seq": 5, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "consume", "status": "succeeded",
+      "at": "2026-12-23T09:12:05+08:00", "summary": "策略读取：按场景/角色/物料/工厂/周返回策略正文（01 消费投影）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略匹配与消费", "flow_version": "v1", "step_id": "step_consume_strategy", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W45", "plan_version": "P-2026-11",
+        "capability_id": "cap_strategy_read", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-strategy-01", "job_id": "job-A1-strategy", "receipt_id": "rcpt-A1-strategy", "duration_ms": 260,
+        "inputs": { "role": "计划员", "material": "ZERO 18", "plant": "盘锦工厂", "week_label": "W45" },
+        "outputs": { "strategy_id": "STR-ZERO18-PROMO", "revision_no": 2, "matched": true },
+        "strategy_id": "STR-ZERO18-PROMO", "revision_no": 2,
+        "strategy": "【双十一备料 · 计划员策略 · 演示文本】\n适用：ZERO 18 · 盘锦工厂 · W45 峰值缺口 1200 台\n1. 先核实 OEM-甲 的产能与交期，不重复下采购单；\n2. 已确认订单按 W42–W44 优先保障，计划余缺与订单保障分开列示；\n3. 若试算确认产能不足，把倒排启动周前移 2 周，并提交人工确认后执行；\n4. 后续到货数据回到企业 AI 大脑复评，本流程不自动发布、不自动改策略。",
+        "evidence": { "source": "01 消费投影（演示已发布策略）", "version_locked": true }
+      }
+    },
+    {
+      "event_id": "evt-A1-06", "seq": 6, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "match", "status": "failed",
+      "at": "2026-12-23T09:12:06+08:00", "summary": "匹配：标准能力「供需试算」未命中任何路由规则（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略匹配与消费", "flow_version": "v1", "step_id": "step_match_missing", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "week_label": "W45",
+        "standard_id": "std_supply_trial",
+        "block_code": "NO_ROUTE_MATCH", "reason": "标准能力 std_supply_trial 在当前规则版本下未命中任何路由规则：不调用、不改用默认实例、不给默认成功",
+        "evidence": { "rule_version": null, "hit_rules": [] }
+      }
+    },
+    {
+      "event_id": "evt-A1-07", "seq": 7, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T09:12:07+08:00", "summary": "旧版产销导出：事件自称成功（演示：目录中该版本已停用）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "旧版产销导出（历史引用）", "flow_version": "v1", "step_id": "step_export",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_legacy_export", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-legacy-01", "job_id": "job-A1-legacy", "receipt_id": "rcpt-A1-legacy", "duration_ms": 510,
+        "outputs": { "exported_rows": 42 },
+        "evidence": { "source": "事件自称导出成功（用于验证停用阻断，不采信为成功）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-08", "seq": 8, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "trial", "status": "succeeded",
+      "at": "2026-12-23T09:12:08+08:00", "summary": "供需试算 v2：事件自称成功（演示：v2 仍为草稿未发布）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "产能倒排试算", "flow_version": "v1", "step_id": "step_trial_v2",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_supply_trial", "version": "v2", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-trialv2-01", "receipt_id": "rcpt-A1-trialv2", "duration_ms": 700,
+        "outputs": { "gap": 900, "unit": "台" },
+        "evidence": { "source": "事件引用草稿版本 v2（用于验证版本不符阻断）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-09", "seq": 9, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T09:12:09+08:00", "summary": "画像查询（停用实例）：事件自称成功（演示：实例已人工停用）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "试产订单保障", "flow_version": "v1", "step_id": "step_profile_off",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_profile_query", "version": "v1", "instance_id": "i_demo_disabled",
+        "operation_id": "op-A1-profile-off-01", "receipt_id": "rcpt-A1-profile-off", "duration_ms": 380,
+        "evidence": { "source": "事件引用人工停用实例（用于验证停用阻断）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-10", "seq": 10, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "trial", "status": "succeeded",
+      "at": "2026-12-23T09:12:10+08:00", "summary": "供需试算 v9：事件自称成功（演示：目录中不存在该版本）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "产能倒排试算", "flow_version": "v1", "step_id": "step_trial_v9",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_supply_trial", "version": "v9", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-trialv9-01", "receipt_id": "rcpt-A1-trialv9",
+        "evidence": { "source": "事件引用不存在版本（用于验证版本不符阻断）" }
+      }
+    },
+    {
+      "event_id": "evt-A1-11", "seq": 11, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "failed",
+      "at": "2026-12-23T09:12:11+08:00", "summary": "图谱取数（重试前第 1 次）：首次读取超时（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略共建", "flow_version": "v1", "step_id": "step_retry_graph",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_graph_query", "version": "v1", "instance_id": "i_demo_core", "attempt": 1,
+        "operation_id": "op-A1-graph-retry-01", "duration_ms": 3000,
+        "reason": "演示：首次读取图谱快照超时，未取得回执",
+        "evidence": { "error": "timeout_sim", "attempt": 1 }
+      }
+    },
+    {
+      "event_id": "evt-A1-12", "seq": 12, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T09:12:13+08:00", "summary": "图谱取数（重试第 2 次）：换原实例安全重试成功（演示）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略共建", "flow_version": "v1", "step_id": "step_retry_graph",
+        "material": "ZERO 18", "plant": "盘锦工厂",
+        "capability_id": "cap_graph_query", "version": "v1", "instance_id": "i_demo_core", "attempt": 2,
+        "operation_id": "op-A1-graph-retry-02", "job_id": "job-A1-graph-r2", "receipt_id": "rcpt-A1-graph-r2", "duration_ms": 540,
+        "evidence": { "source": "仅对安全失败项重试，第 2 次成功（演示）", "attempt": 2 }
+      }
+    },
+    {
+      "event_id": "evt-B1-01", "seq": 13, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "evidence", "status": "succeeded",
+      "at": "2026-12-23T10:01:01+08:00", "summary": "画像查询：读取 ZERO Air 15 试产画像（演示）",
+      "payload": {
+        "flow_run_id": "flow-B1", "flow_name": "策略共建（新品试产）", "flow_version": "v1", "step_id": "step_profile_b", "role": "计划员",
+        "material": "ZERO Air 15", "plant": "盘锦工厂", "vendor": "OEM-乙", "week_label": "W47", "plan_version": "P-2026-12",
+        "capability_id": "cap_profile_query", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-B1-profile-01", "job_id": "job-B1-profile", "receipt_id": "rcpt-B1-profile", "duration_ms": 390,
+        "inputs": { "material": "ZERO Air 15", "plant": "盘锦工厂", "vendor": "OEM-乙", "week_label": "W47" },
+        "outputs": { "profile": { "峰值周": "W47", "试产批量": 500, "来源": "工作台画像（演示）" } },
+        "evidence": { "source": "演示快照 · 画像查询（试产场景）" }
+      }
+    },
+    {
+      "event_id": "evt-B1-02", "seq": 14, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "trial", "status": "succeeded",
+      "at": "2026-12-23T10:01:02+08:00", "summary": "供需试算：试产场景在沙箱实例试算缺口 300 台（演示）",
+      "payload": {
+        "flow_run_id": "flow-B1", "flow_name": "试产供需试算", "flow_version": "v1", "step_id": "step_trial_b", "role": "计划员",
+        "material": "ZERO Air 15", "plant": "盘锦工厂", "vendor": "OEM-乙", "week_label": "W47",
+        "capability_id": "cap_supply_trial", "version": "v1", "instance_id": "i_demo_sandbox",
+        "operation_id": "op-B1-trial-01", "job_id": "job-B1-trial", "receipt_id": "rcpt-B1-trial", "duration_ms": 720,
+        "inputs": { "material": "ZERO Air 15", "plant": "盘锦工厂", "scenario": "新品试产" },
+        "outputs": { "gap": 300, "unit": "台", "peak_week": "W47" },
+        "evidence": { "source": "演示沙箱实例 · 供需试算" }
+      }
+    },
+    {
+      "event_id": "evt-B1-03", "seq": 15, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "consume", "status": "succeeded",
+      "at": "2026-12-23T10:01:03+08:00", "summary": "策略读取：返回新品试产策略正文（01 消费投影）",
+      "payload": {
+        "flow_run_id": "flow-B1", "flow_name": "策略匹配与消费", "flow_version": "v1", "step_id": "step_consume_strategy_b", "role": "计划员",
+        "material": "ZERO Air 15", "plant": "盘锦工厂", "vendor": "OEM-乙", "week_label": "W47",
+        "capability_id": "cap_strategy_read", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-B1-strategy-01", "job_id": "job-B1-strategy", "receipt_id": "rcpt-B1-strategy", "duration_ms": 240,
+        "strategy_id": "STR-ZEROAIR15-TRIAL", "revision_no": 1,
+        "strategy": "【新品试产 · 计划员策略 · 演示文本】\n适用：ZERO Air 15 · 盘锦工厂 · W47 试产批量 500 台\n1. 试产前先核对 BOM 锁定版本与组件到货周，缺组件库存/在途时只给毛需求；\n2. 试产缺口 300 台先由沙箱试算给出倒排建议，不直接下正式采购单；\n3. 试产方案须人工确认后执行；执行结果与到货数据只回到建议或草稿，不自动改策略。",
+        "evidence": { "source": "01 消费投影（演示已发布策略 · 试产）", "version_locked": true }
+      }
+    },
+    {
+      "event_id": "evt-B1-04", "seq": 16, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "monitor", "status": "succeeded",
+      "at": "2026-12-23T10:01:04+08:00", "summary": "运行监控：图谱只读到部分快照，降级给出观察项（演示）",
+      "payload": {
+        "flow_run_id": "flow-B1", "flow_name": "策略运行监控", "flow_version": "v1", "step_id": "step_monitor_b",
+        "material": "ZERO Air 15", "plant": "盘锦工厂",
+        "capability_id": "cap_graph_query", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-B1-monitor-01", "job_id": "job-B1-monitor", "receipt_id": "rcpt-B1-monitor", "duration_ms": 980,
+        "degraded": true,
+        "outputs": { "partial": true, "observation": "部分图谱节点缺失，仅给出观察项，不据此下结论" },
+        "evidence": { "source": "演示运行监控（只读降级成功）", "missing_nodes": 2 }
+      }
+    },
+    {
+      "event_id": "evt-B1-05", "seq": 17, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "trial", "status": "unknown",
+      "at": "2026-12-23T10:01:05+08:00", "summary": "BOM 展开：未收到回执，结果未知（演示）",
+      "payload": {
+        "flow_run_id": "flow-B1", "flow_name": "BOM 试算", "flow_version": "v1", "step_id": "step_bom_b",
+        "material": "ZERO Air 15", "plant": "盘锦工厂",
+        "capability_id": "cap_bom_expand", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-B1-bom-01", "job_id": "job-B1-bom",
+        "reason": "未收到回执，结果未知（演示）：按原操作号核实，禁止直接重试或切换",
+        "evidence": { "receipt": "missing", "note": "结果未知 ≠ 失败" }
+      }
+    },
+    {
+      "event_id": "evt-B1-06", "seq": 18, "scenario": "trial", "trace_id": "trace-demo-B1", "phase": "consensus", "status": "succeeded",
+      "at": "2026-12-23T10:01:06+08:00", "summary": "确认共识（非能力调用事件：不进入调用记录，仅用于验证过滤）",
+      "payload": { "flow_run_id": "flow-B1", "flow_name": "策略共建（新品试产）", "role": "计划员", "revision_no": 1 }
+    },
+    {
+      "event_id": "evt-A1-05", "seq": 19, "scenario": "promo", "trace_id": "trace-demo-A1", "phase": "consume", "status": "succeeded",
+      "at": "2026-12-23T09:12:14+08:00", "summary": "策略读取完成（同一 event_id 更高 seq 更新：仍是同一次逻辑调用）",
+      "payload": {
+        "flow_run_id": "flow-A1", "flow_name": "策略匹配与消费", "flow_version": "v1", "step_id": "step_consume_strategy", "role": "计划员",
+        "material": "ZERO 18", "plant": "盘锦工厂", "vendor": "OEM-甲", "week_label": "W45", "plan_version": "P-2026-11",
+        "capability_id": "cap_strategy_read", "version": "v1", "instance_id": "i_demo_core",
+        "operation_id": "op-A1-strategy-01", "job_id": "job-A1-strategy", "receipt_id": "rcpt-A1-strategy", "duration_ms": 260,
+        "strategy_id": "STR-ZERO18-PROMO", "revision_no": 2,
+        "strategy": "【双十一备料 · 计划员策略 · 演示文本】\n适用：ZERO 18 · 盘锦工厂 · W45 峰值缺口 1200 台\n1. 先核实 OEM-甲 的产能与交期，不重复下采购单；\n2. 已确认订单按 W42–W44 优先保障，计划余缺与订单保障分开列示；\n3. 若试算确认产能不足，把倒排启动周前移 2 周，并提交人工确认后执行；\n4. 后续到货数据回到企业 AI 大脑复评，本流程不自动发布、不自动改策略。",
+        "evidence": { "source": "01 消费投影（演示已发布策略）", "version_locked": true }
+      }
+    }
+  ]
+}

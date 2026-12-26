@@ -1,0 +1,159 @@
+/* 02-编排 · 产销演示 v1.0 演示适配层样式（demo.css）
+   只新增演示条、实例页签、实例详情与节点演示记录样式；不改原页面视觉基准。 */
+
+.demo-bar{
+  flex:0 0 auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:7px 18px; font-size:12px; line-height:1.5; color:#7a4a06;
+  background:#fffaf0; border-bottom:1px solid #efc26c;
+}
+.demo-bar .db-tag{
+  font-weight:650; color:#8a4b00; background:#ffe9bf; border:1px solid #efc26c;
+  border-radius:20px; padding:1px 9px; white-space:nowrap;
+}
+.demo-bar .db-scn{font-weight:600; color:#7a2e00}
+.demo-bar .db-kv{font-family:var(--mono); font-size:11px; color:#8a5a16}
+.demo-bar .db-sep{width:1px; height:12px; background:#e6c58a}
+.demo-bar .db-sp{flex:1}
+.demo-bar.err{background:#fdf5f5; border-color:#efc9c9; color:#8f2a2a}
+.demo-bar.err .db-tag{background:#fde2e2; border-color:#efc9c9; color:#8f2a2a}
+.demo-bar .db-btn{
+  height:24px; padding:0 9px; border-radius:7px; border:1px solid #efc26c; background:#fff;
+  color:#7a4a06; font-size:11.5px; cursor:pointer;
+}
+.demo-bar .db-btn:hover{background:#fff3d6}
+
+/* 目录页签：流程模板 | 运行实例 */
+.demo-tabs{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  margin:0 0 12px; padding:4px; border-radius:10px; background:#eaf1fb; align-self:flex-start;
+  width:fit-content; max-width:100%;
+}
+.demo-tabs .dtab{
+  height:30px; padding:0 13px; border-radius:8px; font-size:12.5px; color:#455c7d;
+  border:1px solid transparent; background:transparent; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+}
+.demo-tabs .dtab.on{background:#fff; color:#1655cf; font-weight:650; border-color:#c9dcfb; box-shadow:0 1px 3px #1938650d}
+.demo-tabs .dcnt{font-family:var(--mono); font-size:10.5px; padding:0 6px; border-radius:20px; background:#dbe8fb; color:#155abf}
+.demo-tabs .demo-tabs-note{font-size:11.5px; color:#6b7f9b; padding:0 8px 0 4px}
+
+/* 实例列表 */
+#demoInstances{flex:1; overflow-y:auto; padding-bottom:26px; display:flex; flex-direction:column; gap:10px}
+.demo-inst{
+  background:#fff; border:1px solid var(--card-border); border-radius:var(--r-lg); box-shadow:var(--card-shadow);
+  padding:13px 15px; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:7px;
+}
+.demo-inst:hover{border-color:#81abfb; transform:translateY(-1px); box-shadow:0 8px 16px #233f6814,0 18px 34px #2458c116}
+.demo-inst .di-top{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.demo-inst .di-tpl{font-size:13px; font-weight:650; color:var(--t1)}
+.demo-inst .di-run{font-family:var(--mono); font-size:11px; color:#455c7d; background:#f4f8fe; border:1px solid #e1e9f5; padding:1px 7px; border-radius:6px}
+.demo-inst .di-trace{font-family:var(--mono); font-size:10.5px; color:var(--t3)}
+.demo-inst .di-sum{font-size:12.5px; color:var(--t2); line-height:1.6}
+.demo-inst .di-meta{font-size:11px; color:var(--t3); font-family:var(--mono); display:flex; gap:12px; flex-wrap:wrap}
+.demo-inst .di-meta b{font-weight:600; color:var(--t2); font-family:var(--sans)}
+.demo-empty{
+  border:1px dashed #cbd9ec; border-radius:var(--r-lg); background:#fff; padding:34px 20px;
+  display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--t3); text-align:center; font-size:12.5px;
+}
+
+/* 状态徽标（实例、步骤、时间线共用） */
+.demo-st{
+  display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:1px 8px; border-radius:20px;
+  border:1px solid #cbd9ec; color:#455c7d; background:#f8fbff; white-space:nowrap; font-weight:550;
+}
+.demo-st.s-succeeded{color:#0a6452; border-color:#b9e5d9; background:#f1fbf8}
+.demo-st.s-running{color:#155abf; border-color:#c9dcfb; background:#f2f7ff}
+.demo-st.s-waiting{color:#7a4a06; border-color:#efc26c; background:#fffaf0}
+.demo-st.s-failed{color:#8f2a2a; border-color:#efc9c9; background:#fdf5f5}
+.demo-st.s-unknown{color:#6a4bdd; border-color:#d9cdfb; background:#f7f4ff}
+.demo-st.s-cancelled,.demo-st.s-stopped{color:#455c7d; border-color:#cbd9ec; background:#eef2f8}
+.demo-st.s-pending{color:#6b7f9b; border-color:#dbe4f0; background:#fbfdff}
+
+.chip.demo-ro{color:#6a4bdd; border-color:#d9cdfb; background:#f7f4ff}
+.chip.demo-cap{font-family:var(--mono); font-size:10.5px; color:#155abf; border-color:#c9dcfb; background:#f2f7ff}
+.chip.demo-job{font-family:var(--mono); font-size:10.5px; color:#0a6452; border-color:#b9e5d9; background:#f1fbf8}
+.chip.demo-op{font-family:var(--mono); font-size:10.5px; color:#455c7d; border-color:#cbd9ec; background:#f8fbff}
+.chip.demo-sim{color:#8a4b00; border-color:#efc26c; background:#fffaf0}
+
+/* 实例详情弹层（比原 modal 更宽，独立于原 modalRoot） */
+.dmask{position:fixed; inset:0; background:rgba(22,43,72,.38); display:grid; place-items:center; z-index:80; padding:18px}
+.dmodal{
+  background:#fff; border-radius:16px; border:1px solid var(--card-border);
+  box-shadow:0 24px 60px -18px rgba(22,43,72,.5); width:min(1080px, 96vw); max-height:90vh;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.dmodal .dm-head{padding:14px 18px 11px; border-bottom:1px solid var(--line); display:flex; align-items:flex-start; gap:10px}
+.dmodal .dm-head .t{font-size:15px; font-weight:650; color:var(--t1); display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.dmodal .dm-head .s{font-size:11.5px; color:var(--t3); margin-top:3px; font-family:var(--mono)}
+.dmodal .dm-close{margin-left:auto; height:28px; padding:0 11px; border-radius:8px; border:1px solid #d9e3f2; background:#fff; color:#254265; cursor:pointer; font-size:12px}
+.dmodal .dm-close:hover{background:#f0f6ff; border-color:#81abfb}
+.dmodal .dm-body{padding:14px 18px 18px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:14px}
+.dmodal .dm-sec h4{font-size:11px; font-weight:650; letter-spacing:.5px; color:var(--t3); margin:0 0 7px; display:flex; align-items:center; gap:8px; text-transform:uppercase}
+.dmodal .dm-sec h4 .cnt{font-family:var(--mono); font-size:10px; padding:0 6px; border-radius:20px; background:#eaf1fb; color:var(--t2); letter-spacing:0; text-transform:none}
+.dkv{display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:6px 14px}
+.dkv .row{display:flex; gap:7px; align-items:baseline; font-size:12px; padding:4px 0; border-bottom:1px solid #edf2f9; min-width:0}
+.dkv .row .k{color:var(--t3); flex:0 0 auto}
+.dkv .row .v{font-family:var(--mono); color:var(--t1); word-break:break-all; font-size:11.5px}
+.dnote{border-radius:10px; padding:9px 12px; font-size:12px; line-height:1.65; border:1px solid; margin-bottom:8px}
+.dnote.warn{background:#fffaf0; border-color:#efc26c; color:#7a4a06}
+.dnote.err{background:#fdf5f5; border-color:#efc9c9; color:#8f2a2a}
+.dnote.ok{background:#f1fbf8; border-color:#b9e5d9; color:#0a6452}
+.dnote.info{background:#f2f7ff; border-color:#c9dcfb; color:#155abf}
+.dnote .dbtn{height:26px; padding:0 10px; margin-left:6px; border-radius:8px; border:1px solid #efc26c; background:#fff; color:#7a4a06; cursor:pointer; font-size:11.5px}
+.dnote .dbtn:hover{background:#fff3d6}
+
+/* 并行取证分路 */
+.dpar{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px}
+.dpar .pcard{border:1px solid #dce6f4; border-radius:10px; background:#f8fbff; padding:8px 10px; font-size:12px; display:flex; flex-direction:column; gap:5px}
+.dpar .pcard .ph{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.dpar .pcard .pn{font-weight:600; color:var(--t1); font-size:12px}
+.dpar .pcard .ps{color:var(--t2); line-height:1.55}
+
+/* 时间线 */
+.dtl{display:flex; flex-direction:column; gap:0}
+.dtl .ev{display:grid; grid-template-columns:86px 1fr; gap:10px; padding:7px 0; border-bottom:1px dashed #e6edf7}
+.dtl .ev:last-child{border-bottom:none}
+.dtl .ev .ph{display:flex; flex-direction:column; gap:4px; align-items:flex-start}
+.dtl .ev .ph .pname{font-size:11.5px; font-weight:650; color:#155abf; background:#eef4ff; border:1px solid #c9dcfb; border-radius:7px; padding:1px 7px; white-space:nowrap}
+.dtl .ev .bd{min-width:0; display:flex; flex-direction:column; gap:4px}
+.dtl .ev .bd .l1{display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:12px; color:var(--t1)}
+.dtl .ev .bd .l1 .step{font-family:var(--mono); font-size:11px; color:#455c7d}
+.dtl .ev .bd .l1 .actor{font-size:10.5px; color:#6a4bdd; background:#f7f4ff; border:1px solid #d9cdfb; border-radius:20px; padding:0 7px}
+.dtl .ev .bd .l1 .actor.human{color:#8a4b00; background:#fffaf0; border-color:#efc26c}
+.dtl .ev .bd .l1 .at{font-family:var(--mono); font-size:10.5px; color:var(--t3); margin-left:auto}
+.dtl .ev .bd .sum{font-size:12.5px; color:var(--t2); line-height:1.6; word-break:break-word}
+.dtl .ev .bd .chips{display:flex; gap:5px; flex-wrap:wrap}
+.dtl .ev .bd details{margin-top:2px}
+.dtl .ev .bd summary{cursor:pointer; font-size:11px; color:#155abf; width:fit-content}
+.dtl .ev .bd pre{font-family:var(--mono); font-size:10.5px; line-height:1.55; color:#334b6c; background:#f4f8fd; border:1px solid #e0e9f5; border-radius:8px; padding:8px 9px; white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; margin-top:4px}
+
+/* 上下游 trace 链 */
+.dchain{display:flex; align-items:stretch; gap:6px; flex-wrap:wrap}
+.dchain .cn{border:1px solid #dce6f4; border-radius:9px; background:#f8fbff; padding:6px 9px; font-size:11.5px; min-width:122px; max-width:210px; display:flex; flex-direction:column; gap:3px}
+.dchain .cn.cur{border-color:var(--accent); background:#f0f6ff; box-shadow:0 0 0 2px rgba(50,118,255,.13)}
+.dchain .cn .ct{font-weight:600; color:var(--t1); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dchain .cn .cid{font-family:var(--mono); font-size:10px; color:var(--t3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dchain .cn .cs{display:flex; gap:4px; flex-wrap:wrap}
+.dchain .arr{align-self:center; color:#9fb3cf; font-size:12px; padding:0 1px}
+.dtrace-other{border:1px solid #e1e9f5; border-radius:10px; background:#fbfdff; padding:8px 11px; font-size:12px; color:var(--t2); display:flex; flex-direction:column; gap:5px}
+.dtrace-other .ot{display:flex; gap:7px; flex-wrap:wrap; align-items:center}
+.dtrace-other .ot .ph{font-family:var(--mono); font-size:10.5px; color:#155abf; background:#eef4ff; border:1px solid #c9dcfb; border-radius:6px; padding:0 6px}
+
+/* 节点详情里的演示记录（插入到原属性面板底部） */
+#demoNodeTrace{border-top:1px dashed #cbd9ec; border-bottom:1px dashed #cbd9ec; margin:2px 0 12px; padding:11px 0 12px; display:flex; flex-direction:column; gap:8px; flex:0 0 auto}
+.props-head{flex:0 0 auto}
+.props-body{min-height:0}
+#demoNodeTrace .dn-title{font-size:11px; font-weight:650; letter-spacing:.5px; color:var(--t3); text-transform:uppercase}
+#demoNodeTrace .dn-inst{border:1px solid #dce6f4; border-radius:10px; background:#fff; padding:8px 10px; font-size:12px; display:flex; flex-direction:column; gap:4px}
+#demoNodeTrace .dn-h{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+#demoNodeTrace .dn-run{font-family:var(--mono); font-size:11px; color:#155abf; background:none; border:none; padding:0; cursor:pointer; text-decoration:underline}
+#demoNodeTrace .dn-sum{color:var(--t2); line-height:1.55}
+#demoNodeTrace .dn-chips{display:flex; gap:5px; flex-wrap:wrap}
+#demoNodeTrace .dn-empty{font-size:11.5px; color:var(--t3); line-height:1.6; border:1px dashed #d5e2f3; border-radius:9px; padding:8px 10px; background:#fbfdff}
+
+/* 设计器顶部的演示只读提示条（由 demo.js 追加到设计器视图顶部，不改变原只读条功能） */
+.demo-designer-bar{
+  flex:0 0 auto; padding:7px 14px; font-size:11.5px; color:#7a4a06; background:#fffaf0;
+  border-bottom:1px solid #efc26c; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.demo-designer-bar b{font-weight:650}
+.demo-designer-bar .db-btn{height:24px; padding:0 9px; border-radius:7px; border:1px solid #efc26c; background:#fff; color:#7a4a06; font-size:11.5px; cursor:pointer}

@@ -1,0 +1,126 @@
+/* ==========================================================================
+   local-icons.css — 本地图标与开发旁白隐藏规则
+   - 替代原 Font Awesome 外网 CDN：本页不再发起任何外网
+     CSS/JS 请求；图标用 Unicode 字形 / 内联 data 字形呈现，保证布局不乱。
+   - [data-dev-note]：开发旁白、接口契约、内部版本串等技术说明，普通模式隐藏；
+     页面若带 .wk-debug 调试类则可见。与主壳 shared.css 规则保持一致。
+   ========================================================================== */
+
+html:not(.wk-debug) [data-dev-note] { display: none !important; }
+
+.fas, .far, .fal, .fab { font-style: normal; font-weight: normal; line-height: 1; display: inline-block; }
+.fas::before, .far::before, .fal::before, .fab::before { content: '\25CF'; font-size: .85em; }
+
+/* ---- 业务导航 / 页面常用图标（Unicode 字形兜底） ---- */
+.fas.fa-mug-hot::before       { content: '\2615'; }
+.fas.fa-bookmark::before      { content: '\1F516'; }
+.fas.fa-bookmark-check::before{ content: '\2705'; }
+.fas.fa-list-check::before    { content: '\2611'; }
+.fas.fa-gear::before          { content: '\2699'; }
+.fas.fa-gears::before          { content: '\2699'; }
+.fas.fa-layer-group::before   { content: '\2261'; }
+.fas.fa-seedling::before      { content: '\1F331'; }
+.fas.fa-pen-nib::before       { content: '\2712'; }
+.fas.fa-feather-alt::before   { content: '\2712'; }
+.fas.fa-feather::before       { content: '\2712'; }
+.fas.fa-tree::before          { content: '\1F333'; }
+.fas.fa-circle-exclamation::before { content: '\26A0'; }
+.fas.fa-triangle-exclamation::before { content: '\26A0'; }
+.fas.fa-arrow-left::before    { content: '\2190'; }
+.fas.fa-arrow-right-to-bracket::before { content: '\21E5'; }
+.fas.fa-shield-halved::before { content: '\1F6E1'; }
+.fas.fa-book-open::before     { content: '\1F4D6'; }
+.fas.fa-database::before      { content: '\1F5C4'; }
+.fas.fa-project-diagram::before { content: '\1F500'; }
+.fas.fa-diagram-project::before { content: '\1F500'; }
+.fas.fa-handshake-angle::before { content: '\1F91D'; }
+.fas.fa-handshake::before     { content: '\1F91D'; }
+.fas.fa-scissors::before      { content: '\2702'; }
+.fas.fa-sitemap::before       { content: '\1F5C2'; }
+.fas.fa-circle-question::before { content: '\2753'; }
+.fas.fa-file-lines::before    { content: '\1F4C4'; }
+.fas.fa-check::before         { content: '\2713'; }
+.fas.fa-compass-drafting::before { content: '\1F9ED'; }
+.fas.fa-times::before         { content: '\2715'; }
+.fas.fa-xmark::before         { content: '\2715'; }
+.fas.fa-circle-check::before  { content: '\2713'; }
+.fas.fa-check-circle::before  { content: '\2713'; }
+.fas.fa-rectangle-xmark::before { content: '\22A0'; }
+.fas.fa-rectangle-list::before { content: '\2630'; }
+.fas.fa-id-card::before       { content: '\1FAAA'; }
+.fas.fa-chevron-up::before    { content: '\25B2'; }
+.fas.fa-chevron-down::before  { content: '\25BC'; }
+.fas.fa-chevron-right::before { content: '\25B6'; }
+.fas.fa-chevron-left::before  { content: '\25C0'; }
+.fas.fa-plug::before          { content: '\1F50C'; }
+.fas.fa-code-compare::before  { content: '\21C4'; }
+.fas.fa-list-ol::before       { content: '\2460'; }
+.fas.fa-route::before         { content: '\27A4'; }
+.fas.fa-arrows-spin::before   { content: '\21BB'; }
+.fas.fa-arrows-rotate::before { content: '\21BB'; }
+.fas.fa-table-list::before    { content: '\25A6'; }
+.fas.fa-clipboard-check::before { content: '\1F5F8'; }
+.fas.fa-circle-nodes::before  { content: '\25CF'; }
+.fas.fa-crosshair::before     { content: '\2295'; }
+.fas.fa-comment-dots::before  { content: '\1F4AC'; }
+.fas.fa-cubes::before         { content: '\1F9E9'; }
+.fas.fa-ruler-combined::before { content: '\1F4CF'; }
+.fas.fa-ellipsis::before      { content: '\22EF'; }
+.fas.fa-calculator::before    { content: '\1F9EE'; }
+.fas.fa-share-nodes::before   { content: '\1F517'; }
+.fas.fa-user-shield::before   { content: '\1F6E1'; }
+.fas.fa-box::before           { content: '\1F4E6'; }
+.fas.fa-bullseye::before      { content: '\25CE'; }
+.fas.fa-chart-line::before   { content: '\1F4C8'; }
+.fas.fa-gauge-high::before    { content: '\1F6A6'; }
+.fas.fa-table-columns::before { content: '\25A6'; }
+.fas.fa-bars::before          { content: '\2630'; }
+
+/* ---- 其它可能出现的兜底图标 ---- */
+.fas.fa-magnifying-glass::before { content: '\1F50D'; }
+.fas.fa-plus::before          { content: '\2B'; }
+.fas.fa-minus::before         { content: '\2212'; }
+.fas.fa-star::before          { content: '\2605'; }
+.fas.fa-flag::before          { content: '\1F3F3'; }
+.fas.fa-eye::before           { content: '\1F441'; }
+.fas.fa-pencil::before        { content: '\270E'; }
+.fas.fa-trash::before         { content: '\1F5D1'; }
+.fas.fa-filter::before        { content: '\2699'; }
+.fas.fa-home::before          { content: '\1F3E0'; }
+.fas.fa-bell::before          { content: '\1F514'; }
+.fas.fa-lock::before          { content: '\1F512'; }
+.fas.fa-unlock::before        { content: '\1F513'; }
+.fas.fa-clock::before         { content: '\1F552'; }
+.fas.fa-calendar::before      { content: '\1F4C5'; }
+.fas.fa-user::before          { content: '\1F464'; }
+.fas.fa-users::before         { content: '\1F465'; }
+.fas.fa-warehouse::before     { content: '\1F3E2'; }
+.fas.fa-truck::before         { content: '\1F69A'; }
+.fas.fa-money-bill::before    { content: '\1F4B8'; }
+.fas.fa-percent::before       { content: '\25C5'; }
+.fas.fa-chart-pie::before     { content: '\1F967'; }
+.fas.fa-chart-bar::before     { content: '\1F4CA'; }
+.fas.fa-wrench::before        { content: '\1F527'; }
+.fas.fa-key::before           { content: '\1F511'; }
+.fas.fa-tag::before           { content: '\1F3F7'; }
+.fas.fa-tag::before           { content: '\1F3F7'; }
+.fas.fa-folder::before        { content: '\1F4C1'; }
+.fas.fa-folder-open::before   { content: '\1F4C2'; }
+.fas.fa-arrow-up::before      { content: '\2191'; }
+.fas.fa-arrow-down::before    { content: '\2193'; }
+.fas.fa-arrow-right::before   { content: '\2192'; }
+.fas.fa-arrow-up-right::before{ content: '\2197'; }
+.fas.fa-download::before      { content: '\2B07'; }
+.fas.fa-upload::before        { content: '\2B06'; }
+.fas.fa-info::before           { content: '\2139'; }
+.fas.fa-circle-info::before   { content: '\2139'; }
+.fas.fa-file-import::before   { content: '\1F4E5'; }
+.fas.fa-file-export::before   { content: '\1F4E4'; }
+.fas.fa-industry::before      { content: '\1F3ED'; }
+.fas.fa-people-group::before   { content: '\1F465'; }
+.fas.fa-hand::before          { content: '\270B'; }
+.fas.fa-handshake::before     { content: '\1F91D'; }
+
+/* 定版发布结果状态位（业务可见提示，不加 data-dev-note） */
+.publish-ok { margin-top: 10px; font-size: 12px; color: #2f7a55; line-height: 1.6; }
+.publish-err { margin-top: 10px; font-size: 12px; color: #b23a3a; line-height: 1.6; }

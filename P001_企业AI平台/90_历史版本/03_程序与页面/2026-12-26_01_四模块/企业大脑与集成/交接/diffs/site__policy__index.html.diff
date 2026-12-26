@@ -1,0 +1,14 @@
+--- 00-基线/site/policy/index.html
++++ 运行副本/site/policy/index.html
+@@ -23,4 +23,5 @@
+ <link rel="stylesheet" href="assets/taskhub.css?v=20261216B33R1">
+ <link rel="stylesheet" href="assets/metric-recalc.css?v=20261217B34R1">
++<link rel="stylesheet" href="assets/local-icons.css">
+ </head>
+ <body>
+@@ -249,4 +250,5 @@
+ })();
+ </script>
++<script src="assets/supply-profile-bridge.js"></script>
+ </body>
+ </html>
