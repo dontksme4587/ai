@@ -144,7 +144,7 @@ function incorporate(text,trace,knowledge,validation={}){
    x.reason=(basis?'知识库 '+basis.preferred_name+' · v'+basis.version_no:'模型候选，未匹配知识库')+' · 须核验源字典。'+(x.reason||'')
   }
  }
- P.knowledge=knowledge.map(({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec})=>({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec}))
+ P.knowledge=knowledge.map(({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence})=>({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence}))
  P.evidence={trace,model:currentModelName(),source:P.source,domain:P.domain,goal:P.goal,
   knowledge_versions:(validation.knowledge_versions||knowledge.map(x=>[x.id,x.version_no])).map(x=>({id:x[0],version:x[1]})),
   grounded_tables:validation.grounded_tables||[],unverified_tables:validation.unverified_tables||[],
@@ -188,9 +188,10 @@ async function analyze(){
  if(P!==owner||original!==P.goal||body.source!==P.source||kind!==source()?.kind||fixed)return
  const payload=JSON.parse(preview.payload)
  const knowledge=JSON.parse(payload.messages.at(-1).content).knowledge
- const basis=knowledge.length?knowledge.map(e=>'<li>'+esc(e.preferred_name+' · v'+e.version_no+' · '+e.technical_name+' · '+e.definition)+(e.relation_spec?.pairs?.length?'<br><small>'+esc([e.relation_spec.join,e.relation_spec.cardinality,e.relation_spec.grain,...e.relation_spec.pairs.map(p=>p.join(' = '))].join(' · '))+'</small>':'')+'</li>').join(''):'<li>未命中已发布知识，模型建议须核对源字典。</li>'
+ const evidenceFiles=[...new Set(knowledge.flatMap(e=>(Array.isArray(e.evidence)?e.evidence:[]).map(x=>typeof x==='string'?x:(x?.file_name||x?.filename||x?.source_file||'')).filter(Boolean)))]
+ const basis=knowledge.length?knowledge.map(e=>'<li>'+esc(e.preferred_name+' · v'+e.version_no+' · '+e.technical_name+' · '+e.definition)+(evidenceFiles.length?'<br><small>来源资料：'+esc(evidenceFiles.join('、'))+'</small>':'')+(e.relation_spec?.pairs?.length?'<br><small>'+esc([e.relation_spec.join,e.relation_spec.cardinality,e.relation_spec.grain,...e.relation_spec.pairs.map(p=>p.join(' = '))].join(' · '))+'</small>':'')+'</li>').join(''):'<li>未命中已发布知识，模型建议须核对源字典。</li>'
  const step=(n,title,state,result,evidence,open=false)=>'<details class="guided-step '+state+'" '+(open?'open':'')+'><summary><span class="step-dot">'+(state==='done'?'✓':n)+'</span><b>'+esc(title)+'</b><span class="step-state">'+(state==='done'?'已完成':'待执行')+'</span></summary><div class="step-result">'+result+'<span class="evidence-tip" tabindex="0" role="button" aria-label="查看'+esc(title)+'依据">查看依据<div class="evidence-pop" role="dialog">'+evidence+'</div></span></div></details>'
- const steps=step(1,'来源与上下文识别','done','<p>来源类型：<b>'+esc(kind||'未指定')+'</b> · 数据来源：<b>'+esc(P.source||'未指定')+'</b> · 业务域：<b>'+esc(P.domain||'未指定')+'</b>','<b>证据链</b>\n当前任务选择 → 来源目录 → 来源类型判定为 '+esc(kind||'未指定')+'\n业务域只作为当前任务上下文，不作为知识结论发送给模型。',true)+
+ const steps=step(1,'来源与上下文识别','done','<p>来源类型：<b>'+esc(kind||'未指定')+'</b> · 数据来源：<b>'+esc(source()?.name||P.source||'未指定')+'</b> · 业务域：<b>'+esc(P.domain||'未指定')+'</b></p>'+(evidenceFiles.length?'<p>来源资料：<b>'+esc(evidenceFiles.join('、'))+'</b></p>':'<p>来源资料：<b>当前来源配置未绑定资料文件</b></p>'),'<b>证据链</b>\n当前任务选择 → 来源目录 → 来源类型判定为 '+esc(kind||'未指定')+'\n来源资料 → '+esc(evidenceFiles.join('、')||'未绑定资料文件')+'\n业务域只作为当前任务上下文，不作为知识结论发送给模型。',true)+
   step(2,'已发布知识检索','done','<p>命中 <b>'+knowledge.length+'</b> 条已发布知识依据</p><ul>'+basis+'</ul>','<b>证据链</b>\n用户需求：'+esc(original)+'\n→ 检索模块：AI 自动建模\n→ 过滤条件：已发布、非待审核、来源系统匹配\n→ 返回知识条目及其版本、技术名称、定义和关联依据。')+
   step(3,'知识依据校验','done','<p>知识条目版本、技术名称和发送范围已完成校验。</p>','<b>证据链</b>\n知识条目 ID/版本 → 技术名称与标准名称映射 → SAP 来源类型校验 → 发送内容限额校验\n冲突或待审核条目不会进入本次模型请求。')+
   step(4,'发送范围校验','done','<p>只发送需求和已发布知识元数据，不发送业务域、已有资产清单或实例数据。</p>','<b>证据链</b>\n待发送内容 → 需求文本 + 知识条目元数据 + 关系依据\n明确排除 → 凭据、交易明细、实例数据、已有资产清单。')+
@@ -231,7 +232,7 @@ function showEvidence(){
  const html='<p><b>结论：</b>本清单由大模型生成，但其表名候选经过已发布知识条目与源端校验。大模型不是知识权威源。</p>'+
   '<h3>1. 用户需求</h3><pre>'+esc(e.goal||P.goal)+'</pre>'+
   '<h3>2. 运行上下文</h3><p>来源：'+esc(e.source||P.source||'未指定')+' · 业务域：'+esc(e.domain||P.domain||'未指定')+' · 模型：'+esc(e.model||'未记录')+' · 追踪号：'+esc(e.trace||'未记录')+'</p>'+
-  '<h3>3. 已发布知识依据</h3>'+(refs.length?'<ul>'+refs.map(k=>'<li><a target="_blank" rel="noopener" href="/知识库.html?history='+encodeURIComponent('entries/'+k.id+'/versions/'+k.version_no)+'">'+esc((k.preferred_name||k.technical_name)+' · '+k.technical_name+' · v'+k.version_no)+'</a>'+(k.definition?'<br><small>'+esc(k.definition)+'</small>':'')+'</li>').join('')+'</ul>':'<p>未命中已发布知识条目。</p>')+
+  '<h3>3. 已发布知识依据</h3>'+(refs.length?'<ul>'+refs.map(k=>'<li><a target="_blank" rel="noopener" href="/知识库.html?history='+encodeURIComponent('entries/'+k.id+'/versions/'+k.version_no)+'">'+esc((k.preferred_name||k.technical_name)+' · '+k.technical_name+' · v'+k.version_no)+'</a>'+(k.definition?'<br><small>'+esc(k.definition)+'</small>':'')+((Array.isArray(k.evidence)&&k.evidence.length)?'<br><small>来源资料：'+esc(k.evidence.map(x=>typeof x==='string'?x:(x.file_name||x.filename||x.source_file||'')).filter(Boolean).join('、'))+'</small>':'')+'</li>').join('')+'</ul>':'<p>未命中已发布知识条目。</p>')+
   '<h3>4. 映射与校验</h3><p>知识条目 → 技术表 → 建设清单</p><p>已由知识依据命中：'+esc((e.grounded_tables||[]).join('、')||'无')+'；未核实：'+esc((e.unverified_tables||[]).join('、')||'无')+'</p>'+ 
   '<h3>5. 生成的建设项</h3><ul>'+renderItems(rows())+'</ul>'+ 
   '<p><small>生成时间：'+esc(e.generated_at||'未记录')+'。该依据随任务版本保存，可在历史任务中复核。</small></p>'

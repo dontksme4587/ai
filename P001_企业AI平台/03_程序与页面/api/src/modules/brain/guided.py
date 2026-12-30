@@ -125,7 +125,7 @@ def prompt(h,b,cfg):
     demand(not b.get('source') or source,'来源已变化，请重新选择。')
     result=h.knowledge.search(dict(q=goal,system_name=source['name'] if source else '',module='AI 自动建模'))
     demand(not result['conflicts'],'知识库存在同标识冲突，请先在检索验证中核对。')
-    knowledge=[{k:e[k] for k in ('id','version_no','kind','preferred_name','technical_name','aliases','definition','relation_spec')}
+    knowledge=[{k:e[k] for k in ('id','version_no','kind','preferred_name','technical_name','aliases','definition','relation_spec','evidence')}
                for e in result['entries'] if not e['pending'] and e['kind']!='document']
     demand(len(knowledge)<=brain_config.number('knowledge','max_context'),'命中知识过多，请缩小需求范围。')
     precheck(knowledge)
