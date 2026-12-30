@@ -7,7 +7,7 @@ const options=(list,val)=>list.map(([v,s])=>'<option value="'+esc(v)+'" '+(v===v
 const btn=(cmd,label,id='')=>'<button data-cmd="'+cmd+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const check=ok=>ok?'checked':''
 const notice=s=>BrainDialog.notice(s)
-const empty=()=>({direction:'forward',items:{},rev:0,skips:{},goal:'',source:'',domain:'',method:'人工整理'})
+const empty=()=>({direction:'forward',items:{},rev:0,skips:{},goal:'',source:'',domain:'',method:'人工整理',evidence:null})
 let baseline=null,remarks=[]
 let C,P=empty(),out={},fixed=false,older=false,open=new Set(),busy=false,stop=false,model=false,log=[],samples=[]
 const reverse=()=>P.direction==='reverse', rows=()=>Object.values(P.items),group=k=>rows().filter(x=>x.kind===k)
@@ -112,7 +112,7 @@ function suggest(i){
 function useItem(k,name,match){
  return group(k).find(x=>x.name===name&&!x.bind)||newItem(k,name,match)
 }
-function incorporate(text,trace,knowledge){
+function incorporate(text,trace,knowledge,validation={}){
  let result
  try{result=JSON.parse(text.trim().replace(/^\x60{3}(json)?\s*/i,'').replace(/\s*\x60{3}$/,''))}
  catch{throw Error('模型未返回可解析的清单，未修改现有内容。')}
@@ -144,7 +144,11 @@ function incorporate(text,trace,knowledge){
    x.reason=(basis?'知识库 '+basis.preferred_name+' · v'+basis.version_no:'模型候选，未匹配知识库')+' · 须核验源字典。'+(x.reason||'')
   }
  }
- P.knowledge=knowledge.map(({id,version_no,preferred_name,technical_name,relation_spec})=>({id,version_no,preferred_name,technical_name,relation_spec}))
+ P.knowledge=knowledge.map(({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec})=>({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec}))
+ P.evidence={trace,model:currentModelName(),source:P.source,domain:P.domain,goal:P.goal,
+  knowledge_versions:(validation.knowledge_versions||knowledge.map(x=>[x.id,x.version_no])).map(x=>({id:x[0],version:x[1]})),
+  grounded_tables:validation.grounded_tables||[],unverified_tables:validation.unverified_tables||[],
+  generated_at:new Date().toISOString()}
  const pairs=result.items.map(x=>[x,useItem(x.kind,x.name,relevant(x.kind).find(a=>a.name===x.name))])
  for(let [x,i] of pairs){
   const proposal=Object.fromEntries(C.fields[i.kind].map(k=>[k,typeof x.values[k]==='string'?x.values[k]:'']))
@@ -191,13 +195,28 @@ async function analyze(){
   try{
    const r=await api('send',{...body,confirmed:true,digest:preview.digest},url)
    if(P!==owner)return
-   try{incorporate(r.text,r.trace,knowledge)}catch(e){throw Error(e.message+' 调用追踪号 '+r.trace)}
+   try{incorporate(r.text,r.trace,knowledge,r.validation||{})}catch(e){throw Error(e.message+' 调用追踪号 '+r.trace)}
    close()
   }finally{
    $('close').disabled=false;$('panel').oncancel=null
    if($('ok'))$('ok').textContent='确认发送并分析'
   }
  })
+}
+function currentModelName(){return document.getElementById('connection')?.textContent?.replace(/^已启用 · /,'')||'未记录'}
+function showEvidence(){
+ const e=P.evidence
+ if(!e){modal('AI创建依据','<p>当前清单没有AI分析依据。可能是手工创建，或尚未完成AI分析。</p>');return}
+ const refs=(P.knowledge||[]).filter(k=>(e.knowledge_versions||[]).some(v=>v.id===k.id&&Number(v.version)===Number(k.version_no)))
+ const renderItems=rowsList=>rowsList.map(i=>'<li><b>'+esc(i.name||'待命名')+'</b> · '+esc(C.stages[i.kind]||i.kind)+'<br><small>输入：'+esc(i.deps.map(d=>P.items[d]?.name).filter(Boolean).join('、')||'无')+'；建议：'+esc(i.reason||'见任务项建议')+'</small></li>').join('')
+ const html='<p><b>结论：</b>本清单由大模型生成，但其表名候选经过已发布知识条目与源端校验。大模型不是知识权威源。</p>'+
+  '<h3>1. 用户需求</h3><pre>'+esc(e.goal||P.goal)+'</pre>'+
+  '<h3>2. 运行上下文</h3><p>来源：'+esc(e.source||P.source||'未指定')+' · 业务域：'+esc(e.domain||P.domain||'未指定')+' · 模型：'+esc(e.model||'未记录')+' · 追踪号：'+esc(e.trace||'未记录')+'</p>'+
+  '<h3>3. 已发布知识依据</h3>'+(refs.length?'<ul>'+refs.map(k=>'<li><a target="_blank" rel="noopener" href="/知识库.html?history='+encodeURIComponent('entries/'+k.id+'/versions/'+k.version_no)+'">'+esc((k.preferred_name||k.technical_name)+' · '+k.technical_name+' · v'+k.version_no)+'</a>'+(k.definition?'<br><small>'+esc(k.definition)+'</small>':'')+'</li>').join('')+'</ul>':'<p>未命中已发布知识条目。</p>')+
+  '<h3>4. 映射与校验</h3><p>知识条目 → 技术表 → 建设清单</p><p>已由知识依据命中：'+esc((e.grounded_tables||[]).join('、')||'无')+'；未核实：'+esc((e.unverified_tables||[]).join('、')||'无')+'</p>'+ 
+  '<h3>5. 生成的建设项</h3><ul>'+renderItems(rows())+'</ul>'+ 
+  '<p><small>生成时间：'+esc(e.generated_at||'未记录')+'。该依据随任务版本保存，可在历史任务中复核。</small></p>'
+ modal('AI创建依据',html)
 }
 $('ai').onclick=safe(analyze)
 $('append').onclick=safe(()=>{
@@ -253,6 +272,7 @@ function render(){
  $('run').hidden=reverse()||!fixed||older||ids().every(x=>out[x]?.state==='done')
  $('retry').hidden=$('run').hidden||!ids().some(x=>out[x]?.state==='failed')
  $('audit').hidden=!fixed||reverse()
+ $('evidence').hidden=!P.evidence
  $('freeze').disabled=!ok.length
  let g='描述当前确定的内容，也可以展开任一环节手工添加。',action=''
  let next=['table','data','business','model','metric','graph'].flatMap(group).filter(i=>i.selected&&!i.confirmed)
@@ -472,6 +492,7 @@ async function execute(only){
 }
 $('run').onclick=safe(()=>execute())
 $('retry').onclick=safe(()=>execute(ids().filter(x=>out[x]?.state==='failed')))
+$('evidence').onclick=()=>showEvidence()
 async function revise(){
  C=await api('inventory')
  baseline=structuredClone(P);remarks=[];fixed=false
