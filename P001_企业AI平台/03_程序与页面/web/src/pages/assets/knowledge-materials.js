@@ -86,7 +86,7 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
  }
  function show(job){
   const {box,r}=job
-  const ready=r.rows.filter(x=>x.ready),certain=ready.filter(x=>x.certainty==='确定性'),uncertain=ready.filter(x=>x.certainty!=='确定性').sort((a,b)=>(b.confidence||0)-(a.confidence||0))
+  const ready=r.rows.filter(x=>x.ready),certain=ready.filter(x=>x.certainty==='确定性工具生成'),uncertain=ready.filter(x=>x.certainty!=='确定性工具生成').sort((a,b)=>(b.confidence||0)-(a.confidence||0))
   box.innerHTML='<div class="toolbar"><b>'+esc(job.file.name)+'</b><span>'+r.count+' 个片段 · 确定性 '+certain.length+' 条 · 待确认 '+uncertain.length+' 条</span><select id="certaintyFilter" aria-label="条目分类"><option value="all">全部条目</option><option value="uncertain">仅待确认</option><option value="certain">仅确定性</option></select><select id="certaintySort" aria-label="置信度排序"><option value="desc">置信度降序</option><option value="asc">置信度升序</option></select><select aria-label="处理方式">'+
    (ready.length?opt('both','留存原文，发布时生成条目'):'')+opt('raw','仅留存原文')+opt('manual','留存后手工整理')+opt('skip','跳过',!!r.reparseVersion)+'</select></div>'
   job.mode=box.querySelector('select')
