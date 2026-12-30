@@ -1,5 +1,5 @@
 // 通过知识库现有请求、表单和版本入口操作资料。原文仅按需加载。
-window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh,assist}) {
+window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,refresh,assist}) {
  const request=(action,body={})=>post('documents/'+action,body)
  const key=d=>({id:d.id,version:d.version})
  const label=d=>d.name+' · v'+d.version
@@ -248,16 +248,13 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
     }
     summary.textContent='无法删除 · '+[...counts].map(([k,n])=>k+' '+n+' 项').join('，')+'（查看引用）'
     lines[i].append(details)
-    const entries=[...refs.values()].filter(r=>r.kind==='entries').map(key)
-    if(entries.length){
-     const manage=document.createElement('button')
-     manage.type='button'
-     manage.textContent='处理关联内容条目'
-     manage.onclick=()=>removeEntries(entries,key(d),()=>{
-      dialog.close()
-      confirmFiles(docs,'trash')
-     })
-     lines[i].append(manage)
+    const entries=[...refs.values()].filter(r=>r.kind==='entries')
+    for(const entry of entries){
+     const link=document.createElement('a')
+     link.href='/知识库.html?tab=catalog'
+     link.textContent='前往知识目录：'+(entry.name||entry.id)+' · v'+entry.version
+     link.target='_blank';link.rel='noopener'
+     lines[i].append(link)
     }
    }catch(e){
     if(!valid())return
@@ -347,7 +344,6 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
   const r=await request('list')
   setOwners(r.systems)
   limit=r.limit;catalog=r.documents;canPublish=r.publication===true
-  for(const id of ['publicationView','acceptEntries','unpublishEntries'])$('#'+id).disabled=!canPublish
   canRecycle=Array.isArray(r.trash);trash=canRecycle?r.trash:[];fragmentLimit=r.fragment_limit
   input.accept=r.formats.join(',')
   return catalog
@@ -404,7 +400,7 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
      }
     }))
     if(current(d)){
-     head.append(button('批量整理为条目',()=>reviewDocument(key(d))))
+     head.append(button('生成候选条目',()=>reviewDocument(key(d))))
      if(canPublish)head.append(button(published(d)?'取消发布':'发布',()=>publishFiles([d],published(d)?'unpublish':'publish')))
     }
     const viewer=document.createElement('div');item.append(viewer)
@@ -420,21 +416,6 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
  }
  function source(d,p,value,target=null){
   return {...key(d),name:d.name,n:p.n,location:p.location,value,target}
- }
- async function create(d,p){
-  const c=p.cells
-  const kind=Object.keys(state.kinds).find(k=>state.kinds[k]===c['知识类型'])||'document'
-  const old=c['技术名称']?(await request('existing',{...key(d),n:p.n})).entry:null
-  const evidence={text:p.location,source:source(d,p,p.text)}
-  if(old){
-   if(old.evidence.some(x=>x.source?.id===d.id&&x.source.version===d.version&&x.source.n===p.n))return edit('entries',old)
-   edit('entries',{...old,evidence:[...old.evidence,evidence]})
-   notice('已有同标识条目，已附上新依据供核对。原定义未改动，请核对后保存。')
-   return
-  }
-  edit('entries',{kind,preferred_name:c['标准名称']||p.topic||d.name,technical_name:c['技术名称'],
-   module:c['模块'],domain:c['业务域'],system_name:c['系统'],product_version:c['产品版本'],
-   definition:c['定义']||p.text,aliases:(c['别名']||'').split(/[,，]/).filter(Boolean),origin:'资料提取',evidence:[evidence]})
  }
  function browse(el,d,attach,action='引用片段'){
   el.innerHTML='<div class="toolbar"><input type="search" placeholder="搜索位置或原文"></div><div class="docresults"></div>'
@@ -455,7 +436,9 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
      if(attach){
       const excerpt=document.createElement('input');excerpt.value=p.text;excerpt.title='保留要引用的原文片段'
       item.append(excerpt,button(action,()=>attach(d,p,excerpt.value)))
-     }else if(current(d))item.append(button('整理为条目',()=>create(d,p)))
+     }else if(current(d)){
+      const link=document.createElement('a');link.href='/知识库.html?tab=catalog';link.textContent='前往知识目录处理 ↗';link.target='_blank';link.rel='noopener';item.append(link)
+     }
     }
    }catch(e){out.textContent=e.message}
   }

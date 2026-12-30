@@ -128,7 +128,7 @@ const run=fn=>async ev=>{
 }
 state.ownerChoices=(chosen=[])=>state.systems?.length?state.systems.map(s=>'<label><input type="checkbox" data-owner value="'+esc(s.id)+'" '+(chosen.some(x=>x.id===s.id)?'checked':'')+'> '+esc(s.name)+'</label>').join(''):'请先在配置管理 → 基础配置 → 归属系统中新增系统。'
 state.selectedOwners=el=>[...el.querySelectorAll('[data-owner]:checked')].map(x=>state.systems.find(s=>s.id===x.value)).filter(Boolean)
-const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh:()=>listPage('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
+const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,refresh:()=>listPage('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
 const system=window.knowledgeSystem({$,esc,opt,run,notice,api,post,pager,materials,state})
 const canvas=window.knowledgeCanvas({$,esc,run,api,notice,system,pager,post,linkTo:x=>linkTo(x)})
 $('#sourceLookup').onclick=run(()=>system.passages())
