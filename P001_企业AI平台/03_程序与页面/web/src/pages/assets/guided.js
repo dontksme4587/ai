@@ -189,12 +189,12 @@ async function analyze(){
  const payload=JSON.parse(preview.payload)
  const knowledge=JSON.parse(payload.messages.at(-1).content).knowledge
  const basis=knowledge.length?knowledge.map(e=>'<li>'+esc(e.preferred_name+' · v'+e.version_no+' · '+e.technical_name+' · '+e.definition)+(e.relation_spec?.pairs?.length?'<br><small>'+esc([e.relation_spec.join,e.relation_spec.cardinality,e.relation_spec.grain,...e.relation_spec.pairs.map(p=>p.join(' = '))].join(' · '))+'</small>':'')+'</li>').join(''):'<li>未命中已发布知识，模型建议须核对源字典。</li>'
- const step=(n,title,state,result,evidence,open=false)=>'<details class="guided-step '+state+'" '+(open?'open':'')+'><summary><span class="step-dot">'+(state==='done'?'✓':n)+'</span><b>'+esc(title)+'</b><span class="step-state">'+(state==='done'?'已完成':'待执行')+'</span></summary><div class="step-result">'+result+'<span class="evidence-tip" tabindex="0">查看依据<div class="evidence-pop">'+evidence+'</div></span></div></details>'
- const steps=step(1,'需求解析','done','<p>已识别建设目标：<b>'+esc(original)+'</b></p>','原始输入来自用户需求文本。系统附加的来源类型约束仅用于选择解析规则，不改变用户需求。',true)+
-  step(2,'来源与上下文识别','done','<p>来源类型：<b>'+esc(kind||'未指定')+'</b> · 数据来源：<b>'+esc(P.source||'未指定')+'</b> · 业务域：<b>'+esc(P.domain||'未指定')+'</b></p>','上下文来自当前任务选择。业务域不会写入本次发送内容，避免把页面选择冒充知识结论。')+
-  step(3,'已发布知识检索','done','<p>命中 <b>'+knowledge.length+'</b> 条已发布知识依据</p><ul>'+basis+'</ul>','检索条件：用户需求 + 来源系统 + AI自动建模模块。只使用已发布且非待审核知识。')+
-  step(4,'发送范围校验','done','<p>只发送需求和已发布知识元数据，不发送业务域、已有资产清单或实例数据。</p>','本次请求只包含标准名称、技术名称、定义、关系依据和建设目标。不会发送凭据、交易明细或实例数据。')+
-  step(5,'大模型解析','pending','<p>等待用户确认后调用 '+esc(payload.model)+'，返回结构化建设清单。</p>','模型只负责理解和组织清单。返回结果还要经过技术表名、字段和知识依据校验。')
+ const step=(n,title,state,result,evidence,open=false)=>'<details class="guided-step '+state+'" '+(open?'open':'')+'><summary><span class="step-dot">'+(state==='done'?'✓':n)+'</span><b>'+esc(title)+'</b><span class="step-state">'+(state==='done'?'已完成':'待执行')+'</span></summary><div class="step-result">'+result+'<span class="evidence-tip" tabindex="0" role="button" aria-label="查看'+esc(title)+'依据">查看依据<div class="evidence-pop" role="dialog">'+evidence+'</div></span></div></details>'
+ const steps=step(1,'来源与上下文识别','done','<p>来源类型：<b>'+esc(kind||'未指定')+'</b> · 数据来源：<b>'+esc(P.source||'未指定')+'</b> · 业务域：<b>'+esc(P.domain||'未指定')+'</b>','<b>证据链</b>\n当前任务选择 → 来源目录 → 来源类型判定为 '+esc(kind||'未指定')+'\n业务域只作为当前任务上下文，不作为知识结论发送给模型。',true)+
+  step(2,'已发布知识检索','done','<p>命中 <b>'+knowledge.length+'</b> 条已发布知识依据</p><ul>'+basis+'</ul>','<b>证据链</b>\n用户需求：'+esc(original)+'\n→ 检索模块：AI 自动建模\n→ 过滤条件：已发布、非待审核、来源系统匹配\n→ 返回知识条目及其版本、技术名称、定义和关联依据。')+
+  step(3,'知识依据校验','done','<p>知识条目版本、技术名称和发送范围已完成校验。</p>','<b>证据链</b>\n知识条目 ID/版本 → 技术名称与标准名称映射 → SAP 来源类型校验 → 发送内容限额校验\n冲突或待审核条目不会进入本次模型请求。')+
+  step(4,'发送范围校验','done','<p>只发送需求和已发布知识元数据，不发送业务域、已有资产清单或实例数据。</p>','<b>证据链</b>\n待发送内容 → 需求文本 + 知识条目元数据 + 关系依据\n明确排除 → 凭据、交易明细、实例数据、已有资产清单。')+
+  step(5,'大模型解析','pending','<p>等待用户确认后调用 '+esc(payload.model)+'，返回结构化建设清单。</p>','<b>后续证据链</b>\n模型原文 → JSON 契约校验 → 技术表名/字段校验 → 知识依据匹配 → 建设清单\n模型只负责理解和组织清单，不是知识权威源。')
  modal('确认发送需求','<p>发送至 '+esc(payload.model)+' · '+esc(new URL(preview.url).host)+'</p><div class="guided-steps">'+steps+'</div><details><summary>查看完整请求</summary><pre>'+esc(preview.url+'\n'+JSON.stringify(payload,null,2))+'</pre></details>','确认发送并分析',async()=>{
   $('close').disabled=true;$('panel').oncancel=e=>e.preventDefault()
   $('ok').textContent='正在调用模型…'
@@ -208,6 +208,19 @@ async function analyze(){
    if($('ok'))$('ok').textContent='确认发送并分析'
   }
  })
+ bindEvidenceCards()
+}
+function bindEvidenceCards(){
+ if(window.__guidedEvidenceCleanup)window.__guidedEvidenceCleanup()
+ const tips=[...document.querySelectorAll('.evidence-tip')]
+ const close=()=>tips.forEach(x=>x.classList.remove('is-open'))
+ const onOutside=e=>{if(!e.target.closest('.evidence-tip'))close()}
+ const onKey=e=>{if(e.key==='Escape')close()}
+ tips.forEach(t=>t.addEventListener('pointerenter',()=>t.classList.add('is-open')))
+ tips.forEach(t=>t.addEventListener('click',e=>{e.stopPropagation();t.classList.add('is-open')}))
+ document.addEventListener('pointerdown',onOutside)
+ document.addEventListener('keydown',onKey)
+ window.__guidedEvidenceCleanup=()=>{document.removeEventListener('pointerdown',onOutside);document.removeEventListener('keydown',onKey);tips.forEach(t=>t.classList.remove('is-open'))}
 }
 function currentModelName(){return document.getElementById('connection')?.textContent?.replace(/^已启用 · /,'')||'未记录'}
 function showEvidence(){
