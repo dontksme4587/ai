@@ -136,14 +136,23 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
     job.box.textContent=file.name+' · 预检中…'
     try{
      const r=job.r=await request('preview',{...await payload(job),systemIds:ownerIds()})
-     if(r.reused&&r.added?.length&&!seen.has(r.digest)){
-      job.mode={value:'raw'}
-      job.box.replaceChildren()
-      job.progress=row(job.box,'已留存，确认后仅补充归属：'+esc(state.systems.filter(x=>r.added.includes(x.id)).map(x=>x.name).join('、')))
+     if(seen.has(r.digest)){job.box.textContent=file.name+' · 本批次相同文件，仅处理一次';continue}
+     if(r.matches?.length||job.previous){
+      const choices=[...(r.matches||[])]
+      if(job.previous&&!choices.some(x=>x.id===job.previous.id)){
+       const d=catalog.find(x=>x.id===job.previous.id)
+       choices.push({...d,reason:'已手动指定更新'})
+      }
+      job.box.textContent=file.name
+      for(const d of choices)row(job.box,esc(label(d)+' · '+d.reason))
+      const pick=row(job.box,'<select aria-label="重复资料处理">'+opt('skip','不小心重复上传，放弃')+
+       choices.map(d=>opt(d.id,'作为新版，以此为准 · '+label(d))).join('')+
+       (choices.some(d=>d.exact)?'':opt('new','不同资料，独立导入'))+'</select>').querySelector('select')
+      job.mode=pick
+      pick.onchange=()=>{job.previous=choices.map(key).find(x=>x.id===pick.value)||null}
+      pick.onchange()
+      job.progress=row(job.box)
       jobs.push(job);seen.add(r.digest);continue
-     }
-     if(r.reused||seen.has(r.digest)){
-      job.box.textContent=file.name+' · 重复，已跳过。已留存资料可在下方重新整理。';continue
      }
      if(!Array.isArray(r.rows))throw Error('请重启开发服务后重试。')
      show(job);jobs.push(job);seen.add(r.digest)
@@ -154,12 +163,16 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
   }finally{panel.inert=false}
  })
  $('#archiveDoc').onclick=run(async()=>{
+  if(jobs.length&&jobs.every(j=>j.done||j.mode.value==='skip')){
+   reset();files=[];input.value='';$('#archiveDoc').disabled=true;$('#fileHint').textContent='或将文件拖到这里'
+   return status('已放弃未导入文件，原资料未变。')
+  }
   if(!$('#rawConfirm').checked)return status('请先确认允许留存。',true)
   if(!canPublish)return status('请先重启开发服务，加载资料发布功能后再导入。',true)
   const systemIds=ownerIds()
   if(!systemIds.length)return status("请选择归属系统。",true)
   const selected=jobs.filter(j=>!j.done&&j.mode.value!=='skip')
-  if(!selected.length)return status('没有待导入的文件。',true)
+  if(!selected.length)return status('已放弃导入，未更改原资料。')
   panel.inert=true
   let saved=0,failed=0
   try{
@@ -168,7 +181,7 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
     progress.textContent='正在留存原件…'
     try{
      const entryLines=job.mode.value==='both'?[...job.box.querySelectorAll('input:checked')].map(x=>x.candidate.line):[]
-     job.doc=await request('archive',{...await payload(job),systemIds,entryLines,confirmed:true,digest:r.digest,parser:r.parser,reparseVersion:r.reparseVersion})
+     job.doc=await request('archive',{...await payload(job),systemIds,entryLines,confirmed:true,digest:r.digest,parser:r.parser,matches:r.matches,decision:job.previous?'update':job.mode.value==='new'?'new':undefined})
      saved++
      job.done=true;job.box.inert=true
      progress.textContent=job.doc.reused?'已复用原件，新增归属 '+job.doc.added.length+' 个':'原件已留存 · '+(entryLines.length?'发布时整理 '+entryLines.length+' 条内容':'仅留存原文')
@@ -190,6 +203,7 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
   $('#selectFiles').textContent=selected&&selected===files.length?'取消全选':'全选资料'
   $('#acceptDocs').disabled=!canPublish||selected===live
   $('#unpublishDocs').disabled=$('#generateDocs').disabled=!canPublish||!live
+  $('#generateDocs').textContent=chosen.some(b=>b.doc.version>1)?'补生成 / 刷新条目':'补生成条目'
   $('#reviewCount').textContent='已选 '+selected+' / '+files.length+' 份。'+(!canPublish?'当前服务尚未更新，请重启开发服务并刷新。':
     '发布仅处理未发布资料，取消发布和补生成仅处理已发布资料。')
  }
@@ -198,6 +212,24 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
   files.forEach(x=>x.checked=next)
   selection()
  }
+ async function refreshEntries(d,output,items){
+  const todo=[...new Map(items.filter(x=>x.analyze).map(x=>[x.id,x])).values()]
+  const summary=new Set(items.filter(x=>x.progress&&!x.analyze).map(x=>x.name+' · '+x.progress))
+  if(todo.length){
+   const ok=confirm(label(d)+' 有 '+todo.length+' 条知识需核对。允许向已配置的大模型发送其名称、定义、相关新旧原文和其他引用片段，生成修订草稿或废止建议？取消可稍后在资料发布区补生成。')
+   if(!ok)return '暂未分析，旧知识继续生效'
+   for(const x of todo){
+    output.textContent='正在分析 · '+x.name
+    try{
+     const req={purpose:'knowledge_refresh',...key(d),entry:x.id}
+     const preview=await assist({...req,action:'preview'})
+     const result=await assist({...req,action:'send',confirmed:true,digest:preview.digest})
+     summary.add(x.name+' · '+(result.draft?'已生成草稿 v'+result.draft:result.decision+' · '+result.reason))
+    }catch(e){summary.add(x.name+' · 未完成，可重试或到知识目录处理 · '+e.message)}
+   }
+  }
+  return [...summary].join(' / ')||'无待刷新的生效条目'
+ }
  async function publishFiles(docs,action){
   const section=$('#library').parentElement,output=$('#reviewStatus'),messages=[]
   section.inert=true
@@ -205,6 +237,12 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
    for(const d of docs){
     output.textContent='正在处理 '+d.name
     try{
+     if(d.version>1&&action!=='unpublish'){
+      const result=await request(action,{...key(d),before:d.review})
+      try{messages.push(d.name+' · 已发布 · '+await refreshEntries(d,output,result.items))}
+      catch(e){messages.push(d.name+' · 已发布，影响分析未完成 · '+e.message)}
+      continue
+     }
      const r=await request(action,{...key(d),before:d.review})
      const summary=action==='unpublish'?'已取消发布':(action==='publish'?'已发布，':'')+'新增 '+r.generated+' 条待发布内容，跳过 '+r.skipped+' 条'
      messages.push([d.name,summary,...(r.reasons||[]),r.warning].filter(Boolean).join(' · '))
@@ -393,12 +431,14 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
    item.ontoggle=async()=>{
     if(!item.open||item.childElementCount>1)return
     const head=row(item,'<span class="muted">'+esc(d.created+' · SHA256 '+d.digest+' · '+d.warnings.join(' '))+'</span>')
+    const impacts=document.createElement('div');item.append(impacts)
     head.append(button('下载原件',()=>download(d)),button('引用与影响',async()=>{
      const r=await request('impact',key(d))
      impacts.replaceChildren()
      if(!r.items.length)row(impacts,'暂无引用')
      for(const a of r.items){
-      const line=row(impacts,esc([a.name,'v'+a.version,a.state,title(a.target),'原件 v'+a.source_version,a.location,a.review?'需复核':''].join(' ')))
+      const line=row(impacts,esc([a.name,'v'+a.version,a.state,title(a.target),'原件 v'+a.source_version,a.location,a.progress||(a.review?'需复核':'')].join(' ')))
+      if(a.kind==='entries'&&(a.review||a.progress))line.append(button('前往知识目录',()=>window.open('/知识库.html?tab=catalog&entry='+encodeURIComponent(a.id),'_blank','noopener')))
       line.append(button('查看版本',()=>window.open('/知识库.html?history='+encodeURIComponent(a.kind+'/'+a.id+'/versions/'+a.version),'_blank','noopener')))
      }
     }))

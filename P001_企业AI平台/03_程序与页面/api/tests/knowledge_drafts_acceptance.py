@@ -33,12 +33,17 @@ def test_drafts():
             raw = name + '是设备保养用语。'
             req = dict(name=name+'.txt', file=base64.b64encode(raw.encode()).decode(), systemIds=systems[:1])
             info = document('preview', **req)
-            req.update(confirmed=True, digest=info['digest'], parser=info['parser'])
+            req.update(matches=info['matches'],decision='new',confirmed=True, digest=info['digest'], parser=info['parser'])
             stored = document('archive', **req)
             req['systemIds'] = systems
-            assert document('preview', **req)['added'] == systems[1:]
-            assert document('archive', **req)['added'] == systems[1:]
-            assert document('archive', **req)['added'] == []
+            matched = document('preview', **req)['matches']
+            assert any(m['exact'] and m['id']==stored['id'] for m in matched)
+            reject(lambda: document('archive', **req))
+            req.update(matches=matched, decision='update', previous=dict(id=stored['id'],version=1))
+            stored=document('archive', **req)
+            assert stored['version']==2 and document('archive', **req)['reused']
+            versions=[x for x in document('list')['documents'] if x['id']==stored['id']]
+            assert {x['version']: sorted(i['id'] for i in x['systems']) for x in versions}=={1:systems[:1],2:sorted(systems)}
             key = dict(id=stored['id'], version=stored['version'])
             document('publish', **key, before='待审核')
             body = dict(**key, fragments=[dict(n=1,text=raw)], mode='create', _fields={1:{}})

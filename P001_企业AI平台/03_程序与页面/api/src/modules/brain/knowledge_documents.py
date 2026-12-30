@@ -1,5 +1,8 @@
 """版本化知识资料与模型依据。所有写入由用户显式确认。"""
 import base64
+import sqlite3
+import unicodedata
+from collections import Counter
 from contextlib import closing
 import hashlib
 import json
@@ -32,7 +35,7 @@ def init(db):
       id TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL,
       digest TEXT NOT NULL, parser INTEGER NOT NULL, created TEXT NOT NULL,
       content BLOB NOT NULL, warnings TEXT NOT NULL, count INTEGER NOT NULL,
-      PRIMARY KEY(id,version), UNIQUE(digest,parser));
+      PRIMARY KEY(id,version));
     CREATE TABLE IF NOT EXISTS knowledge_block(
       id TEXT NOT NULL, version INTEGER NOT NULL, n INTEGER NOT NULL,
       location TEXT NOT NULL, topic TEXT NOT NULL, content TEXT NOT NULL, cells TEXT NOT NULL,
@@ -42,6 +45,34 @@ def init(db):
       id TEXT NOT NULL, version INTEGER NOT NULL, fingerprint TEXT NOT NULL, content TEXT NOT NULL,
       PRIMARY KEY(id,version,fingerprint), FOREIGN KEY(id,version) REFERENCES knowledge_file(id,version) ON DELETE CASCADE);
     """)
+
+
+    # 旧 SQLite 内联 UNIQUE 不能单独撤销，先留完整快照，事务内仅替换原表约束。
+    if any(x['origin']=='u' for x in db.execute('PRAGMA index_list(knowledge_file)')):
+        path=Path(db.execute('PRAGMA database_list').fetchone()['file'])
+        db.execute('PRAGMA foreign_keys=OFF')
+        try:
+            db.execute('BEGIN IMMEDIATE')
+            sql=db.execute("SELECT sql FROM sqlite_master WHERE name='knowledge_file'").fetchone()[0]
+            new=re.sub(r',\s*UNIQUE\s*\(digest,\s*parser\)','',sql,flags=re.I)
+            require(new!=sql,'资料库约束不匹配，请检查版本。')
+            extra=list(db.execute("SELECT sql FROM sqlite_master WHERE tbl_name='knowledge_file' AND type IN ('index','trigger') AND sql IS NOT NULL"))
+            from uuid import uuid4
+            with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(str(path)+'.before-refresh-'+uuid4().hex+'.bak')) as dst:
+                src.backup(dst)
+                require(dst.execute('PRAGMA quick_check').fetchone()[0]=='ok','资料库备份校验失败。')
+            db.execute(new.replace('knowledge_file','knowledge_file_next',1))
+            db.execute('INSERT INTO knowledge_file_next SELECT * FROM knowledge_file')
+            db.execute('DROP TABLE knowledge_file')
+            db.execute('ALTER TABLE knowledge_file_next RENAME TO knowledge_file')
+            for row in extra:db.execute(row[0])
+            require(not db.execute('PRAGMA foreign_key_check(knowledge_file)').fetchone() and
+                    not any(r[2]=='knowledge_file' for r in db.execute('PRAGMA foreign_key_check')),'资料版本引用检查失败。')
+            db.commit()
+        finally:
+            db.rollback()
+            db.execute('PRAGMA foreign_keys=ON')
+    db.execute('CREATE INDEX IF NOT EXISTS kn_digest ON knowledge_file(digest)')
 
 
 def dump(v):
@@ -98,6 +129,32 @@ def assign(db,uid,v,ids):
     db.executemany('INSERT INTO knowledge_owner VALUES(?,?,?)',[(uid,v,s['id']) for s in rows])
 
 
+def normalized(parts):
+    return ' '.join(unicodedata.normalize('NFC',' '.join(parts)).lstrip('\ufeff').split())
+
+
+def matches(db,digest,parts):
+    # 只比较当前资料，原件指纹同时覆盖历史。相邻字符对只用于提示。
+    text=normalized(p['text'] for p in parts)
+    grams=Counter(zip(text,text[1:]))
+    found=[]
+    for uid,v,name in db.execute("""SELECT id,version,name FROM knowledge_file f WHERE id NOT IN (SELECT id FROM knowledge_trash)
+            AND version=(SELECT MAX(version) FROM knowledge_file WHERE id=f.id) ORDER BY id"""):
+        exact=db.execute('SELECT MAX(version) FROM knowledge_file WHERE digest=? AND id=?',(digest,uid)).fetchone()[0]
+        if exact:
+            reason=f'文件完全相同（SHA-256，v{exact}）'
+        else:
+            other=normalized(r[0] for r in db.execute('SELECT content FROM knowledge_block WHERE id=? AND version=? ORDER BY n',(uid,v)))
+            if text and text==other:reason='归一化文本相同'
+            else:
+                if not grams or not other:continue
+                score=2*sum((grams & Counter(zip(other,other[1:]))).values())/(len(text)+len(other)-2)
+                if score<0.8:continue
+                reason=f'疑似相似（{score:.1%}）'
+        found.append(dict(id=uid,version=v,name=name,reason=reason,exact=bool(exact)))
+    return found
+
+
 def upload(engine,db,body,save):
     from knowledge import new_id,now
     name=body.get('name','')
@@ -112,40 +169,31 @@ def upload(engine,db,body,save):
     parser=limit('document_parser')
     if save:
         require(body.get('confirmed') is True and body.get('digest')==digest and body.get('parser')==parser,'请重新预检并确认原件可留存。')
-    existing=db.execute(f'SELECT {META} FROM knowledge_file WHERE digest=? AND parser=?',(digest,parser)).fetchone()
+    existing=db.execute(f'SELECT {META} FROM knowledge_file WHERE digest=? ORDER BY version DESC LIMIT 1',(digest,)).fetchone()
     old=body.get('previous')
+    uid,version=new_id('doc'),0
     if old:
-        require(isinstance(old,dict),"请检查资料版本。")
+        require(isinstance(old,dict),'请检查资料版本。')
         uid,version=ref(old)
-        available(db,uid)
-        require(db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]==version,'资料已更新，请选择最新版。')
+        document(db,old)
+        latest=db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]
+        if save:resolve_systems(db,body.get('systemIds',[]))
+        if save and latest==version+1 and body.get('decision')=='update':
+            prior=document(db,dict(id=uid,version=latest))
+            if prior['digest']==digest and prior['parser']==parser:
+                require(set(body.get('systemIds',[]))<={s['id'] for s in owners(db,uid,latest)},'已升版，归属变化请重新预检。')
+                return dict(**prior,reused=True,added=[])
+        require(latest==version,'资料已更新，请选择最新版。')
     if existing:
-        available(db,existing["id"])
-        require(not old or (existing['id'],existing['version'])==(uid,version),'相同内容已归档在其他版本，请直接选用。')
-        uid,v=existing['id'],existing['version']
-        before=[s['id'] for s in owners(db,uid,v)]
-        ids=body.get('systemIds',[])
-        if save or ids:resolve_systems(db,ids)
-        added=[i for i in ids if i not in before]
-        if added:
-            require(db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]==v,
-                    '命中历史版本，请在最新版本上调整归属。')
-            if save:
-                db.executemany('INSERT INTO knowledge_owner VALUES(?,?,?)',[(uid,v,i) for i in added])
-                engine._audit(db,'document',uid,v,'assign',dict(before=before,systemIds=before+added,added=added))
-        return dict(**metadata(existing),reused=True,added=added)
-    if not old:
-        same=db.execute('SELECT id FROM knowledge_file WHERE digest=? ORDER BY parser DESC',(digest,)).fetchone()
-        if same:
-            available(db,same[0])
-            prior=db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(same[0],)).fetchone()[0]
-            require(not save or body.get('reparseVersion')==prior,'请重新预检，确认解析方式升级后生成的资料版本。')
-        uid=same[0] if same else new_id('doc')
-        version=db.execute('SELECT COALESCE(MAX(version),0) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]
-    # 只缓存上一次预检的解析片段。命中已归档指纹则在此之前直接复用。
-    cache_key=(digest,parser,name,ref(old) if old else None)
+        available(db,existing['id'])
+        if save:require(old and body.get('decision')=='update','相同文件已存在，请明确选择升版或放弃。')
+    cache_key=(digest,parser,name)
     cached=getattr(engine,'_document_preview',None)
-    if save and cached and cached[0]==cache_key and monotonic()<cached[1]:
+    if existing and not save:
+        parts=[block(r) for r in db.execute('SELECT * FROM knowledge_block WHERE id=? AND version=? ORDER BY n',ref(dict(existing)))]
+        warnings=json.loads(existing['warnings'])
+        images,reused={},0
+    elif save and cached and not existing and cached[0]==cache_key and monotonic()<cached[1]:
         parts,warnings,images,reused=cached[2:]
     else:
         prior={}
@@ -156,7 +204,16 @@ def upload(engine,db,body,save):
         images,reused=pages['current'],pages['reused']
         if reused:warnings.append(f'复用上一版 {reused} 张相同图像的识别结果，已按本版重新定位。')
     engine._document_preview=None if save else (cache_key,monotonic()+limit('preview_seconds'),parts,warnings,images,reused)
-    result=dict(id=uid,name=name,version=version+1,digest=digest,parser=parser,count=len(parts),warnings=warnings,reused=False,ocr_reused=reused)
+    candidates=matches(db,digest,parts)
+    if save:
+        choice=body.get('decision')
+        require(not old or choice=='update','请明确确认作为新版导入。')
+        if candidates:
+            require(body.get('matches')==candidates,'发现重复或相似资料，请重新预检并选择。')
+            require((old and choice=='update') or (not old and choice=='new' and not any(x['exact'] for x in candidates)),
+                    '请放弃或明确选择升版资料。')
+        elif body.get('matches'):require(False,'匹配结果已变化，请重新预检。')
+    result=dict(matches=candidates,id=uid,name=name,version=version+1,digest=digest,parser=parser,count=len(parts),warnings=warnings,reused=False,ocr_reused=reused)
     if not save:
         def expire():
             with engine._lock:
@@ -171,7 +228,10 @@ def upload(engine,db,body,save):
         timer.start()
     if save:
         db.execute('INSERT INTO knowledge_file VALUES(?,?,?,?,?,?,?,?,?)',(uid,version+1,name,digest,parser,now(),raw,dump(warnings),len(parts)))
-        assign(db,uid,version+1,body.get('systemIds',[]))
+        ids=body.get('systemIds',[])
+        resolve_systems(db,ids)
+        ids=list(dict.fromkeys([x['id'] for x in owners(db,uid,version)]+ids))
+        assign(db,uid,version+1,ids)
         db.executemany('INSERT INTO knowledge_block VALUES(?,?,?,?,?,?,?)',
             ((uid,version+1,p['n'],p['location'],p['topic'],p['text'],dump(p['cells'])) for p in parts))
         db.executemany('INSERT INTO knowledge_ocr_page VALUES(?,?,?,?)',
@@ -181,12 +241,10 @@ def upload(engine,db,body,save):
             lines=body['entryLines']
             require(isinstance(lines,list) and all(type(n)==int and n>=2 for n in lines),'请核对所选内容行。')
             db.execute('INSERT INTO knowledge_selection VALUES(?,?,?)',(uid,version+1,dump(lines)))
-        engine._audit(db,'document',uid,version+1,'archive',dict(digest=digest,parser=parser,count=len(parts),ocr_reused=reused,systemIds=body["systemIds"]))
+        engine._audit(db,'document',uid,version+1,'archive',dict(digest=digest,parser=parser,count=len(parts),ocr_reused=reused,systemIds=ids))
     else:
         from knowledge_actions import batch
-        if not old and same:
-            result['reparseVersion']=version
-            warnings.append('原文件已留存，解析器已升级。继续将生成新版，原引用需要复核。')
+        if candidates or old:return dict(result,rows=[])
         result['sample']=parts[0]
         preview=batch(engine,{},preview=(result,parts))
         result['rows']=preview['rows']
@@ -222,7 +280,10 @@ def validate(db, refs, d=None, publishing=False):
         if publishing:
             approved(db,uid,v)
             latest=db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]
-            require(v==latest,'依据资料已有新版，请先复核后使用新版本。')
+            if v!=latest:
+                # 条目其他来源的原段未变时保留真实历史引文，模型仍执行原版本校验。
+                require(d is None and db.execute('SELECT 1 FROM knowledge_block WHERE id=? AND version=? AND content=?',
+                        (uid,latest,row['content'])).fetchone(),'依据资料已有新版，请先复核后使用新版本。')
         value=r.get('value')
         require(isinstance(value,str) and value.strip() and value in row['content'],'引用内容需为原文中的连续片段。')
         target=r.get('target') if d is not None or r.get('ai') is not None else None
@@ -265,6 +326,50 @@ def impact(db,doc):
                     result.append(dict(kind=kind,id=row[0],version=row[1],state=row[2],name=row[3],target=r['target'],
                                        source_version=r['version'],location=r['location'],review=r['version']<doc['version'] and row[2] in ('草稿',ks.ACTIVE)))
     return result
+
+
+def changed_evidence(db,uid,refs,texts,names):
+    for s in refs:
+        row=db.execute('SELECT content FROM knowledge_block WHERE id=? AND version=? AND n=?',
+                       (uid,s['version'],s['n'])).fetchone()
+        if not row or normalized([row[0]]) not in texts:return True
+    # 原句仍在，但另有新增或删除的同名条款，也应交给 AI 核对。
+    keys=[k.casefold() for k in names if k]
+    for version in {s['version'] for s in refs}:
+        before={normalized([r[0]]) for r in db.execute('SELECT content FROM knowledge_block WHERE id=? AND version=?',(uid,version))}
+        if any(k in line.casefold() for line in texts^before for k in keys):return True
+    return False
+
+
+def refresh_status(db,doc,items):
+    """按正式条目归组，历史和人工草稿只展示。"""
+    uid,v=ref(doc)
+    groups={}
+    for item in items:
+        if item['kind']=='entries' and item['review'] and item['state']==ks.ACTIVE:
+            groups.setdefault(item['id'],[]).append(item)
+    if not groups:return items
+    texts={normalized([r[0]]) for r in db.execute('SELECT content FROM knowledge_block WHERE id=? AND version=?',(uid,v))}
+    for eid,group in groups.items():
+        ver=group[0]['version']
+        row=db.execute('SELECT version_no,state,evidence,technical_name,aliases FROM knowledge_entry WHERE id=? ORDER BY version_no DESC LIMIT 1',(eid,)).fetchone()
+        if row[0]!=ver:
+            status='已有'+row[1]+' v'+str(row[0])+'，请在目录核对'
+        else:
+            refs=[x['source'] for x in json.loads(row[2]) if x.get('source',{}).get('id')==uid]
+            same=not changed_evidence(db,uid,refs,texts,[group[0]['name'],row[3],*json.loads(row[4] or '[]')])
+            status='依据未变' if same else '待分析'
+            if not same:
+                last=db.execute("""SELECT details FROM knowledge_audit WHERE asset_type='entry' AND asset_id=? AND version_no=?
+                    AND action='refresh' AND json_extract(details,'$.details.document')=? AND json_extract(details,'$.details.version')=?
+                    ORDER BY rowid DESC LIMIT 1""",(eid,ver,uid,v)).fetchone()
+                if last:
+                    note=json.loads(last[0])['details']
+                    status=note['decision']+' · '+note['reason']
+        for x in group:
+            x.update(progress=status,review=not status.startswith(('依据未变','不变')),
+                     analyze=status=='待分析' or status.startswith('待判断'))
+    return items
 
 
 def suggest(part,target,column):
@@ -397,6 +502,11 @@ def remove_entries(engine,db,body):
     require(not source,'请前往知识目录选择要删除的条目。')
     for uid,r in latest.items():
         item=selected[uid]
+        if r['state']=='草稿' and r['version_no']>1:
+            # 仅放弃修订。按 ID 指向旧正式版本的关联仍完整保留。
+            if not any(x['ref'].get('asset_type')=='entry' and x['ref'].get('asset_id')==uid
+                       and str(x['ref'].get('version'))==str(r['version_no']) for x in ks.links(db)):
+                blocked[uid].clear()
         if r['version_no']!=item.get('version') or r['updated_at']!=item.get('revision'):
             blocked[uid].add('有更新版本，请查看最新条目')
     preview=[dict(id=k,name=r['preferred_name'],state=r['state'],version=r['version_no'],reason='、'.join(sorted(blocked[k]))) for k,r in latest.items()]
@@ -408,11 +518,11 @@ def remove_entries(engine,db,body):
     require(allowed,'没有可删除的条目。')
     db.execute('CREATE TABLE IF NOT EXISTS knowledge_entry_archive(trace TEXT PRIMARY KEY, snapshot TEXT NOT NULL)')
     for r in rows:
-        if r['id'] in allowed:
+        if r['id'] in allowed and (latest[r['id']]['state']!='草稿' or r['version_no']==latest[r['id']]['version_no']):
             trace=engine._audit(db,'entry',r['id'],r['version_no'],'delete',dict(name=r['preferred_name']))
             db.execute('INSERT INTO knowledge_entry_archive VALUES(?,?)',(trace,dump(dict(r))))
-    for table,col in [('knowledge_label','entry_id'),('knowledge_entry','id')]:
-        db.execute(f'DELETE FROM {table} WHERE {col} IN (SELECT value FROM json_each(?))',(dump(sorted(allowed)),))
+            db.execute('DELETE FROM knowledge_label WHERE entry_id=? AND version_no=?',(r['id'],r['version_no']))
+            db.execute('DELETE FROM knowledge_entry WHERE id=? AND version_no=?',(r['id'],r['version_no']))
     return dict(count=len(allowed))
 
 
@@ -465,9 +575,12 @@ def service(engine,action,body):
                 db.execute('INSERT OR REPLACE INTO knowledge_review VALUES(?,?,?)',(uid,v,target))
             engine._audit(db,'document',uid,v,action,dict(before=before,state=target))
             selection=db.execute('SELECT lines FROM knowledge_selection WHERE id=? AND version=?',(uid,v)).fetchone()
-            db.commit()
             result=dict(state=target,generated=0,skipped=0)
             if action=='unpublish':return result
+            if v>1:
+                result['items']=refresh_status(db,doc,impact(db,doc))
+                return result
+            db.commit()
             # 原件已独立发布。冲突或中断可补生成，沿用批量导入的去重与证据校验。
             try:
                 allowed=set(json.loads(selection[0])) if selection else None
@@ -505,7 +618,7 @@ def service(engine,action,body):
         if action=='changes':
             return differences(db,doc,body.get('page',0))
         if action=='impact':
-            return dict(items=impact(db,doc))
+            return dict(items=refresh_status(db,doc,impact(db,doc)))
         if action=='existing':
             require(type(body.get('n')) is int,'请指定目录行。')
             rec=db.execute('SELECT cells FROM knowledge_block WHERE id=? AND version=? AND n=?',(uid,v,body['n'])).fetchone()

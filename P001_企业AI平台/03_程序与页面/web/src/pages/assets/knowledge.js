@@ -370,6 +370,11 @@ function edit(kind,e={}){
   panel.setup('知识模型',e.id,()=>modelBody().definition,e.definition?.semantics,()=>panel.dispatchEvent(new Event('input',{bubbles:true})))
  }
  else{
+  for(const note of e.reviews||[]){
+   const info=document.createElement('p')
+   info.textContent='AI · 资料 v'+note.version+' · '+note.decision+' · '+note.reason+' '+(note.quotes||[]).map(q=>q.value).join(' / ')
+   $('#dialogContent').prepend(info)
+  }
   const kind=$('#fKind')
   kind.disabled=Boolean(e.id)
   kind.addEventListener('change',()=>{if($('#termHint'))$('#termHint').hidden=kind.value!=='term'})
@@ -630,7 +635,7 @@ document.addEventListener('click',async e=>{
  }
 const viewEntry=e.target.closest('[data-entry-view]')
  if(viewEntry){
-  const x=await api('/api/knowledge/entries/'+encodeURIComponent(viewEntry.dataset.entry))
+  const x=await api('/api/knowledge/entries/'+encodeURIComponent(viewEntry.dataset.entryView))
   const ev=(x.evidence||[]).map(v=>`<li><strong>${esc(evidenceKind(v))}</strong> · ${esc(v.source?.name||v.file||'未指定资料')} · ${esc(v.source?.location||v.location||v.source?.n||'未指定位置')}<br><span class="muted">${esc(v.text||'')}</span></li>`).join('')||'<li>暂无依据</li>'
   const refs=(x.model_refs||x.modelReferences||[])
   const models=refs.length?refs.map(m=>m.state==='草稿'?`<li>${esc(m.name)} · v${esc(m.version)} · 草稿</li>`:`<li><a href="/知识库.html?tab=model&model=${encodeURIComponent(m.id||m.model_id)}&rev=${encodeURIComponent(m.version||m.version_no||'')}">${esc(m.name||m.model_name||m.id)} · v${esc(m.version||m.version_no||'')}</a></li>`).join(''):'<li>当前版本暂无草稿或生效模型直接引用</li>'
@@ -684,7 +689,7 @@ async function removeEntries(items,source,after){
    line.textContent=x.name+' · v'+x.version+' · '+x.state+' · '+(x.reason?'保留，'+x.reason:'将删除')
    dialog.querySelector('div').append(line)
   }
-  status.textContent='可删除 '+count+' 条，保留 '+(preview.items.length-count)+' 条。删除包括全部版本，不能在页面恢复。原资料保留。'
+  status.textContent='可删除 '+count+' 条，保留 '+(preview.items.length-count)+' 条。修订草稿仅放弃本次修订，其他条目删除全部版本，不能在页面恢复。原资料保留。'
   if(!count)return
   submit.hidden=false
   submit.textContent='确认删除 '+count+' 条'
@@ -827,6 +832,7 @@ async function start(){
  if(['system','catalog','import','search','model'].includes(requestedTab))state.tab=requestedTab
  if(state.tab==='model'){modelView=['card','list','canvas'].includes(q.get('view'))?q.get('view'):'card';selectedModel=q.get('model')||''}
  await load()
+ if(state.tab==='catalog'&&q.get('entry'))edit('entries',await api('/api/knowledge/entries/'+encodeURIComponent(q.get('entry'))))
  if(q.has('file'))await system.focusFile(q.get('file'))
  if(q.has('topic'))await system.selectGroup(q.get('topic'))
  if(q.has('model')){

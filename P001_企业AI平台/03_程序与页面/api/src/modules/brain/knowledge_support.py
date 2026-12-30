@@ -407,6 +407,8 @@ def candidates(engine,q):
 
 
 def needs_review(db,e):
+    # 资料有新版只触发影响分析，不能撤销仍在生效的知识。
+    if e.get('state')==ACTIVE:return False
     for evidence in e.get('evidence',[]):
         s=evidence.get('source')
         if not s:continue

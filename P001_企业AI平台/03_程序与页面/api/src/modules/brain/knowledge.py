@@ -167,6 +167,14 @@ class KnowledgeEngine:
                       for x in ks.links(c) if x['ref'].get('asset_type')=='entry' and x['ref'].get('asset_id')==entry_id
                       and str(x['ref'].get('version'))==str(entry['version_no'])}
                 entry['model_refs']=list(refs.values())
+                if entry['state']==ks.ACTIVE:
+                    entry['reviews']=[json.loads(r[0])['details'] for r in c.execute(
+                        '''SELECT details FROM knowledge_audit a WHERE asset_type='entry' AND asset_id=? AND version_no=?
+                           AND action='refresh' AND json_extract(details,'$.details.version')=(
+                            SELECT MAX(version) FROM knowledge_file WHERE id=json_extract(a.details,'$.details.document'))
+                           AND rowid IN (SELECT MAX(rowid) FROM knowledge_audit WHERE action='refresh'
+                           AND asset_id=? AND version_no=? GROUP BY json_extract(details,'$.details.document'))''',
+                        (entry_id,entry['version_no'],entry_id,entry['version_no']))]
                 return entry
             finally:
                 c.close()
@@ -238,7 +246,7 @@ class KnowledgeEngine:
             c.execute('DELETE FROM knowledge_entry WHERE id=? AND state=?',(e['id'],'草稿'))
         return merged
 
-    def save_entry(self, body: dict, entry_id: str | None = None, *, merging=False):
+    def save_entry(self, body: dict, entry_id: str | None = None, *, merging=False, refresh=None):
         require(isinstance(body,dict),"请检查条目格式。")
         ks.precheck(body)
         with self._lock:
@@ -253,6 +261,12 @@ class KnowledgeEngine:
                 payload=self._entry_payload(body)
                 ks.check_entry(payload)
                 refs=[x['source'] for x in payload['evidence'] if 'source' in x]
+                if refresh:
+                    from knowledge_semantic import fingerprint,check_refresh
+                    check_refresh(c,body,refresh)
+                    receipts=[fingerprint(r) for r in refs if r.get('ai',{}).get('trace')==refresh['trace']]
+                    c.execute('INSERT INTO knowledge_semantic VALUES(?,?,?,?)',
+                              (refresh['trace'],refresh['document'],refresh['version'],docs.dump(receipts)))
                 docs.validate(c,refs)
                 ai=[s for s in refs if s.get('ai')]
                 if ai:payload['origin']='大模型解析'
@@ -279,7 +293,11 @@ class KnowledgeEngine:
                         require(body["revision"]==current["updated_at"],"其他窗口已修改此版本，请刷新后核对。")
                     before=self._entry(current)
                     if current["origin"]=="大模型解析":
-                        require(ai or not any(x.get('source',{}).get('ai') for x in before['evidence']),'请保留 AI 原文依据。')
+                        for ev in before['evidence']:
+                            original=ev.get('source',{})
+                            if original.get('ai'):
+                                require(any(s['id']==original['id'] and (s.get('ai') or s['version']>original['version'])
+                                            for s in refs),'请保留 AI 原文依据或改引该资料的新版原文。')
                         payload["origin"]=current["origin"]
                     require(current["kind"]==payload["kind"],"修订不能改变知识类型。")
                     version = int(current["version_no"])
@@ -300,6 +318,7 @@ class KnowledgeEngine:
                      json.dumps(payload["evidence"], ensure_ascii=False), payload["origin"],
                      stamp, stamp, None, json.dumps(payload["relation_spec"],ensure_ascii=False)))
                 details={"origin":payload["origin"]}
+                if refresh:details['refresh']=refresh
                 if merging:details['merged_from']=[x['id'] for x in items_to_merge[1:]]
                 if before:
                     details['previous']={k:before[k] for k in payload if before.get(k)!=payload[k]}

@@ -52,6 +52,9 @@ def assets(h):
 
 def documented(h,b,cfg):
     op=b.get('purpose')
+    if op=='knowledge_refresh':
+        from knowledge_semantic import refresh_prompt
+        return refresh_prompt(h,b,cfg)
     if op=='knowledge':
         from knowledge_semantic import prompt
         return prompt(h,b,cfg)
@@ -171,7 +174,7 @@ def service(h,method):
         if op=='preview':return h.send_json(200,dict(payload=payload,digest=digest,url=cfg['url']))
         demand(body.get('confirmed') is True and body.get('digest')==digest,'内容或接口已变化，请重新预览确认。')
         import capability_center
-        if body.get('purpose')=='knowledge': capability_center.check_builtin(h,'KNOWLEDGE.EXTRACT')
+        if body.get('purpose') in ('knowledge','knowledge_refresh'): capability_center.check_builtin(h,'KNOWLEDGE.EXTRACT')
         trace=uuid.uuid4().hex
         runtime.link(trace)
         audit=None
@@ -190,6 +193,9 @@ def service(h,method):
                 from knowledge_semantic import parse_result,record
                 result=parse_result(text,body,trace,cfg['model'])
                 record(h.knowledge,result,body)
+            if body.get('purpose')=='knowledge_refresh':
+                from knowledge_semantic import apply_refresh
+                result=apply_refresh(h.knowledge,body,text,trace,cfg['model'])
         except ApiError as exc:
             if audit:
                 audit.update(error=exc.code,reason=exc.message)
@@ -208,6 +214,6 @@ def service(h,method):
             db.execute("UPDATE identity_receipts SET body=?,review=? WHERE trace=?",(json.dumps(audit),state,trace))
         db.execute("UPDATE calls SET status=? WHERE trace=?",(status,trace))
         db.commit()
-        if body.get('purpose')=='knowledge':
+        if body.get('purpose') in ('knowledge','knowledge_refresh'):
             return h.send_json(200,result)
         return h.send_json(200,dict(text=text,trace=trace,**({'validation':validation} if audit or body.get('purpose')=='guided' else {})))
