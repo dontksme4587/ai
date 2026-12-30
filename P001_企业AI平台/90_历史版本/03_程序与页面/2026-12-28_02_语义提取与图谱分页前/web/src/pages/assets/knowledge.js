@@ -1,0 +1,390 @@
+(()=>{
+ const $=s=>document.querySelector(s), state={tab:'catalog',entries:[],models:[],sources:[],assets:[],links:[],kinds:{}}
+ const api=async(path,opts={})=>{const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});const b=await r.json();if(!r.ok)throw new Error([b.error?.message||'请求失败',...(b.error?.details?.errors||[]).map(x=>x.path+' '+x.message)].join(' · '));return b}
+ const notice=(msg,error=false)=>{const n=$('#dialog').open?$('#alert'):$('#notice');n.textContent=msg;n.className='notice'+(error?' error':'');n.hidden=!msg}
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+ function entryCard(e){return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span><span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(e.state)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p></article>`}
+ function sourceCard(t){const fields=t.fields||[];return `<article class="source-card"><div class="row"><b>${esc(t.table_name)}</b><span class="grow"></span><span class="badge">${esc(t.source_name||t.kind||'来源')}</span><button data-source-entry="${esc(t.id)}">登记语义条目</button></div><div class="meta">${esc(t.origin)} · ${fields.length} 个字段 · ${esc(t.mapping_status||'未核验')}</div><div class="field-list">${fields.map(f=>`<div class="field"><code>${esc(f.technical_name)}</code><span>${esc([f.label||'未填写说明',f.field_type,f.source_key?'主键':''].filter(Boolean).join(' · '))}</span></div>`).join('')||'<span class="muted">暂无字段元数据</span>'}</div></article>`}
+ const graphLink=x=>x.published_at?`<a target="_blank" rel="noopener" href="/知识图谱.html?knowledge=${encodeURIComponent(x.id)}&amp;v=${encodeURIComponent(x.version_no)}#browse">查看知识图谱 ↗</a>`:''
+ function modelCard(m){const c=m.counts||{};return `<article class="card" data-model="${esc(m.id)}"><div class="row"><h3>${esc(m.name)}</h3><span class="grow"></span><span class="badge ${m.state==='已发布并启用'?'green':m.state==='草稿'?'orange':''}">${esc(m.state)}</span></div><div class="meta">${esc(m.domain||'未指定业务域')} · v${m.version_no}</div><p>概念 ${c.concepts||0} · 属性 ${c.properties||0} · 关系 ${c.relations||0} · 约束 ${c.constraints||0} · 映射 ${c.mappings||0}</p>${graphLink(m)}</article>`}
+ function relationText(s){
+  if(!s?.pairs?.length)return ''
+  return [s.join,s.cardinality,s.grain,...s.pairs.map(p=>p.join(' = '))].join(' · ')
+ }
+ function relationFields(s={}){
+  const options=(ar,v)=>opt('','请选择')+(ar||[]).map(x=>opt(x,x,x===v)).join('')
+  return `<div class="full" id="relationFields" hidden><h3>表间关联</h3><div class="form">
+  <label>连接方式<select id="joinType">${options(state.joinTypes,s.join)}</select></label>
+  <label>关联基数<select id="joinCard">${options(state.cardinalities,s.cardinality)}</select></label>
+  <label class="full">适用粒度<input id="joinGrain" value="${esc(s.grain)}"></label>
+  <label class="full">关联字段对<textarea id="joinPairs" placeholder="左表.字段=右表.字段，每行一对">${esc((s.pairs||[]).map(p=>p.join('=')).join('\n'))}</textarea></label>
+  <small class="full">表的方向和字段顺序固定。登记依据后，使用前仍需核验源系统字典。</small></div></div>`
+ }
+ function entryForm(e={}){return `<div class="form"><label>知识类型<select id="fKind">${Object.keys(state.kinds).map(x=>`<option value="${x}" ${e.kind===x?'selected':''}>${esc(state.kinds[x])}</option>`).join('')}</select></label><label>标准名称<input id="fName" value="${esc(e.preferred_name)}" required></label><label>技术名称<input id="fTechnical" value="${esc(e.technical_name)}" placeholder="如 EKKO.EBELN"></label><label>系统<input id="fSystem" value="${esc(e.system_name)}" placeholder="如 S4H"></label><label>模块<input id="fModule" value="${esc(e.module)}" placeholder="如 MM"></label><label>业务域<input id="fDomain" value="${esc(e.domain)}"></label><label>产品版本<input id="fProduct" value="${esc(e.product_version)}"></label><label>生效日期<input id="fFrom" type="date" value="${esc(e.valid_from)}"></label><label>失效日期<input id="fTo" type="date" value="${esc(e.valid_to)}"></label>${relationFields(e.relation_spec)}<label class="full">别名<input id="fAliases" value="${esc((e.aliases||[]).join('，'))}" placeholder="多个别名用逗号分隔"></label><label class="full">定义<textarea id="fDefinition">${esc(e.definition)}</textarea></label><label class="full">依据说明<textarea id="fEvidence" placeholder="填写来源文件、SAP字典或章节定位">${esc((e.evidence||[]).filter(x=>!x.source).map(x=>x.text||JSON.stringify(x)).join('\n'))}</textarea></label></div>${actions(e)}`}
+ function entryBody(){
+  const relation=$('#fKind').value==='relation'
+  if(relation&&!state.joinTypes)throw Error('开发服务尚未更新，请重启后再保存关联规则。')
+  return {relation_spec:relation?{join:$('#joinType').value,cardinality:$('#joinCard').value,grain:$('#joinGrain').value,pairs:$('#joinPairs').value}:{},product_version:$('#fProduct').value,valid_from:$('#fFrom').value,valid_to:$('#fTo').value,kind:$('#fKind').value,preferred_name:$('#fName').value,technical_name:$('#fTechnical').value,system_name:$('#fSystem').value,module:$('#fModule').value,domain:$('#fDomain').value,aliases:$('#fAliases').value,definition:$('#fDefinition').value,evidence:$('#fEvidence').value?$('#fEvidence').value.split('\n').map(text=>({text})):[]}}
+
+const post=(key,b)=>api('/api/knowledge/'+key,{method:'POST',body:JSON.stringify(b)})
+const opt=(v,t,sel=false)=>`<option value="${esc(v)}" ${sel?'selected':''}>${esc(t)}</option>`
+const run=fn=>async ev=>{
+ const el=ev.currentTarget
+ el.disabled=true
+ try{notice('');await fn(ev)}catch(e){notice(e.message,true)}finally{if(el.id!=='commit'||document.querySelector('#batch input:not(:disabled)'))el.disabled=false}
+}
+const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument})
+const filters={bySystem:['system_name','系统'],byModule:['module','模块'],byDomain:['domain','业务域'],byState:['state','状态']}
+const pin=a=>JSON.stringify([a.asset_type,a.asset_id,String(a.version)])
+const assetName=a=>[state.types[a.asset_type],a.name||a.asset_id,a.title,a.system,'v'+a.version].filter(Boolean).join(' · ')
+const linkTo=a=>{
+ const id=encodeURIComponent(a.asset_id),v=encodeURIComponent(a.version)
+ if(a.asset_type==='source')return '<a target="_blank" rel="noopener" href="/数据接入.html">'+esc(assetName(a))+' ↗</a>'
+ if(['entry','knowledge'].includes(a.asset_type))return `<button data-hist="${a.asset_type==='entry'?'entries':'models'}/${id}/versions/${v}">${esc(assetName(a))}</button>`
+ const url=['business','data'].includes(a.asset_type)?`/${a.asset_type==='data'?'数据':'业务'}对象管理.html?maintain=${id}&knowledgeVersion=${v}`:`/模型目录.html?knowledgeRef=${id}&v=${v}#${a.asset_type==='metric'?'metric':'business'}`
+ return `<a target="_blank" rel="noopener" href="${url}">${esc(assetName(a))} ↗</a>`
+}
+async function load(){
+ const c=await api('/api/knowledge/catalog')
+ Object.assign(state,{page:c.document_page,entries:c.entries,models:c.models,sources:c.source_catalog.tables,kinds:c.kinds,columns:c.columns,joinTypes:c.join_types,cardinalities:c.cardinalities,valueTypes:c.value_types,ruleTypes:c.rule_types})
+ $('#sap').innerHTML=opt('','选择已接入系统')+c.sources.map(s=>opt(s.id,s.name)).join('')
+ for(const [id,[key,title]] of Object.entries(filters)){
+  const el=$('#'+id),old=el.value
+  el.innerHTML=opt('','全部'+title)+[...new Set(c.entries.map(e=>e[key]).filter(Boolean))].map(x=>opt(x,x,x===old)).join('')
+ }
+ try{await assets()}catch(e){state.assets=[];state.links=[];notice('资产目录暂不可用，'+e.message,true)}
+ render()
+}
+async function assets(){
+ const b=await api('/api/knowledge/assets')
+ Object.assign(state,b)
+ const el=$('#byAsset'),wanted=el.value
+ const choices=new Map([...b.assets,...b.links.map(x=>x.ref)].map(a=>[pin(a),a]))
+ el.innerHTML=opt('','全部关联资产')+Array.from(choices,([k,a])=>opt(k,assetName(a),k===wanted)).join('')
+}
+function impact(){
+ const links=state.links.filter(e=>!$('#byAsset').value||pin(e.ref)===$('#byAsset').value)
+ $('#impact').innerHTML=links.map(e=>`<div class="field">${linkTo({asset_type:'knowledge',asset_id:e.id,name:e.name,version:e.version})} <span>${esc(e.state)} · ${esc(e.ref.concept)} ${esc(state.relations[e.ref.relation]||'使用')} →</span> ${linkTo(e.ref)} ${e.stale?'<b class="validation">版本已变化或停用，需复核</b>':''}</div>`).join('')||'<p class="muted">暂无引用</p>'
+}
+function render(){
+ document.querySelectorAll('main>section').forEach(x=>x.hidden=x.id!==state.tab+'Tab')
+ document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===state.tab))
+ const q=$('#search').value.trim().toLowerCase(),m=$('#modelSearch').value.trim().toLowerCase()
+ const entries=state.entries.filter(e=>(!$('#kind').value||e.kind===$('#kind').value)&&Object.entries(filters).every(([id,[k]])=>!$('#'+id).value||e[k]===$('#'+id).value)&&JSON.stringify(e).toLowerCase().includes(q))
+ materials.cards($('#entries'),entries,entryCard,'暂无匹配条目')
+ materials.cards($('#pending'),state.entries.filter(e=>e.state==='草稿'),entryCard,'暂无待审核草稿')
+ $('#sources').innerHTML=state.sources.map(sourceCard).join('')||'<div class="empty">尚未接入源表元数据</div>'
+ $('#models').innerHTML=state.models.filter(x=>JSON.stringify(x).toLowerCase().includes(m)).map(modelCard).join('')||'<div class="empty">暂无匹配的知识模型</div>'
+ impact()
+}
+function actions(e){
+ return `<div id="history"></div><div class="form-actions"><button id="save">${e.id&&e.state!=='草稿'?'另存修订草稿':'保存草稿'}</button>${e.state==='草稿'?'<button id="publish" class="primary">审核并发布已存版本</button>':''}</div>`
+}
+function show(title,html){
+ $('#alert').hidden=true
+ $('#dialogTitle').textContent=title
+ $('#dialogContent').innerHTML=html
+ if(!$('#dialog').open)$('#dialog').showModal()
+ $('#dialog').scrollTop=0
+}
+function edit(kind,e={}){
+ const model=kind==='models',base='/api/knowledge/'+kind
+ if(model&&(!state.valueTypes||!state.ruleTypes))throw Error('知识模型编辑器需要更新后的开发服务。请重启本项目开发服务后刷新。')
+ show(e.name||e.preferred_name||(model?'新建知识模型':'新建知识条目'),model?modelForm(e):entryForm(e))
+ if(model)bindModel(e)
+ else{
+  const kind=$('#fKind')
+  kind.disabled=Boolean(e.id)
+  kind.onchange=()=>{$('#relationFields').hidden=kind.value!=='relation'}
+  kind.onchange()
+ }
+ const dirty=()=>{if($('#publish')){$('#publish').disabled=true;$('#publish').textContent='请先保存改动'}}
+ $('#dialogContent').oninput=dirty
+ const saveWithSources=materials.bind(e,model,dirty)
+ $('#save').onclick=run(async()=>{
+  await api(base+(e.id?'/'+e.id:''),{method:e.id?'PUT':'POST',body:JSON.stringify({...saveWithSources(model?modelBody():entryBody()),origin:e.origin,revision:e.updated_at})})
+  $('#dialog').close();await load();notice('已保存草稿，核对后可发布。')
+ })
+ if($('#publish'))$('#publish').onclick=run(async()=>{
+  await post(kind+'/'+e.id+'/publish',{revision:e.updated_at})
+  $('#dialog').close();await load();notice('已发布并启用。')
+ })
+ if(e.id){
+  const box=$('#history')
+  api(base+'/'+e.id+'/versions').then(x=>box.innerHTML='<p>版本与依据</p>'+x.versions.map(v=>`<button data-hist="${kind}/${e.id}/versions/${v.version_no}">v${v.version_no} · ${esc(v.state)}</button>`).join('')).catch(err=>box.textContent=err.message)
+ }
+}
+let refs=[],maps=[],terms=[]
+function modelForm(m){
+ const d=m.definition||{}
+ refs=structuredClone(d.references||[])
+ maps=structuredClone(d.mappings||[])
+ terms=state.assets.filter(a=>a.kind==='term')
+ return `<div class="form"><label>模型名称<input id="mName" value="${esc(m.name)}"></label><label>业务域<input id="mDomain" value="${esc(m.domain)}"></label></div>
+ <h3>概念与粒度</h3><div id="concepts"></div><button id="addConcept">＋ 概念</button>
+ <h3>关系</h3><div id="relations"></div><button id="addRelation">＋ 关系</button>
+ <h3>属性</h3><div id="props"></div><button id="addProp">＋ 属性</button>
+ <h3>约束</h3><div id="limits"></div><button id="addRule">＋ 约束</button>
+ <div class="form"><label>模型依据<input id="evidence" value="${esc(d.evidence)}" placeholder="可引用下方已发布资产或填写来源"></label><label>修订说明<input id="change" value="${esc(m.state==='草稿'?d.change_note:'')}" placeholder="修订时请说明变更"></label></div>
+ <h3>来源映射</h3><div id="mapped"></div><div class="toolbar"><select id="mapConcept"></select><select id="sourceField"></select><button id="addMap">添加映射</button></div>
+ <h3>引用已发布资产</h3><div id="chosen"></div><div class="toolbar"><select id="refConcept"></select><select id="relation">${Object.entries(state.relations).map(([k,v])=>opt(k,v)).join('')}</select><select id="asset"></select><button id="addRef">添加引用</button></div>${actions(m)}`
+}
+const displayLine=x=>typeof x==='string'?x:[x.concept,x.property,x.name,x.type,x.unit,x.required?'必填':'',x.multiple?'多值':'',x.kind,x.min,x.max].filter(Boolean).join(' · ')
+function addProperty(p={}){
+ if(typeof p==='string')p={name:p}
+ insert('#props',`<select class="owner" data-init="${esc(p.concept)}"></select><input placeholder="属性名称" value="${esc(p.name)}"><select>${state.valueTypes.map(x=>opt(x,x,x===p.type)).join('')}</select><input placeholder="单位或币种" value="${esc(p.unit)}"><label><input type="checkbox" ${p.required?'checked':''}>必填</label><label><input type="checkbox" ${p.multiple?'checked':''}>多值</label>`)
+ $('#props').lastChild.original=p
+ updateNames()
+}
+function properties(){
+ return Array.from($('#props').children,r=>{
+  const [c,n,t,u,a,b]=r.children
+  return {...r.original,concept:c.value,name:n.value.trim(),type:t.value,unit:u.value.trim(),required:a.firstChild.checked,multiple:b.firstChild.checked}
+ })
+}
+function updateRules(){
+ for(const el of document.querySelectorAll('#limits .attr')){
+  const old=el.value||el.dataset.init
+  el.innerHTML=opt('','选择属性')+properties().filter(x=>x.name).map(x=>{const key=JSON.stringify([x.concept,x.name]);return opt(key,[x.concept,x.name].filter(Boolean).join(' · '),old===key)}).join('')
+  delete el.dataset.init
+ }
+}
+function addRule(r={}){
+ if(typeof r==='string')r={name:r}
+ insert('#limits',`<select>${state.ruleTypes.map(x=>opt(x,x,x===r.kind)).join('')}</select><select class="attr" data-init="${esc(JSON.stringify([r.concept||'',r.property]))}"></select><input placeholder="约束说明" value="${esc(r.name)}"><input placeholder="下限" value="${esc(r.min)}"><input placeholder="上限" value="${esc(r.max)}">`)
+ const row=$('#limits').lastChild
+ row.original=r
+ const [type,, ,lo,hi]=row.children
+ type.onchange=()=>{lo.hidden=type.value!=='范围';hi.hidden=!['范围','多值上限'].includes(type.value)}
+ type.onchange()
+ updateRules()
+}
+function constraints(){
+ return Array.from($('#limits').children,r=>{
+  const [k,p,n,lo,hi]=r.children,[concept,property]=JSON.parse(p.value||'["",""]')
+  return {...r.original,kind:k.value,name:n.value.trim(),concept,property,min:lo.hidden?'':lo.value,max:hi.hidden?'':hi.value}
+ })
+}
+const names=()=>Array.from(document.querySelectorAll('#concepts .cName'),x=>x.value.trim()).filter(Boolean)
+function updateNames(){
+ for(const el of document.querySelectorAll('#relations .end,#mapConcept,#refConcept,#props .owner')){
+  const s=el.value||el.dataset.init
+  el.innerHTML=opt('',el.id==='refConcept'||el.classList.contains('owner')?'整个模型':'选择概念')+names().map(n=>opt(n,n,n===s)).join('')
+  delete el.dataset.init
+ }
+ updateRules()
+}
+function insert(id,html){
+ const row=document.createElement('div')
+ row.className='toolbar'
+ row.innerHTML=html+'<button>移除</button>'
+ row.querySelector('button').onclick=()=>{row.remove();updateNames();$('#dialogContent').oninput()}
+ $(id).append(row)
+}
+function addConcept(c={}){
+ const old=c.term_id&&!terms.some(t=>t.asset_id===c.term_id&&t.version===String(c.term_version))
+ insert('#concepts',`<input class="cName" value="${esc(c.name)}" placeholder="概念名称"><input value="${esc(c.granularity)}" placeholder="业务粒度"><select>${opt('','选择术语（可选）')+terms.map((t,i)=>opt(i,assetName(t),t.asset_id===c.term_id&&t.version===String(c.term_version))).join('')+(old?opt('stale','原术语已变化，请重新选择',true):'')}</select>`)
+ const row=$('#concepts').lastChild
+ row.querySelector('input').onchange=updateNames
+ row.querySelector('select').onchange=ev=>{const t=terms[ev.target.value];if(t&&!row.firstChild.value)row.firstChild.value=t.name;updateNames()}
+ updateNames()
+}
+function addRelation(r={}){
+ insert('#relations',`<select class="end" data-init="${esc(r.subject)}"></select><input placeholder="关系名称" value="${esc(r.predicate)}"><select class="end" data-init="${esc(r.object)}"></select><select>${opt('','基数')+state.cardinalities.map(c=>opt(c,c,c===r.cardinality)).join('')}</select>`)
+ updateNames()
+}
+function bindModel(m){
+ const d=m.definition||{}
+ ;(d.concepts?.length?d.concepts:[{}]).forEach(addConcept)
+ ;(d.relations||[]).forEach(addRelation)
+ ;(d.properties||[]).forEach(addProperty)
+ ;(d.constraints||[]).forEach(addRule)
+ $('#props').onchange=updateRules
+ $('#addProp').onclick=()=>{addProperty();touch()}
+ $('#addRule').onclick=()=>{addRule();touch()}
+ const touch=()=>$('#dialogContent').oninput()
+ $('#addConcept').onclick=()=>{addConcept();touch()}
+ $('#addRelation').onclick=()=>{addRelation();touch()}
+ const options=state.assets.filter(a=>a.asset_id!==m.id)
+ $('#asset').innerHTML=opt('','选择有效版本')+options.map((a,i)=>opt(i,assetName(a))).join('')
+ const fields=state.sources.filter(t=>t.enabled).flatMap(t=>t.fields.map(f=>({system:t.source_name,table:t.table_name,field:f.technical_name,table_id:t.id,version:t.version,label:f.label})))
+ $('#sourceField').innerHTML=opt('','选择已启用的源字段')+fields.map((f,i)=>opt(i,[f.system,f.table,f.field,f.label].join(' · '))).join('')
+ function draw(){
+  for(const [id,arr] of [['#chosen',refs],['#mapped',maps]]){
+   $(id).innerHTML=arr.map((x,i)=>`<div class="field"><span>${esc(x.concept||'整个模型')} · ${id==='#chosen'?esc(state.relations[x.relation]||'使用')+' '+linkTo(x):esc([x.system,x.table,x.field,x.label].join(' · '))}</span><button data-i="${i}">移除</button></div>`).join('')
+   $(id).querySelectorAll('button[data-i]').forEach(el=>el.onclick=()=>{arr.splice(+el.dataset.i,1);draw();touch()})
+  }
+ }
+ draw()
+ $('#addMap').onclick=()=>{const f=fields[$('#sourceField').value],concept=$('#mapConcept').value;if(!f||!concept)return notice('请选择概念和源字段。',true);maps.push({...f,concept});draw();touch()}
+ $('#addRef').onclick=()=>{const a=options[$('#asset').value],concept=$('#refConcept').value,relation=$('#relation').value
+ if(!a||refs.some(x=>pin(x)===pin(a)&&x.concept===concept&&x.relation===relation))return notice('请选择未添加的有效资产。',true)
+ refs.push({...a,relation,concept});draw();touch()}
+}
+function modelBody(){
+ const concepts=Array.from($('#concepts').children,r=>{
+  const [n,g,t]=r.children,a=terms[t.value]
+  if(t.value==='stale')throw Error('请核对已变化的术语版本。')
+  return {name:n.value.trim(),granularity:g.value.trim(),term_id:a?.asset_id,term_version:a?.version}
+ })
+ const relations=Array.from($('#relations').children,r=>{const [s,p,o,c]=r.children;return {subject:s.value,predicate:p.value.trim(),object:o.value,cardinality:c.value}})
+ return {name:$('#mName').value,domain:$('#mDomain').value,definition:{concepts,relations,references:refs,mappings:maps,properties:properties(),constraints:constraints(),evidence:$('#evidence').value,change_note:$('#change').value}}
+}
+
+
+function structure(d){
+ const card=n=>`<strong class="node">${esc(n)}</strong>`
+ return `<h3>知识结构</h3>${d.concepts.map(c=>`<div class="row">${card(c.name)} ${esc(c.granularity)} ${c.term_id?linkTo({asset_type:'entry',asset_id:c.term_id,name:'术语',version:c.term_version}):''}</div>`).join('')}
+ ${d.relations.map(r=>`<div class="row">${card(r.subject)} → ${esc(r.predicate)} · ${esc(r.cardinality)} → ${card(r.object)}</div>`).join('')}
+ <p>属性 · ${esc(d.properties.map(displayLine).join('、')||'未定义')}</p><p>约束 · ${esc(d.constraints.map(displayLine).join('、')||'未定义')}</p>
+ ${d.mappings.map(m=>`<p>${esc(m.concept)} ← ${esc([m.system,m.table,m.field,m.label].join(' · '))} · v${esc(m.version)}</p>`).join('')}
+ ${d.references.map(a=>`<p>${esc(a.concept||'整个模型')} · ${esc(state.relations[a.relation]||'使用')} ${linkTo(a)}</p>`).join('')}`
+}
+async function historyView(path){
+ const x=await api('/api/knowledge/'+path)
+ const model=path.startsWith('models/')
+ const info=model?(x.published_at?graphLink(x)+structure(x.definition):'<p>草稿尚未生成发布结构。</p>'):`<p>${esc(x.definition)}</p><p>${esc(relationText(x.relation_spec))}</p><p>${esc(x.evidence.map(e=>e.text).join(' · '))}</p>`
+ show((x.name||x.preferred_name)+' · v'+x.version_no,`<p>${esc(x.state)} · ${esc(x.published_at||x.updated_at)}</p>${info}${materials.history(x,model)}<details><summary>版本内容和依据</summary><pre>${esc(JSON.stringify(x,null,2))}</pre></details>`)
+}
+document.addEventListener('click',async e=>{
+ if(e.target.closest('a'))return
+ const el=e.target.closest('[data-model],[data-entry],[data-source-entry],[data-hist]')
+ if(!el)return
+ try{
+  const {model,entry,sourceEntry,hist}=el.dataset
+  if(hist){
+   if(el.closest('#chosen')){window.open('/知识库.html?history='+encodeURIComponent(hist),'_blank','noopener');return}
+   return await historyView(hist)
+  }
+  if(entry)return edit('entries',await api('/api/knowledge/entries/'+entry))
+  if(model){await assets();return edit('models',await api('/api/knowledge/models/'+model))}
+  const t=state.sources.find(x=>x.id===sourceEntry)
+  edit('entries',{kind:t.kind==='SAP'?'sap_table':'term',preferred_name:t.table_name,technical_name:t.table_name,system_name:t.source_name,evidence:[{text:[t.source_name,t.table_name,'映射 v'+t.version].join(' · ')}]})
+ }catch(ex){notice(ex.message,true)}
+})
+let upload
+const importStatus=(text,error=false)=>{
+ const n=$('#importStatus')
+ n.textContent=text
+ n.hidden=!text
+ n.className='notice'+(error?' error':'')
+}
+function clearBatch(){
+ upload=null
+ $('#batch').replaceChildren()
+ $('#commit').disabled=true
+ importStatus('')
+}
+$('#file').onchange=()=>{
+ clearBatch()
+ $('#importSheet').replaceChildren()
+ $('#sheetBox').hidden=true
+}
+$('#importSheet').onchange=()=>{clearBatch();$('#check').click()}
+async function importAction(button,label,action){
+ const original=button.textContent
+ const inputs=[$('#file'),$('#importSheet'),$('#check'),$('#commit')]
+ inputs.forEach(el=>el.disabled=true)
+ button.textContent=label
+ importStatus(label)
+ try{await action()}catch(e){importStatus(e.message,true)}
+ finally{
+  button.textContent=original
+  inputs.forEach(el=>el.disabled=false)
+  $('#commit').disabled=!upload||!$('#batch input:not(:disabled)')
+ }
+}
+$('#template').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+state.columns.join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}))
+ a.download='知识目录模板.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href))
+}
+async function reviewDocument(material){
+ clearBatch()
+ $('#sheetBox').hidden=true
+ $('#file').value=''
+ const b=await post('import',{document:material})
+ upload={document:material,batch:b.batch}
+ review(b)
+ importStatus(b.sheet+' · 已留存原件 · 可整理 '+b.rows.filter(x=>x.ready).length+' 项，保存后逐条审核。')
+ $('#commit').scrollIntoView({block:'center'})
+}
+$('#selectReady').onclick=()=>{
+ const checks=[...document.querySelectorAll('#batch input:not(:disabled)')]
+ const next=checks.some(x=>!x.checked)
+ checks.forEach(x=>x.checked=next)
+}
+function review(b){
+ $('#batch').innerHTML=b.rows.map(r=>`<label class="review"><input type="checkbox" value="${r.line}" ${r.ready?'':'disabled'}><b>${esc(r.location||("第 "+r.line+" 行"))}　${esc(r.name)} ${esc(r.technical)}</b> <span>${esc(r.definition)} ${esc(relationText(r.relation_spec))} · ${esc(r.evidence)} ${r.previous?'原定义 '+esc(r.previous):''}</span><span>${esc(r.status)}</span></label>`).join('')
+ $('#commit').disabled=!b.rows.some(x=>x.ready)
+}
+$('#check').onclick=()=>importAction($('#check'),'正在预检…',async()=>{
+ clearBatch()
+ const f=$('#file').files[0]
+ if(!f)throw Error('请先选择文件。')
+ importStatus('正在读取文件…')
+ const reader=new FileReader()
+ const file=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('文件读取失败'));reader.readAsDataURL(f)})
+ const sheet=$('#importSheet')
+ let b=await post('import',{file,sheet:sheet.value||null})
+ if(b.choose_sheet){
+  sheet.replaceChildren(...b.sheets.map(name=>new Option(name,name)))
+  $('#sheetBox').hidden=false
+  importStatus('正在预检「'+sheet.value+'」…')
+  b=await post('import',{file,sheet:sheet.value})
+ }
+ if(!Array.isArray(b.rows)||!b.batch)throw Error('未收到完整的预检结果，请重新预检。')
+ upload={file,batch:b.batch,sheet:b.sheet}
+ review(b)
+ const ready=b.rows.filter(r=>r.ready).length
+ importStatus((b.sheet?'「'+b.sheet+'」':'')+'预检完成，共 '+b.rows.length+' 行，可导入 '+ready+' 行，未通过或重复 '+(b.rows.length-ready)+' 行。'+(b.sheets?.length>1?'其他工作表未导入。':'')+'尚未保存。')
+})
+$('#commit').onclick=()=>importAction($('#commit'),'正在保存…',async()=>{
+ const selected=Array.from(document.querySelectorAll('#batch input:checked'),x=>Number(x.value))
+ if(!upload||!selected.length)throw Error('请先勾选预检通过的行。')
+ const result=await post('import',{...upload,selected})
+ review(result)
+ const saved=result.rows.filter(r=>r.id&&selected.includes(r.line)).length
+ importStatus('已保存 '+saved+' 行草稿，选中但未保存 '+(selected.length-saved)+' 行。请在下方核对。')
+ await load()
+})
+$('#lookup').onclick=run(async()=>{
+ $('#matches').replaceChildren()
+ const b=await post('search',{q:$('#question').value,system_name:$('#system').value,product_version:$('#product').value,as_of:$('#asOf').value})
+ $('#matches').innerHTML=`<p>${esc(b.status)} · ${b.count} 条 · 追踪号 ${esc(b.trace)}</p>`+b.entries.map(e=>`<div class="field">${linkTo({asset_type:'entry',asset_id:e.id,version:e.version_no,name:e.preferred_name})}<span>${esc(e.reason)} · ${esc(e.technical_name)} · ${esc(e.system_name)} · ${esc(e.definition)} ${esc(relationText(e.relation_spec))} · ${esc(e.evidence.map(x=>x.text).join('、'))}</span></div>`).join('')+b.omitted.map(x=>`<p>未采用 · ${esc(x.name+' · '+x.reason)}</p>`).join('')
+})
+$('#modelLookup').onclick=run(async()=>{
+ $('#matches').replaceChildren()
+ const b=await post('model-evidence',{q:$('#question').value})
+ $('#matches').innerHTML='<p>已发布模型依据 · '+b.items.length+' 项 · 不限定系统或日期 · 追踪号 '+esc(b.trace)+'</p>'+
+ b.items.map(e=>'<div class="field">'+linkTo({asset_type:'knowledge',asset_id:e.id,version:e.version,name:e.name})+
+ '<span>'+esc(e.target.filter(Boolean).join(' · ')+' → '+e.value+' ｜ '+e.file+' v'+e.source_version+' · '+e.location)+
+ (e.review?' <strong class="docwarn">资料已更新，需复核</strong>':'')+'</span></div>').join('')
+})
+$('#verify').onclick=run(async()=>{
+ $('#dictionary').textContent='正在读取 SAP 字段目录…'
+ try{
+  const b=await post('verify',{source:$('#sap').value,name:$('#technical').value.trim().toUpperCase(),confirmed:true})
+  $('#dictionary').innerHTML=`<p>${esc(b.name)} · 主键 ${esc(b.keys.join(' + ')||'未知')} · ${esc(b.trace)}</p>`+Object.entries(b.fields).map(([k,v])=>`<div class="field">${esc(k)} · ${esc(v)} · ${esc(b.types[k])}</div>`).join('')
+ }catch(e){$('#dictionary').textContent=e.message}
+})
+document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=run(async()=>{state.tab=x.dataset.tab;render();await load();if(state.tab==='import')await materials.library()}))
+for(const id of ['search','kind','modelSearch',...Object.keys(filters)])$('#'+id).oninput=render
+$('#byAsset').onchange=impact
+$('#closeDialog').onclick=()=>$('#dialog').close()
+$('#newEntry').onclick=()=>edit('entries')
+$('#newModel').onclick=run(async()=>{await assets();edit('models')})
+async function start(){
+ await load()
+ const q=new URLSearchParams(location.search)
+ if(/^(entries|models)\/[a-z0-9_]+\/versions\/\d+$/.test(q.get('history')||''))await historyView(q.get('history'))
+ if(q.has('type')){
+  state.tab='model';render()
+  const option=[...$('#byAsset').options].find(x=>{if(!x.value)return false;const [t,id,v]=JSON.parse(x.value);return t===q.get('type')&&id===q.get('asset')&&(!q.has('v')||v===q.get('v'))})
+  if(option){$('#byAsset').value=option.value;impact();$('#byAsset').scrollIntoView()}
+  else $('#impact').textContent='此版本未发布或暂无引用。'
+ }
+}
+start().catch(e=>notice(e.message,true))
+})()
+

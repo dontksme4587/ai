@@ -1,0 +1,342 @@
+"""版本化知识资料与模型依据。所有写入由用户显式确认。"""
+import base64
+from contextlib import closing
+import hashlib
+import json
+import re
+from time import monotonic
+from threading import Timer
+from pathlib import Path
+import brain_config
+from knowledge_parser import parse, limit, EXTENSIONS
+import knowledge_support as ks
+from knowledge_support import require
+
+
+def init(db):
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS knowledge_semantic(
+      trace TEXT PRIMARY KEY,id TEXT NOT NULL,version INTEGER NOT NULL,hashes TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS knowledge_file(
+      id TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL,
+      digest TEXT NOT NULL, parser INTEGER NOT NULL, created TEXT NOT NULL,
+      content BLOB NOT NULL, warnings TEXT NOT NULL, count INTEGER NOT NULL,
+      PRIMARY KEY(id,version), UNIQUE(digest,parser));
+    CREATE TABLE IF NOT EXISTS knowledge_block(
+      id TEXT NOT NULL, version INTEGER NOT NULL, n INTEGER NOT NULL,
+      location TEXT NOT NULL, topic TEXT NOT NULL, content TEXT NOT NULL, cells TEXT NOT NULL,
+      PRIMARY KEY(id,version,n), FOREIGN KEY(id,version) REFERENCES knowledge_file(id,version));
+    CREATE INDEX IF NOT EXISTS kn_file_topic ON knowledge_block(id,version,topic);
+    """)
+
+
+def dump(v):
+    return json.dumps(v,ensure_ascii=False)
+
+
+META = 'id,version,name,digest,parser,created,count,warnings'
+
+
+def metadata(row):
+    return dict(dict(row),warnings=json.loads(row['warnings']))
+
+
+def ref(body):
+    uid,version=body.get('id'),body.get('version')
+    require(isinstance(uid,str) and isinstance(version,int),'请选择资料版本。')
+    return uid,version
+
+
+def document(db,body):
+    row=db.execute(f'SELECT {META} FROM knowledge_file WHERE id=? AND version=?',ref(body)).fetchone()
+    require(row,'找不到该资料版本，请刷新。')
+    return metadata(row)
+
+
+def block(row):
+    return dict(n=row['n'],location=row['location'],topic=row['topic'],text=row['content'],cells=json.loads(row['cells']))
+
+
+def upload(engine,db,body,save):
+    from knowledge import new_id,now
+    name=body.get('name','')
+    require(isinstance(name,str) and name and not re.search(r'[/\\\x00-\x1f]',name) and Path(name).suffix.lower() in EXTENSIONS,'请检查文件名称和类型。')
+    ks.precheck(name)
+    try:
+        raw=base64.b64decode(body.get('file',''),validate=True)
+    except (TypeError,ValueError):
+        raw=b''
+    require(0<len(raw)<=limit('document_bytes'),'文件为空或超过原件大小限制。')
+    digest=hashlib.sha256(raw).hexdigest()
+    parser=limit('document_parser')
+    if save:
+        require(body.get('confirmed') is True and body.get('digest')==digest and body.get('parser')==parser,'请重新预检并确认原件可留存。')
+    existing=db.execute(f'SELECT {META} FROM knowledge_file WHERE digest=? AND parser=?',(digest,parser)).fetchone()
+    old=body.get('previous')
+    if old:
+        require(isinstance(old,dict),"请检查资料版本。")
+        uid,version=ref(old)
+        require(db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]==version,'资料已更新，请选择最新版。')
+    if existing:
+        require(not old or (existing['id'],existing['version'])==(uid,version),'相同内容已归档在其他版本，请直接选用。')
+        return dict(**metadata(existing),reused=True)
+    if not old:
+        same=db.execute('SELECT id FROM knowledge_file WHERE digest=? ORDER BY parser DESC',(digest,)).fetchone()
+        uid=same[0] if same else new_id('doc')
+        version=db.execute('SELECT COALESCE(MAX(version),0) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]
+    # 只缓存上一次预检的解析片段。命中已归档指纹则在此之前直接复用。
+    cache_key=(digest,parser,name)
+    cached=getattr(engine,'_document_preview',None)
+    if save and cached and cached[0]==cache_key and monotonic()<cached[1]:
+        parts,warnings=cached[2:]
+    else:
+        parts,warnings=parse(name,raw)
+    engine._document_preview=None if save else (cache_key,monotonic()+limit('preview_seconds'),parts,warnings)
+    result=dict(id=uid,name=name,version=version+1,digest=digest,parser=parser,count=len(parts),warnings=warnings,reused=False)
+    if not save:
+        def expire():
+            with engine._lock:
+                if engine._document_preview and monotonic()>=engine._document_preview[1]:
+                    engine._document_preview=None
+        previous=getattr(engine,'_document_timer',None)
+        if previous:
+            previous.cancel()
+        timer=Timer(limit('preview_seconds'),expire)
+        timer.daemon=True
+        engine._document_timer=timer
+        timer.start()
+    if save:
+        db.execute('INSERT INTO knowledge_file VALUES(?,?,?,?,?,?,?,?,?)',(uid,version+1,name,digest,parser,now(),raw,dump(warnings),len(parts)))
+        db.executemany('INSERT INTO knowledge_block VALUES(?,?,?,?,?,?,?)',
+            ((uid,version+1,p['n'],p['location'],p['topic'],p['text'],dump(p['cells'])) for p in parts))
+        engine._audit(db,'document',uid,version+1,'archive',dict(digest=digest,parser=parser,count=len(parts)))
+    else:
+        result['sample']=parts[0]
+    return result
+
+
+def targets(d):
+    return ([[x['name'],'概念',''] for x in d.get('concepts',[]) if isinstance(x,dict) and x.get('name')]
+        +[[x.get('concept',''),'属性',x['name']] for x in d.get('properties',[]) if isinstance(x,dict) and x.get('name')]
+        +[[x.get('subject'),'关系',x.get('predicate'),x.get('object')] for x in d.get('relations',[]) if isinstance(x,dict)])
+
+
+def validate(db, refs, d=None, publishing=False):
+    require(isinstance(refs,list),'资料依据格式不正确。')
+    allowed=targets(d) if d is not None else []
+    seen=set()
+    for r in refs:
+        require(isinstance(r,dict),'资料依据无效。')
+        uid,v=ref(r)
+        n=r.get('n')
+        require(isinstance(n,int),'请指定原文位置。')
+        row=db.execute('SELECT b.*,f.name FROM knowledge_block b JOIN knowledge_file f USING(id,version) WHERE id=? AND version=? AND n=?',(uid,v,n)).fetchone()
+        require(row,'资料或依据位置不存在。')
+        if publishing:
+            latest=db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]
+            require(v==latest,'依据资料已有新版，请先复核后使用新版本。')
+        value=r.get('value')
+        require(isinstance(value,str) and value.strip() and value in row['content'],'引用内容需为原文中的连续片段。')
+        target=r.get('target') if d is not None else None
+        if d is not None:
+            require(target in allowed,'模型结构已调整，请移除或重新选择原属性的资料依据。')
+        key=(uid,v,n,dump(target),value)
+        require(key not in seen,'同一位置的相同依据重复。')
+        seen.add(key)
+        ai=r.get('ai')
+        if ai is not None:
+            from knowledge_semantic import verify
+            require(d is not None,'AI 提取依据需绑定知识模型。')
+            verify(db,r)
+        r.clear()
+        if ai is not None:r['ai']=ai
+        r.update(id=uid,version=v,n=n,name=row['name'],location=row['location'],value=value,target=target)
+    if d is not None:
+        required=d.get('source_required',[])
+        require(isinstance(required,list) and all(t in allowed for t in required),'请核对需补齐的资料目标。')
+        if publishing:
+            for attr in d.get('properties',[]):
+                if isinstance(attr,dict) and not attr.get('multiple'):
+                    t=[attr.get('concept',''),'属性',str(attr.get('name',''))]
+                    values={s.get('ai',{}).get('claim',s['value']) for s in refs if s['target']==t}
+                    require(len(values)<=1,'单值属性存在不同候选，请核对依据或改为多值。'+t[2])
+            missing=[t for t in required if not any(r['target']==t for r in refs)]
+            require(not missing,'发布前需补齐资料依据。'+'、'.join(' · '.join(map(str,filter(None,t))) for t in missing))
+
+
+def impact(db,doc):
+    result=[]
+    for kind,table,name,col in (('models','knowledge_model','name','definition'),('entries','knowledge_entry','preferred_name','evidence')):
+        for row in db.execute(f"SELECT id,version_no,state,{name},{col} FROM {table} WHERE instr({col},?)>0",(doc['id'],)):
+            data=json.loads(row[4])
+            refs=data.get('sources',[]) if kind=='models' else [x['source'] for x in data if isinstance(x,dict) and isinstance(x.get('source'),dict)]
+            for r in refs:
+                if r['id']==doc['id'] and r['version']<=doc['version']:
+                    result.append(dict(kind=kind,id=row[0],version=row[1],state=row[2],name=row[3],target=r['target'],
+                                       source_version=r['version'],location=r['location'],review=r['version']<doc['version'] and row[2] in ('草稿',ks.ACTIVE)))
+    return result
+
+
+def suggest(part,target,column):
+    concept,kind,label=target[:3]
+    cells=part['cells']
+    names=brain_config.value('knowledge','document_terms')
+    topic=part['topic']
+    matches=not concept or concept.casefold() in topic.casefold() or any(
+        concept.casefold() in s.casefold() for k,s in cells.items() if k in names)
+    if cells:
+        if not matches and not column:
+            return None
+        if column or kind=='属性':
+            return cells.get(column or label)
+        if kind=='概念':
+            return next((v for k,v in cells.items() if k in names and concept.casefold() in v.casefold()),None)
+    text=part['text']
+    if not matches and concept.casefold() not in text.casefold():
+        return None
+    if kind=='属性':
+        match=re.search(re.escape(label)+r'\s*[*]*\s*[:：=]\s*(.+)',text,re.I)
+        return match[1].strip() if match else None
+    if kind=='关系' and not all(k in text for k in target[2:]):
+        return None
+    return text
+
+
+def read_parts(db,doc,body):
+    uid,v=ref(doc)
+    require(isinstance(body.get('q',''),str),'请填写查询文字。')
+    query=body.get('q','').strip().casefold()
+    page=body.get('page',0)
+    require(isinstance(page,int) and page>=0,'请检查页码。')
+    size=limit('document_page')
+    target=body.get('target')
+    if target:
+        require(isinstance(target,list) and len(target) in (3,4) and all(isinstance(t,str) for t in target),'请选择概念、属性或关系。')
+        require(isinstance(body.get('column',''),str),'请指定资料列。')
+    items=[]
+    total=0
+    columns={}
+    for row in db.execute('SELECT * FROM knowledge_block WHERE id=? AND version=? ORDER BY n',(uid,v)):
+        p=block(row)
+        columns.update(dict.fromkeys(p['cells']))
+        if query and query not in (p['location']+' '+p['text']).casefold():
+            continue
+        if target:
+            p['proposal']=suggest(p,target,body.get('column'))
+            if not p['proposal']:
+                continue
+        if page*size<=total<(page+1)*size:
+            items.append(p)
+        total+=1
+    return dict(items=items,total=total,page=page,size=size,columns=list(columns))
+
+
+def service(engine,action,body):
+    require(isinstance(body,dict),'请检查资料参数。')
+    if action=='preview':
+        with closing(engine._conn()) as db:
+            return upload(engine,db,body,False)
+    with engine._lock,closing(engine._conn()) as db,db:
+        if action=='list':
+            return dict(documents=[metadata(r) for r in db.execute(f'SELECT {META} FROM knowledge_file ORDER BY created DESC,version DESC')],
+                        formats=EXTENSIONS,fragment_limit=brain_config.number('model_assist','max_refs'),limit=limit('document_bytes'),page=limit('document_page'))
+        if action=='archive':
+            db.execute('BEGIN IMMEDIATE')
+            return upload(engine,db,body,True)
+        doc=document(db,body)
+        uid,v=ref(doc)
+        if action=='proposals':
+            wanted=body.get('targets')
+            require(isinstance(wanted,list) and len(wanted)<=limit('document_columns'),'请缩小提取范围。')
+            require(all(isinstance(t,list) and len(t) in (3,4) and all(isinstance(x,str) for x in t) for t in wanted),'请核对提取目标。')
+            groups=[dict(target=t,count=0,items=[]) for t in wanted]
+            for row in db.execute('SELECT * FROM knowledge_block WHERE id=? AND version=? ORDER BY n',(uid,v)):
+                part=block(row)
+                for group in groups:
+                    proposal=suggest(part,group['target'],'')
+                    if proposal:
+                        group['count']+=1
+                        if len(group['items'])<limit('max_context') and sum(len(g['items']) for g in groups)<limit('document_page'):
+                            group['items'].append(dict(part,proposal=proposal))
+            return dict(groups=groups)
+        if action=='parts':
+            return read_parts(db,doc,body)
+        if action=='changes':
+            return differences(db,doc,body.get('page',0))
+        if action=='impact':
+            return dict(items=impact(db,doc))
+        if action=='existing':
+            require(type(body.get('n')) is int,'请指定目录行。')
+            rec=db.execute('SELECT cells FROM knowledge_block WHERE id=? AND version=? AND n=?',(uid,v,body['n'])).fetchone()
+            require(rec,'目录行已变化。')
+            data=json.loads(rec[0])
+            kind=next((k for k,vv in ks.KINDS.items() if vv==data.get('知识类型')),'document')
+            key=ks.identity(dict(kind=kind,technical_name=data.get('技术名称',''),preferred_name=data.get('标准名称',''),domain=data.get('业务域',''),product_version=data.get('产品版本',''),system_name=data.get('系统','')))
+            rows=db.execute('SELECT * FROM knowledge_entry WHERE kind=? AND technical_name=? COLLATE NOCASE ORDER BY version_no DESC',(kind,data.get('技术名称','')))
+            return dict(entry=next((engine._entry(x) for x in rows if ks.identity(dict(x))==key),None))
+        if action=='locate':
+            require(isinstance(body.get('n'),int),'请指定原文位置。')
+            row=db.execute('SELECT * FROM knowledge_block WHERE id=? AND version=? AND n=?',(uid,v,body['n'])).fetchone()
+            require(row,'找不到该段原文。')
+            return dict(document=doc,part=block(row))
+        if action=='download':
+            raw=db.execute('SELECT content FROM knowledge_file WHERE id=? AND version=?',(uid,v)).fetchone()[0]
+            require(hashlib.sha256(raw).hexdigest()==doc['digest'],'原件校验失败。')
+            engine._audit(db,'document',uid,v,'download',dict(digest=doc['digest']))
+            return dict(name=doc['name'],file=base64.b64encode(raw).decode())
+        require(False,'资料操作不存在。')
+
+
+def lookup(engine,body):
+    """仅返回审核发布的模型依据。模型证据查询独立于外发的自动建模上下文。"""
+    query=body.get('q')
+    require(isinstance(query,str) and query.strip(),'请填写要查找的概念、属性或值。')
+    text=query.strip().casefold()
+    with closing(engine._conn()) as db,db:
+        hits=[]
+        for row in db.execute("""SELECT m.id,m.version_no,m.name,m.domain,s.value,latest.v
+            FROM knowledge_model m,json_each(m.definition,'$.sources') s
+            JOIN (SELECT id,max(version) v FROM knowledge_file GROUP BY id) latest
+            ON latest.id=json_extract(s.value,'$.id') WHERE m.state=? ORDER BY m.name,m.id""",(ks.ACTIVE,)):
+            r=json.loads(row[4])
+            fields=[x.casefold() for x in [row[2],*r['target'],r['value'],r.get('ai',{}).get('claim')] if x]
+            if not any(text in x or (x in text and x not in ('概念','属性','关系')) for x in fields):
+                continue
+            hits.append(dict(id=row[0],version=row[1],name=row[2],domain=row[3],
+                target=r['target'],value=r['value'],ai=r.get('ai'),file=r['name'],source_version=r['version'],
+                location=r['location'],review=row[5]!=r['version']))
+        trace=engine._audit(db,'search','model',0,'lookup',dict(models=sorted(set((h['id'],h['version']) for h in hits))))
+    return dict(items=hits,trace=trace)
+
+
+def differences(db,doc,page):
+    """按技术标识或完整段落比对，行号变化不造成整页误报。"""
+    from collections import defaultdict,deque
+    require(isinstance(page,int) and page>=0 and doc['version']>1,'请选择有前版的资料。')
+    def load(v):
+        return [block(x) for x in db.execute('SELECT * FROM knowledge_block WHERE id=? AND version=? ORDER BY n',(doc['id'],v))]
+    before=load(doc['version']-1)
+    after=load(doc['version'])
+    def identity(p):
+        c=p['cells']
+        key=c.get('技术名称') or c.get('表名')
+        if key:
+            return (p['topic'],c.get('系统'),c.get('知识类型'),key)
+        return (p['topic'],p['text'])
+    old=defaultdict(deque)
+    for p in before:old[identity(p)].append(p)
+    counts=dict(新增=0,移除=0,变更=0,未变=0)
+    changed=[]
+    for p in after:
+        bucket=old[identity(p)]
+        prior=bucket.popleft() if bucket else None
+        status='新增' if prior is None else '未变' if p['text']==prior['text'] else '变更'
+        counts[status]+=1
+        if status!='未变':
+            changed.append(dict(status=status,before=prior,after=p))
+    for bucket in old.values():
+        for prior in bucket:
+            counts['移除']+=1
+            changed.append(dict(status='移除',before=prior,after=None))
+    size=limit('document_page')
+    return dict(counts=counts,total=len(changed),items=changed[page*size:(page+1)*size],page=page,size=size)

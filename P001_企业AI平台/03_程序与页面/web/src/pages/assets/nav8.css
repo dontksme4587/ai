@@ -27,3 +27,9 @@ body>main .grid>div{min-width:0}
 .mini8 #rail8 span,.mini8 #rail8 strong,.mini8 #rail8 #kgGroup{display:none}
 .mini8 #kgLinks a,.mini8 #rail8 .brand8{padding:6px;justify-content:center}
 #rail8 #kgGroup{margin-top:16px}
+#rail8 #config8{box-sizing:border-box;display:flex;align-items:center;gap:11px;margin:4px 10px 10px;padding:8px 14px;min-height:43px;border:1px solid #e6edf8;border-radius:11px;background:#f5f8fd;color:#1d3657;font-size:14px;font-weight:650;text-decoration:none;white-space:nowrap}
+#rail8 #config8 svg{flex:none;color:#6782ae}
+#rail8 #config8:hover{background:#eef4ff}
+#rail8 #config8[aria-current]{background:#e6efff;border-color:#d3e3ff;color:#1655cf}
+#rail8 #config8[aria-current] svg{color:inherit}
+.mini8 #rail8 #config8{padding:6px;justify-content:center}

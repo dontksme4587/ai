@@ -100,12 +100,12 @@ function visit9(i){
  let old=modeB?bizEntry8(G.nodes[i].name):published8[M.cfg.nodes[i]?.id]
  visitObject9(modeB,old.id,async()=>{
  let data
- try{let r=await fetch('/catalog9.json',{cache:'no-store'});if(!r.ok)throw 0;data=await r.json()}catch(e){throw Error('读取发布目录失败，当前沿用旧快照')}
+ try{let r=await fetch(modeB?'/catalog9.json':'/metric-catalog.json',{cache:'no-store'});if(!r.ok)throw 0;data=await r.json()}catch(e){throw Error('读取发布目录失败，当前沿用旧快照')}
  let list=(data[modeB?'biz':'data']||[]).filter(x=>x.id===old.id);let o=list.find(x=>x.active!==false)||list.sort((a,b)=>b.v-a.v)[0]
- if(!o||o.active===false){alert('对象最新版本已停用或读取失败，请核对。原草稿保留。');return}
+ if(!o||o.active===false){BrainDialog.notice('对象最新版本已停用或读取失败，请核对。原草稿保留。');return}
  if(o.v===old.v){$('msg').textContent='已返回 · 发布版本未变';return}
  let added=o.cols.filter(f=>!old.cols.includes(f)),gone=old.cols.filter(f=>!o.cols.includes(f))
- if(!confirm(o.name+' · v'+old.v+' → v'+o.v+'\n新增属性：'+(added.join('、')||'无')+'\n移除属性：'+(gone.join('、')||'无')+'\n将新版本用于当前草稿？采用后需重新验证。取消将保留原引用。'))return
+ if(!await BrainDialog.ask(o.name+' · v'+old.v+' → v'+o.v+'\n新增属性：'+(added.join('、')||'无')+'\n移除属性：'+(gone.join('、')||'无')+'\n将新版本用于当前草稿？采用后需重新验证。取消将保留原引用。'))return
  let name=o.name+' · v'+o.v+' · '+o.id
  if(modeB){
  let prev=G.nodes[i].name
@@ -115,7 +115,7 @@ function visit9(i){
  change()
  }else{
  let c=cp(M.cfg),id='src_'+o.id.replaceAll('-','_')+'_v'+o.v
- if(c.nodes.some(n=>n.id===id))return alert('新版本已在图中，请手工调整引用')
+ if(c.nodes.some(n=>n.id===id))return BrainDialog.notice('新版本已在图中，请手工调整引用')
  published8[id]=o
  let sch=Object.fromEntries(o.cols.map((f,j)=>{let vs=o.rows.map(r=>r[j]).filter(x=>x!=null&&x!==''),str=vs.map(x=>String(x).trim()),numeric=vs.length&&str.every(x=>x!==''&&Number.isFinite(Number(x))),isDate=vs.length&&str.every(x=>/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$|^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(x));return [f,numeric?'数值':isDate?'日期':'维度']}))
  db7[id]=[name,sch,o.rows]

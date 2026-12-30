@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售滚动计划的策略匹配与应用流程</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #eef2f7;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 顶部 ---------- */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 24px; flex-wrap: wrap;
+    padding: 18px 26px;
+    background: linear-gradient(120deg, #0b2a5b 0%, #1e40af 45%, #2563eb 100%);
+    color: #fff;
+    box-shadow: 0 6px 24px rgba(15, 42, 91, .25);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-mark {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px; font-weight: 800; letter-spacing: .5px;
+  }
+  .topbar h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: .3px; }
+  .topbar p { margin: 4px 0 0; font-size: 12px; color: rgba(255,255,255,.75); }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; }
+  .lg { display: inline-flex; align-items: center; gap: 6px; color: rgba(255,255,255,.9); }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .dot.blue { background: #60a5fa; }
+  .dot.purple { background: #c4b5fd; }
+  .dot.orange { background: #fdba74; }
+  .dot.green { background: #86efac; }
+  .dot.red { background: #fca5a5; }
+
+  /* ---------- 工具条 ---------- */
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 26px;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    position: sticky; top: 0; z-index: 30;
+  }
+  .toolbar button {
+    border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+    font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    transition: all .15s;
+  }
+  .toolbar button:hover { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+  .toolbar button:active { transform: translateY(1px); }
+  #zoomVal { font-size: 13px; font-weight: 700; color: #1e40af; min-width: 52px; text-align: center; }
+  .hint { font-size: 12px; color: #64748b; margin-left: 10px; }
+
+  /* ---------- 视口与舞台 ---------- */
+  .viewport {
+    position: relative;
+    overflow: auto;
+    padding: 18px;
+    height: calc(100vh - 152px);
+    background:
+      radial-gradient(circle at 20% 10%, #e8effc 0%, transparent 55%),
+      radial-gradient(circle at 80% 90%, #eae9fb 0%, transparent 55%),
+      #eef2f7;
+    scrollbar-width: thin;
+  }
+  .viewport::-webkit-scrollbar { height: 12px; width: 12px; }
+  .viewport::-webkit-scrollbar-thumb { background: #c3cfe0; border-radius: 8px; border: 3px solid #eef2f7; }
+  .viewport::-webkit-scrollbar-track { background: transparent; }
+
+  .stage-wrap { position: relative; }
+  .stage {
+    position: relative;
+    width: 3040px; height: 720px;
+    transform-origin: 0 0;
+    background: #f8fafc;
+    border-radius: 18px;
+    box-shadow: 0 10px 40px rgba(15, 42, 91, .10);
+    overflow: hidden;
+  }
+
+  /* ---------- 泳道 ---------- */
+  .lane {
+    position: absolute; left: 0; width: 3040px;
+    border-radius: 14px;
+    border: 1px solid;
+  }
+  .lane1 { top: 30px; height: 200px; background: #faf7ff; border-color: #e4d6fb; }
+  .lane2 { top: 250px; height: 200px; background: #f2f7ff; border-color: #c9dcfb; }
+  .lane3 { top: 470px; height: 200px; background: #fffbf0; border-color: #f8e2b4; }
+
+  .lane-label {
+    position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+    width: 118px; font-size: 13px; font-weight: 800; line-height: 1.55;
+  }
+  .lane-label small { display: block; font-size: 10.5px; font-weight: 600; opacity: .72; margin-top: 2px; }
+  .lane1 .lane-label { color: #6d28d9; }
+  .lane2 .lane-label { color: #1d4ed8; }
+  .lane3 .lane-label { color: #b45309; }
+
+  /* ---------- SVG 连线层 ---------- */
+  #svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+  /* ---------- 主卡片 ---------- */
+  .card {
+    position: absolute;
+    width: 260px; height: 160px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid var(--c);
+    border-radius: 12px;
+    padding: 9px 12px 8px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15,23,42,.07), 0 8px 20px rgba(15,23,42,.07);
+    transition: box-shadow .18s ease, transform .18s ease, border-color .18s;
+    overflow: hidden;
+  }
+  .card:hover { box-shadow: 0 6px 22px rgba(15,23,42,.16); transform: translateY(-2px); }
+  .card.active { box-shadow: 0 0 0 3px rgba(59,130,246,.22), 0 10px 26px rgba(15,23,42,.18); }
+
+  .card.blue { --c: #3b82f6; }
+  .card.purple { --c: #8b5cf6; }
+  .card.orange { --c: #f59e0b; }
+
+  .card-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+  .num {
+    font-size: 11px; font-weight: 800; letter-spacing: .4px;
+    color: #fff; background: var(--c);
+    padding: 2px 6px; border-radius: 6px;
+  }
+  .ctitle { font-size: 13.5px; font-weight: 800; color: #0f172a; letter-spacing: .2px; }
+
+  .row { display: flex; gap: 6px; font-size: 11px; line-height: 1.5; margin-bottom: 2.5px; }
+  .row .k {
+    flex: 0 0 34px;
+    color: #94a3b8; font-weight: 700; font-size: 10px;
+    padding-top: 1px;
+  }
+  .row .v { flex: 1; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.on { color: #7c3aed; font-weight: 700; }
+  .row .v.off { color: #64748b; }
+
+  /* ---------- 分支标签 ---------- */
+  .pill {
+    position: absolute;
+    width: 220px; height: 72px;
+    border-radius: 12px;
+    border: 1.5px dashed var(--p);
+    background: var(--pb);
+    padding: 8px 11px;
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+    overflow: hidden;
+  }
+  .pill:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.14); }
+  .pill.active { box-shadow: 0 0 0 3px rgba(59,130,246,.2); }
+  .pill.red    { --p: #dc2626; --pb: #fef2f2; }
+  .pill.purple { --p: #8b5cf6; --pb: #f7f4ff; }
+  .pill.orange { --p: #ea580c; --pb: #fff7ed; }
+  .pill.warn   { --p: #d97706; --pb: #fffbeb; }
+  .pill.green  { --p: #16a34a; --pb: #f0fdf4; }
+
+  .pill-title { font-size: 11.5px; font-weight: 800; color: var(--p); margin-bottom: 3px; }
+  .pill-sub { font-size: 10px; line-height: 1.45; color: #475569; }
+
+  /* ---------- 路径文字标签 ---------- */
+  .path-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: #fff;
+    border: 1px solid #86efac;
+    color: #15803d;
+    font-size: 10.5px; font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(22,163,74,.14);
+    pointer-events: none;
+  }
+
+  /* ---------- 详情面板 ---------- */
+  .panel {
+    position: fixed;
+    right: 22px; bottom: 22px;
+    width: 400px; max-width: calc(100vw - 44px);
+    max-height: 62vh;
+    background: #fff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 18px 50px rgba(15,23,42,.25);
+    transform: translateY(140%);
+    opacity: 0;
+    transition: transform .28s cubic-bezier(.22,.9,.3,1), opacity .22s;
+    z-index: 60;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .panel.open { transform: translateY(0); opacity: 1; }
+
+  .panel-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid #eef2f7;
+    display: flex; align-items: flex-start; gap: 10px;
+    background: #fbfdff;
+  }
+  .panel-head .bar { width: 5px; border-radius: 4px; align-self: stretch; background: #3b82f6; flex: 0 0 5px; }
+  .panel-head h3 { margin: 0; font-size: 15px; font-weight: 800; color: #0f172a; }
+  .panel-head p { margin: 3px 0 0; font-size: 11.5px; color: #64748b; line-height: 1.5; }
+  .panel-close {
+    margin-left: auto; flex: 0 0 auto;
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid #e2e8f0; background: #fff; color: #64748b;
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .panel-close:hover { background: #f1f5f9; color: #0f172a; }
+
+  .panel-body { padding: 14px 16px 18px; overflow-y: auto; font-size: 12.5px; line-height: 1.75; color: #334155; }
+  .panel-body .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .panel-body .tag {
+    font-size: 10.5px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px;
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe;
+  }
+  .panel-body .tag.llm { background: #f5f3ff; color: #6d28d9; border-color: #e4d6fb; }
+  .panel-body .tag.nollm { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+  .panel-body h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 800; color: #0f172a; }
+  .panel-body p { margin: 0 0 8px; }
+  .panel-body ul { margin: 0; padding-left: 18px; }
+  .panel-body li { margin-bottom: 4px; }
+
+  @media (max-width: 720px) {
+    .viewport { height: calc(100vh - 190px); padding: 10px; }
+    .panel { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
+    .topbar { padding: 14px 16px; }
+    .toolbar { padding: 8px 16px; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">S</div>
+    <div>
+      <h1>销售滚动计划的策略匹配与应用流程</h1>
+      <p>消费端 Agent（计划助手） · 企业 AI 平台 / 策略服务 Agent · 业务人员 —— 三方泳道协同视图</p>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="lg"><i class="dot blue"></i>系统流程</span>
+    <span class="lg"><i class="dot purple"></i>Agent 交互</span>
+    <span class="lg"><i class="dot orange"></i>人工确认</span>
+    <span class="lg"><i class="dot green"></i>可继续</span>
+    <span class="lg"><i class="dot red"></i>阻断 / 失败</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="zoomOut" title="缩小">−</button>
+  <span id="zoomVal">100%</span>
+  <button id="zoomIn" title="放大">＋</button>
+  <button id="zoomFit">适应宽度</button>
+  <button id="zoomReset">100%</button>
+  <span class="hint">提示：点击卡片或分支标签查看详情；Ctrl + 滚轮缩放；横向滚动查看完整链路</span>
+</div>
+
+<div class="viewport" id="viewport">
+  <div class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage">
+      <div class="lane lane1"><span class="lane-label">消费端 Agent<small>计划助手</small></span></div>
+      <div class="lane lane2"><span class="lane-label">企业 AI 平台<small>策略服务 Agent</small></span></div>
+      <div class="lane lane3"><span class="lane-label">业务人员<small>计划编制 / 审核</small></span></div>
+      <svg id="svg" width="3040" height="720" viewBox="0 0 3040 720"></svg>
+    </div>
+  </div>
+</div>
+
+<aside class="panel" id="panel">
+  <div class="panel-head">
+    <div class="bar" id="panelBar"></div>
+    <div>
+      <h3 id="panelTitle">节点详情</h3>
+      <p id="panelSub">点击卡片查看</p>
+    </div>
+    <button class="panel-close" id="panelClose">×</button>
+  </div>
+  <div class="panel-body" id="panelBody"></div>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===================== 数据定义 ===================== */
+
+  const COLORS = {
+    blue:   { stroke: '#3b82f6', soft: '#eff6ff' },
+    purple: { stroke: '#8b5cf6', soft: '#f5f3ff' },
+    orange: { stroke: '#ea580c', soft: '#fff7ed' },
+    green:  { stroke: '#16a34a', soft: '#f0fdf4' },
+    red:    { stroke: '#dc2626', soft: '#fef2f2' },
+    warn:   { stroke: '#d97706', soft: '#fffbeb' }
+  };
+
+  /* 8 个阶段主卡片 */
+  const CARDS = [
+    {
+      id: 's1', num: '01', name: '接收请求', color: 'blue',
+      x: 190, y: 50,
+      action: '接收滚动计划调整诉求，记录上下文',
+      role: '消费端 Agent（计划助手）',
+      llm: '否',
+      output: '标准化请求对象',
+      sub: '消费端 Agent · 入口',
+      detail: [
+        '业务人员在计划助手中发起滚动计划调整诉求，消费端 Agent 记录诉求原文、当前计划版本、时间范围与发起人，形成标准化请求对象。',
+        '本阶段不做语义解析，也不做策略判断，只完成请求的接收、上下文绑定与落库，作为后续语义识别的输入。'
+      ],
+      points: [
+        '上下文绑定：当前计划版本号、调整周期、发起人身份与权限',
+        '不做任何自动改写，保持原始诉求可追溯',
+        '请求对象统一字段口径，便于平台侧消费'
+      ]
+    },
+    {
+      id: 's2', num: '02', name: '语义识别', color: 'blue',
+      x: 510, y: 270,
+      action: '解析意图，识别业务对象与约束条件',
+      role: '企业 AI 平台 / 策略服务 Agent',
+      llm: '是',
+      output: '结构化意图与参数清单',
+      sub: '企业 AI 平台 · 语义解析',
+      detail: [
+        '策略服务 Agent 调用大模型，对诉求做意图分类与实体抽取：识别涉及的区域、渠道、品类、时间周期等业务对象，以及必须满足的约束条件（如产能上限、价格底线、库存阈值）。',
+        '输出结构化意图与参数清单，并逐项标记缺失参数，供后续策略匹配与适用性核验使用。'
+      ],
+      points: [
+        '意图分类：调量 / 调结构 / 调节奏 / 新增计划项',
+        '实体抽取：区域、渠道、品类、周期、指标口径',
+        '约束识别：硬约束与软约束分开标注',
+        '缺失参数在此阶段标记，不在本阶段补全'
+      ]
+    },
+    {
+      id: 's3', num: '03', name: '策略匹配', color: 'blue',
+      x: 830, y: 270,
+      action: '检索可用策略，返回候选与匹配度',
+      role: '企业 AI 平台 / 策略服务 Agent',
+      llm: '是（匹配说明）',
+      output: '候选策略列表与优先级',
+      sub: '企业 AI 平台 · 策略库检索',
+      detail: [
+        '依据业务对象、场景标签与策略适用范围，在策略库中检索候选策略，计算匹配度并排序。',
+        '匹配结果分三种走向：唯一匹配直接进入适用性核验；多个匹配交用户选择；无匹配则提供临时决策支持或创建策略共建待办。大模型仅用于生成匹配理由与差异说明，不参与打分逻辑。'
+      ],
+      points: [
+        '检索维度：业务对象 + 场景标签 + 策略有效期 + 适用范围',
+        '排序依据：匹配度、策略优先级、最近更新时效',
+        '唯一匹配 → 进入核验；多匹配 → 用户选择；无匹配 → 临时决策支持或策略共建待办'
+      ]
+    },
+    {
+      id: 's4', num: '04', name: '适用性核验', color: 'blue',
+      x: 1150, y: 270,
+      action: '校验适用条件、权限与参数完整性',
+      role: '企业 AI 平台 / 策略服务 Agent',
+      llm: '否',
+      output: '适用性结论与校验明细',
+      sub: '企业 AI 平台 · 规则校验',
+      detail: [
+        '逐条校验候选策略的适用前提：数据口径是否一致、调用权限是否具备、策略版本是否仍在有效期、必需参数是否齐备。',
+        '输出适用性结论与校验明细。参数完整则继续执行；需要业务人员判断的，弹出人工确认；关键前提不满足的，判定不适用并提示原因。'
+      ],
+      points: [
+        '口径校验：计划口径与策略口径是否对齐',
+        '权限校验：当前用户/组织是否有调用该策略的权限',
+        '版本校验：策略是否处于生效期、是否已被新版本替代',
+        '参数校验：必需参数是否齐全，缺失项转 05 阶段'
+      ]
+    },
+    {
+      id: 's5', num: '05', name: '缺失信息补全', color: 'blue',
+      x: 1470, y: 50,
+      action: '区分自动补全项与需人工确认项',
+      role: '消费端 Agent（计划助手）',
+      llm: '是',
+      output: '补全后的参数集',
+      sub: '消费端 Agent · 参数补全',
+      detail: [
+        '将缺失参数分为两类：消费端 Agent 可自动补答的（可从会话上下文、历史计划、用户画像中恢复），以及必须由业务人员确认的。',
+        '前者由消费端 Agent 自动补答并回填，流程继续；后者生成待确认清单，交由业务人员填写或确认，确认结果回写参数集后继续执行。'
+      ],
+      points: [
+        '自动补答：会话上下文、历史计划、用户画像、组织默认口径',
+        '人工确认：口径归属、权限授予、跨部门协同等需人判断的项',
+        '补全结果全部写入参数集并留痕，不静默修改原诉求'
+      ]
+    },
+    {
+      id: 's6', num: '06', name: '业务模型取数', color: 'blue',
+      x: 1790, y: 270,
+      action: '按业务模型生成查询计划并读取事实数据',
+      role: '企业 AI 平台 / 编排引擎',
+      llm: '否（确定性编排）',
+      output: '事实数据、取数依据与数据质量状态',
+      sub: '企业 AI 平台 · 业务模型取数',
+      detail: [
+        '平台根据已确认的策略输入、业务对象、业务模型和指标模型版本，锁定数据对象、属性映射、关联关系、过滤条件与数据粒度。',
+        '编排引擎将这些声明式定义编译为统一查询计划，通过已登记的 SAP 等源系统能力只读取数，不由大模型自由拼接 SQL，也不直接写入源系统。',
+        '取数结果进行粒度、唯一性、完整性、时间范围与单位校验，并返回数据来源、模型版本、查询计划编号和限制说明。'
+      ],
+      points: [
+        '业务模型负责业务对象关系和字段映射，指标模型负责计算口径',
+        '知识模型提供术语、规则和语义约束，不替代物理取数',
+        '一次运行形成统一查询计划，结果可追溯、可核验',
+        '取数失败或关联校验失败，进入补充信息或人工核验分支'
+      ]
+    },
+    {
+      id: 's7', num: '07', name: '降级决策与策略运行', color: 'blue',
+      x: 2110, y: 270,
+      action: '评估数据能力，按可用等级执行策略计算',
+      role: '企业 AI 平台 / 策略服务 Agent',
+      llm: '否（规则计算为主）',
+      output: '分级结果与限制说明',
+      sub: '企业 AI 平台 · 降级决策与执行',
+      detail: [
+        '先根据取数校验结果判定执行等级：数据充分时完整执行；可选数据缺失时受限执行；只能判断趋势时输出方向性建议；关键数据或口径缺失时暂停执行。',
+        '在确定执行等级后，按策略规则计算建议值、差异对比和影响评估。缺失数据不使用默认值或假数据补猜，大模型仅用于结果解释。'
+      ],
+      points: [
+        '完整执行：输出具体数值建议',
+        '受限执行：输出数值建议并标注适用范围',
+        '方向性建议：输出趋势、区间或风险提示，不输出确定执行值',
+        '暂停执行：返回补充清单或查询失败原因',
+        '结果带执行等级、版本号、运行时间和数据依据'
+      ]
+    },
+    {
+      id: 's8', num: '08', name: '结果应用', color: 'orange',
+      x: 2430, y: 490,
+      action: '结果回传消费端，由业务人员确认采纳',
+      role: '业务人员',
+      llm: '否',
+      output: '采纳结论与回写留痕',
+      sub: '业务人员 · 确认与采纳',
+      detail: [
+        '运行结果返回消费端 Agent 展示，由业务人员判断是否采纳。采纳后按既定接口回写业务计划并留痕；不采纳则保留为参考记录。',
+        '平台侧不直接修改业务计划数据，所有写入动作均由业务人员的采纳行为触发。结果同时展示执行等级、数据缺口和适用边界。'
+      ],
+      points: [
+        '展示：建议值、执行等级、差异对比、限制说明、影响范围',
+        '采纳后回写业务计划，记录操作人与时间',
+        '不直接修改业务计划：未采纳结果仅作参考保留'
+      ]
+    }
+  ];
+
+  /* 分支标签 */
+  const PILLS = [
+    {
+      id: 'b-red', color: 'red', x: 850, y: 94,
+      title: '无匹配策略',
+      sub: '临时决策支持或创建策略共建待办 → 企业 AI 平台',
+      source: '03 策略匹配',
+      detail: [
+        '策略库中没有与该业务对象、场景标签匹配的生效策略。系统提示业务人员选择：走临时决策支持，或创建策略共建待办。',
+        '选择策略共建后，系统自动登记原始请求、已确认参数、缺失条件、建议方向、责任人和优先级，形成可跟踪的共建任务。本次请求不进入正式策略运行。'
+      ],
+      points: [
+        '临时决策支持：不沉淀为正式策略，结果仅作参考',
+        '策略共建：自动创建待办，登记需求、缺口、建议方向与责任信息',
+        '阻断后原请求保留，策略补齐后可重新发起'
+      ]
+    },
+    {
+      id: 'b-purple-auto', color: 'purple', x: 1170, y: 94,
+      title: '自动补答',
+      sub: '消费端 Agent 可补充的信息自动补全',
+      source: '05 缺失信息补全',
+      detail: [
+        '缺失参数属于消费端 Agent 可直接恢复的范围（会话上下文、历史计划、用户画像、组织默认口径等），由消费端 Agent 自动补答并回填，无需业务人员介入，流程继续。',
+        '补答内容会一并展示给业务人员，保留可追溯记录。'
+      ],
+      points: [
+        '补答来源：会话上下文 / 历史计划 / 用户画像 / 组织默认口径',
+        '补答结果写入参数集并标注来源',
+        '不改变用户的原始诉求，仅补齐执行所需参数'
+      ]
+    },
+    {
+      id: 'b-purple-pick', color: 'purple', x: 850, y: 534,
+      title: '多个策略匹配',
+      sub: '请用户选择适用策略',
+      source: '03 策略匹配',
+      detail: [
+        '候选策略匹配度接近或适用范围重叠，系统无法自动裁决。将候选策略列表、匹配度与差异说明推送至消费端，由用户选择适用策略后再进入适用性核验。',
+        '用户的选择结果会作为本次运行的唯一策略依据。'
+      ],
+      points: [
+        '展示内容：策略名称、匹配度、适用范围差异、最近更新',
+        '用户可选择其中一条，也可放弃本次运行',
+        '选择结果记入操作留痕，便于复盘'
+      ]
+    },
+    {
+      id: 'b-orange', color: 'orange', x: 1170, y: 534,
+      title: '人工确认',
+      sub: '需要业务人员判断，弹出人工确认',
+      source: '04 适用性核验 / 05 缺失信息补全',
+      detail: [
+        '存在必须由业务人员判断的参数或适用条件（如口径归属、权限授予、跨部门协同），消费端弹出人工确认卡片，展示待确认项与系统建议值，业务人员确认后继续。',
+        '确认动作与确认内容全部留痕，作为后续结果解释的依据。'
+      ],
+      points: [
+        '确认项：口径归属、权限授予、跨部门协同、例外放行',
+        '展示系统建议值，业务人员可采纳或改写',
+        '未确认前流程挂起，不自动推进'
+      ]
+    },
+    {
+      id: 'b-warn', color: 'warn', x: 2130, y: 534,
+      title: '数据能力降级',
+      sub: '按数据完备程度选择执行等级',
+      source: '06 业务模型取数 / 07 降级决策与策略运行',
+      detail: [
+        '取数后先判断数据能力等级。数据充分时完整执行；可选数据缺失时受限执行；只能判断趋势时输出方向性建议；关键数据或口径缺失时暂停执行。',
+        '缺口信息、执行等级和适用边界与结果一并返回，不做外推、默认填充或补猜。'
+      ],
+      points: [
+        '保留可计算结果，不中断整个运行',
+        '标注数据缺口、影响范围与结论适用边界',
+        '提示业务人员是否需要补充数据后重跑'
+      ]
+    },
+    {
+      id: 'b-green', color: 'green', x: 2740, y: 534,
+      title: '结果采纳',
+      sub: '返回消费端，由用户采纳，不直接修改业务计划',
+      source: '08 结果应用',
+      detail: [
+        '运行结果返回消费端 Agent 展示，由业务人员判断是否采纳。采纳后按既定接口回写业务计划并留痕；不采纳则保留为参考。',
+        '平台侧不直接修改业务计划数据，所有写入动作均由业务人员的采纳行为触发。'
+      ],
+      points: [
+        '结果展示：建议值、差异对比、限制说明',
+        '采纳 → 回写业务计划并记录操作人、时间',
+        '不采纳 → 保留为参考记录，可追溯'
+      ]
+    }
+  ];
+
+  /* 连线定义：points 为折线拐点，type 决定颜色与箭头 */
+  const LINKS = [
+    // 主流程
+    { pts: [[320,210],[320,240],[640,240],[640,270]], type: 'blue' },     // 01 → 02
+    { pts: [[770,350],[830,350]],                    type: 'blue' },     // 02 → 03
+    { pts: [[1090,350],[1150,350]],                  type: 'blue' },     // 03 → 04
+    { pts: [[1280,270],[1280,240],[1600,240],[1600,210]], type: 'blue' },// 04 → 05
+    { pts: [[1730,130],[1920,130],[1920,270]],       type: 'blue' },     // 05 → 06
+    { pts: [[2050,350],[2110,350]], type: 'blue' },     // 06 → 07
+     { pts: [[2370,350],[2400,350],[2400,570],[2430,570]], type: 'blue' },// 07 → 08
+
+    // 绿色：参数完整，继续执行（04 → 06）
+    { pts: [[1410,350],[1790,350]], type: 'green', label: '参数完整，继续执行' },
+
+    // 红色：无匹配策略（03 → 分支）
+    { pts: [[960,166],[960,270]], type: 'red' },
+
+    // 紫色：多个策略匹配，请用户选择（03 → 分支）
+    { pts: [[960,430],[960,534]], type: 'purple' },
+
+    // 紫色：自动补答（05 → 分支，向左）
+    { pts: [[1470,130],[1390,130]], type: 'purple' },
+
+    // 橙色：人工确认（04 → 分支）
+    { pts: [[1280,430],[1280,534]], type: 'orange' },
+
+    // 橙色：数据能力降级（07 → 分支）
+    { pts: [[2240,430],[2240,534]], type: 'warn' },
+
+    // 绿色：结果采纳（08 → 分支）
+    { pts: [[2690,570],[2740,570]], type: 'green' }
+  ];
+
+  /* ===================== 渲染 ===================== */
+
+  const stage = document.getElementById('stage');
+  const svg = document.getElementById('svg');
+
+  /* ---- 绘制连线 ---- */
+  function roundedPath(pts, r) {
+    r = r || 10;
+    if (pts.length === 2) {
+      return 'M ' + pts[0][0] + ' ' + pts[0][1] + ' L ' + pts[1][0] + ' ' + pts[1][1];
+    }
+    function norm(dx, dy) {
+      const len = Math.hypot(dx, dy) || 1;
+      return [dx / len, dy / len];
+    }
+    let d = 'M ' + pts[0][0] + ' ' + pts[0][1];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+      const v1 = norm(p0[0] - p1[0], p0[1] - p1[1]);
+      const v2 = norm(p2[0] - p1[0], p2[1] - p1[1]);
+      const r1 = Math.min(r, Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) / 2);
+      const r2 = Math.min(r, Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2);
+      const a = [p1[0] + v1[0] * r1, p1[1] + v1[1] * r1];
+      const b = [p1[0] + v2[0] * r2, p1[1] + v2[1] * r2];
+      d += ' L ' + a[0] + ' ' + a[1] + ' Q ' + p1[0] + ' ' + p1[1] + ' ' + b[0] + ' ' + b[1];
+    }
+    const last = pts[pts.length - 1];
+    d += ' L ' + last[0] + ' ' + last[1];
+    return d;
+  }
+
+  function drawLinks() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const defs = document.createElementNS(ns, 'defs');
+
+    Object.keys(COLORS).forEach(function (key) {
+      const marker = document.createElementNS(ns, 'marker');
+      marker.setAttribute('id', 'arrow-' + key);
+      marker.setAttribute('markerWidth', '10');
+      marker.setAttribute('markerHeight', '10');
+      marker.setAttribute('refX', '9');
+      marker.setAttribute('refY', '5');
+      marker.setAttribute('orient', 'auto');
+      marker.setAttribute('markerUnits', 'userSpaceOnUse');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      p.setAttribute('fill', COLORS[key].stroke);
+      marker.appendChild(p);
+      defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+
+    LINKS.forEach(function (link) {
+      const c = COLORS[link.type] || COLORS.blue;
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', roundedPath(link.pts, 12));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', c.stroke);
+      path.setAttribute('stroke-width', link.type === 'blue' ? '2.4' : '2');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('marker-end', 'url(#arrow-' + link.type + ')');
+      if (link.type === 'purple' || link.type === 'orange' || link.type === 'warn') {
+        path.setAttribute('stroke-dasharray', '7 5');
+      }
+      path.setAttribute('opacity', '0.92');
+      svg.appendChild(path);
+
+      /* 路径文字标签 */
+      if (link.label) {
+        const mid = link.pts[Math.floor((link.pts.length - 1) / 2)];
+        const next = link.pts[Math.floor((link.pts.length - 1) / 2) + 1];
+        const cx = (mid[0] + next[0]) / 2;
+        const cy = (mid[1] + next[1]) / 2;
+        const el = document.createElement('div');
+        el.className = 'path-label';
+        el.textContent = link.label;
+        el.style.left = cx + 'px';
+        el.style.top = cy + 'px';
+        stage.appendChild(el);
+      }
+    });
+  }
+
+  /* ---- 绘制卡片 ---- */
+  function renderCards() {
+    CARDS.forEach(function (c) {
+      const el = document.createElement('div');
+      el.className = 'card ' + c.color;
+      el.style.left = c.x + 'px';
+      el.style.top = c.y + 'px';
+      el.dataset.id = c.id;
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.innerHTML =
+        '<div class="card-head"><span class="num">' + c.num + '</span><span class="ctitle">' + c.name + '</span></div>' +
+        '<div class="row"><span class="k">动作</span><span class="v" title="' + c.action + '">' + c.action + '</span></div>' +
+        '<div class="row"><span class="k">角色</span><span class="v" title="' + c.role + '">' + c.role + '</span></div>' +
+        '<div class="row"><span class="k">大模型</span><span class="v ' + (c.llm.indexOf('否') === 0 ? 'off' : 'on') + '">' + c.llm + '</span></div>' +
+        '<div class="row"><span class="k">输出</span><span class="v" title="' + c.output + '">' + c.output + '</span></div>';
+
+      el.addEventListener('click', function () { openCard(c, el); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard(c, el); }
+      });
+
+      stage.appendChild(el);
+    });
+  }
+
+  /* ---- 绘制分支标签 ---- */
+  function renderPills() {
+    PILLS.forEach(function (p) {
+      const el = document.createElement('div');
+      el.className = 'pill ' + p.color;
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
+      el.dataset.id = p.id;
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.innerHTML = '<div class="pill-title">' + p.title + '</div><div class="pill-sub">' + p.sub + '</div>';
+      el.addEventListener('click', function () { openPill(p, el); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPill(p, el); }
+      });
+      stage.appendChild(el);
+    });
+  }
+
+  /* ===================== 详情面板 ===================== */
+
+  const panel = document.getElementById('panel');
+  const panelBar = document.getElementById('panelBar');
+  const panelTitle = document.getElementById('panelTitle');
+  const panelSub = document.getElementById('panelSub');
+  const panelBody = document.getElementById('panelBody');
+  let activeEl = null;
+
+  function clearActive() {
+    if (activeEl) activeEl.classList.remove('active');
+  }
+
+  function openCard(c, el) {
+    clearActive();
+    activeEl = el;
+    el.classList.add('active');
+
+    panelBar.style.background = COLORS[c.color] ? COLORS[c.color].stroke : '#3b82f6';
+    panelTitle.textContent = c.num + ' · ' + c.name;
+    panelSub.textContent = c.sub;
+
+    let html = '';
+    html += '<div class="meta">';
+    html += '<span class="tag">负责角色：' + c.role + '</span>';
+    html += '<span class="tag ' + (c.llm.indexOf('否') === 0 ? 'nollm' : 'llm') + '">大模型：' + c.llm + '</span>';
+    html += '</div>';
+
+    html += '<h4>主要动作</h4><p>' + c.action + '</p>';
+    html += '<h4>主要输出</h4><p>' + c.output + '</p>';
+
+    html += '<h4>流程说明</h4>';
+    c.detail.forEach(function (d) { html += '<p>' + d + '</p>'; });
+
+    if (c.points && c.points.length) {
+      html += '<h4>关键要点</h4><ul>';
+      c.points.forEach(function (p) { html += '<li>' + p + '</li>'; });
+      html += '</ul>';
+    }
+
+    panelBody.innerHTML = html;
+    panel.classList.add('open');
+  }
+
+  function openPill(p, el) {
+    clearActive();
+    activeEl = el;
+    el.classList.add('active');
+
+    const c = COLORS[p.color] || COLORS.purple;
+    panelBar.style.background = c.stroke;
+    panelTitle.textContent = p.title;
+    panelSub.textContent = '分支判断 · 来源于 ' + p.source;
+
+    let html = '';
+    html += '<div class="meta"><span class="tag" style="background:' + c.soft + ';color:' + c.stroke + ';border-color:' + c.stroke + '33">' + p.sub + '</span></div>';
+    html += '<h4>分支说明</h4>';
+    p.detail.forEach(function (d) { html += '<p>' + d + '</p>'; });
+
+    if (p.points && p.points.length) {
+      html += '<h4>处理方式</h4><ul>';
+      p.points.forEach(function (pt) { html += '<li>' + pt + '</li>'; });
+      html += '</ul>';
+    }
+
+    panelBody.innerHTML = html;
+    panel.classList.add('open');
+  }
+
+  document.getElementById('panelClose').addEventListener('click', function () {
+    panel.classList.remove('open');
+    clearActive();
+  });
+
+  /* ===================== 缩放与平移 ===================== */
+
+  const STAGE_W = 3040;
+  const STAGE_H = 720;
+  const viewport = document.getElementById('viewport');
+  const stageWrap = document.getElementById('stageWrap');
+  const zoomVal = document.getElementById('zoomVal');
+
+  let scale = 1;
+  const MIN_SCALE = 0.35;
+  const MAX_SCALE = 2;
+
+  function applyTransform() {
+    stage.style.transform = 'scale(' + scale + ')';
+    stageWrap.style.width = (STAGE_W * scale) + 'px';
+    stageWrap.style.height = (STAGE_H * scale) + 'px';
+    zoomVal.textContent = Math.round(scale * 100) + '%';
+  }
+
+  function setScale(next) {
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
+    applyTransform();
+  }
+
+  function fitWidth() {
+    const w = viewport.clientWidth - 36;
+    setScale(w / STAGE_W);
+  }
+
+  document.getElementById('zoomIn').addEventListener('click', function () { setScale(scale + 0.1); });
+  document.getElementById('zoomOut').addEventListener('click', function () { setScale(scale - 0.1); });
+  document.getElementById('zoomFit').addEventListener('click', fitWidth);
+  document.getElementById('zoomReset').addEventListener('click', function () { setScale(1); });
+
+  /* Ctrl + 滚轮缩放 */
+  viewport.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.08 : 0.08;
+    const rect = viewport.getBoundingClientRect();
+    const mx = e.clientX - rect.left + viewport.scrollLeft;
+    const my = e.clientY - rect.top + viewport.scrollTop;
+
+    const prev = scale;
+    setScale(scale + delta);
+    const ratio = scale / prev;
+    viewport.scrollLeft = mx * ratio - (e.clientX - rect.left);
+    viewport.scrollTop = my * ratio - (e.clientY - rect.top);
+  }, { passive: false });
+
+  /* 拖拽平移（按住空白区域拖动） */
+  let dragging = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
+
+  viewport.addEventListener('mousedown', function (e) {
+    if (e.target.closest('.card') || e.target.closest('.pill')) return;
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    scrollL = viewport.scrollLeft;
+    scrollT = viewport.scrollTop;
+    viewport.style.cursor = 'grabbing';
+    viewport.style.userSelect = 'none';
+  });
+
+  window.addEventListener('mousemove', function (e) {
+    if (!dragging) return;
+    viewport.scrollLeft = scrollL - (e.clientX - startX);
+    viewport.scrollTop = scrollT - (e.clientY - startY);
+  });
+
+  window.addEventListener('mouseup', function () {
+    if (!dragging) return;
+    dragging = false;
+    viewport.style.cursor = '';
+    viewport.style.userSelect = '';
+  });
+
+  /* ===================== 初始化 ===================== */
+
+  drawLinks();
+  renderCards();
+  renderPills();
+
+  /* 初次进入：适应宽度（不小于 0.5，避免卡片过小） */
+  (function initScale() {
+    const w = viewport.clientWidth - 36;
+    scale = Math.max(0.5, Math.min(1, w / STAGE_W));
+    applyTransform();
+  })();
+
+  window.addEventListener('resize', function () {
+    /* 保持当前缩放，仅重新计算布局尺寸 */
+    applyTransform();
+  });
+
+  /* Esc 关闭详情 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      panel.classList.remove('open');
+      clearActive();
+    }
+  });
+
+})();
+</script>
+
+</body>
+</html>
+
+

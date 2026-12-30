@@ -1,0 +1,13 @@
+*{box-sizing:border-box}body{margin:auto;padding:24px clamp(16px,4vw,66px);max-width:1560px;background:#f3f7fd;color:#192e4e;font:14px/1.65 "Microsoft YaHei",system-ui}
+header,.row,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 16px}
+main section{padding:22px;border-radius:17px;background:white;border:1px solid #dde6f3;box-shadow:0 6px 24px #1a467006;margin:18px auto}
+main article,main details{padding:14px 16px;border:1px solid #dce6f5;border-radius:12px;margin:10px 0;overflow-wrap:anywhere}main p,small{color:#597190;margin:6px 0}summary,button,label{cursor:pointer}main summary{font-weight:600}
+button,input,select{background:white;border-radius:9px;border:1px solid #cfdcf1;color:#214374;font:inherit;padding:8px 13px;max-width:100%}
+button:hover,button.chosen{border-color:#2159df;background:#edf4ff;color:#1749bc}button.primary{background:#2158df;color:white;border-color:#2158df}button:disabled{opacity:.6}
+.canvas,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px}.canvas{padding:20px;background:radial-gradient(#ccd9ee 1px,transparent 1px) 0 0/18px 18px,#f5f9ff;border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.canvas button{font-weight:600;text-align:left}.canvas small{display:block;font-weight:400}.grid article{margin:0}.row,.tabs{margin:12px 0}
+#notice:not(:empty){position:sticky;top:4px;z-index:2;background:#e6f0ff;padding:10px 15px;border-radius:10px;color:#164795}.error,#notice.error{color:#ac3720}
+main label{display:block;padding:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}main input[type=checkbox]{margin-right:12px}
+@media(max-width:1050px){.canvas{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.canvas{grid-template-columns:1fr}}
+
+.canvas{position:relative;gap:26px;padding:26px}.canvas svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.canvas button{overflow-wrap:anywhere}.canvas button.chosen{box-shadow:0 0 0 3px #2158df22}

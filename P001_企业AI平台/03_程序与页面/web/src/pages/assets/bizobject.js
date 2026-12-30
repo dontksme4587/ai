@@ -92,6 +92,7 @@
   function num(attr) { return (attr.mappings || []).length; }
   function covered(o) { return (o.attrs || []).filter((a) => num(a)).length; }
   function mappingStatus(o) {
+    if (o.attr_count != null) return !o.attr_count || !o.mapped_attr_count ? 'none' : o.mapped_attr_count === o.attr_count ? 'complete' : 'partial';
     const n = (o.attrs || []).length;
     if (!n) return 'none';
     return covered(o) === n ? 'complete' : 'partial';
@@ -156,6 +157,7 @@
 
   /* ---------- 主装载 ---------- */
   async function loadAll() {
+    $('newObjBtn').disabled=true;
     showAlert(null);
     showNotice('');
     let healthOk = true;
@@ -178,11 +180,12 @@
       objects = []; groups = []; catalog = { objects: [] };
     }
     paint();
+    $('newObjBtn').disabled=false;
   }
 
   /* ---------- 首页渲染 ---------- */
   function matchFilters(o) {
-    if (groupFilter >= 0 && o.group_id !== groupFilter) return false;
+    if (groupFilter !== -1 && o.group_id !== groupFilter) return false;
     const q = filters.query.trim().toLowerCase();
     if (q && [o.name, ...(o.attribute_names || [])].join(' ').toLowerCase().indexOf(q) < 0) return false;
     if (filters.state !== '全部状态' && o.status_label !== filters.state) return false;
@@ -241,6 +244,7 @@
         (o.mapped_attr_count || 0) + ' / ' + (o.attr_count || 0) + '</p>' +
         '<footer><button class="link" onclick="openDetail(\'' + o.id + '\',1)">映射与来源</button>' +
         '<button class="link" onclick="openDetail(\'' + o.id + '\',2)">血缘</button>' +
+        '<a class="link" target="_blank" rel="noopener" onclick="event.stopPropagation()" href="/知识库.html?type=business&asset=' + encodeURIComponent(o.id) + '">知识引用</a>' + '<button type="button" class="link danger" data-id="' + esc(o.id) + '" onclick="event.stopPropagation();deleteAsset(\'biz\',this.dataset.id)">删除</button>' +
         '<span class="push muted">' + esc(sys || '—') + '</span></footer></article>';
     }).join('');
   }
@@ -294,8 +298,9 @@
     $('messages').replaceChildren(...homeAI.items); $('say').value = homeAI.text; $('say').placeholder = homeAI.placeholder;
     homeAI = null;
   }
-  function quit() {
-    if (dirty && !confirm('放弃尚未保存的调整？')) return;
+  async function quit() {
+    if (saving) return;
+    if (dirty && !await BrainDialog.ask('放弃尚未保存的调整？')) return;
     dirty = false; drawer.classList.remove('full'); detachAssistant(); drawer.close();
   }
 
@@ -306,6 +311,12 @@
     try {
       d = await api('/objects/' + encodeURIComponent(id));
     } catch (e) { showAlert(e); return; }
+    displayDetail(d, tab);
+  }
+
+  function displayDetail(d, tab) {
+    detailId = d.object.id;
+    detailTab = tab || 0;
     detailData = d;
     const def = d.definition || {};
     cur = {
@@ -352,14 +363,26 @@
       (o.published_version_no || cur.published_version_no || '?') + ' 保持不变' : '';
     panel(cur.name,
       '<div class="bar">' + statusTag({ status: cur.status, status_label: statusLabel }) + '<small>' + esc(originLabel) + ' · v' +
-      (o && o.latest_version_no || 1) + '　' + esc(groupName(cur.groupId)) + esc(bpNote) + '</small><span class="push minor" id="tot"></span></div>' +
+      (o && o.latest_version_no || 1) + '　' + esc(groupName(cur.groupId)) + esc(bpNote) + '</small>' +
+      (cur.id?'<a class="link" target="_blank" rel="noopener" href="/知识库.html?type=business&asset='+encodeURIComponent(cur.id)+'">知识引用</a>':'')+'<span class="push minor" id="tot"></span></div>' +
       '<section class="bar tabs">' + ['属性', '映射与来源', '血缘与影响', '版本', '数据预览'].map((x, i) =>
         '<button class="' + (detailTab === i ? 'sel' : '') + '" onclick="show(' + i + ')">' + x + '</button>').join('') + '</section>' +
+      '<div class="bar"><button id="viewBizSample" type="button">查看实例</button>' +
+      (editing?'<label>对象名称 <input id="bizName" maxlength="45" value="'+esc(cur.name)+'"></label>':'')+
+      '<small id="identityLink"></small></div>' +
       '<div id="work"></div><div class="bottom" id="bottom"></div>');
+    $('viewBizSample').onclick=()=>ModelSamples.view('business',assembleDefinition());
+    if(editing)$('bizName').oninput=ev=>{cur.name=ev.target.value;change();foot();};
     update();
   }
 
   function foot() {
+    const link=$('identityLink');
+    if(link) {
+      const ids=cur.attrs.filter(a=>a.key);
+      link.textContent=cur.objects.length<2?(ids.length?'身份标识 · '+ids.map(a=>a.name).join(' + ')+'（可在属性页调整）':''):!ids.length?'请在属性页勾选身份标识，用于匹配多个数据对象。':
+        '按身份标识匹配 · '+cur.objects.map(o=>o.name+'（'+ids.map(a=>mapOf(a,o.object_id)?.attr_name||'未映射').join(' + ')+'）').join(' → ');
+    }
     const tot = $('tot');
     if (tot) tot.textContent = '已映射 ' + covered(cur) + ' / ' + cur.attrs.length + ' 个属性';
     const bottom = $('bottom');
@@ -370,26 +393,21 @@
     const latest = o.latest_version_no || cur.latest_version_no || cur.draft_version_no || pub || 1;
     let note;
     if (cur.status === 'disabled') {
-      note = '已停用，仅供查看';
+      note = editing ? '保存生成新草稿，重新发布后生效' : '已停用，可编辑为新草稿';
     } else if (cur.status === 'published') {
-      // 已发布视图上直接改矩阵/映射/管理来源（未先点编辑新版）：同样明确提示保存为新草稿，不改原发布版
-      note = dirty
-        ? '修改中：保存将生成新草稿 v' + (pub + 1) + '，已发布版本 v' + pub + ' 保持不变'
-        : '已发布 v' + pub + ' 生效中；修改内容将保存为新草稿，已发布版本保持不变';
+      note = '启用中 · 只读，停用后可编辑';
     } else if (bp) {
       note = dirty
         ? '修改中：保存将生成新草稿 v' + (pub + 1) + '，已发布版本 v' + pub + ' 保持不变'
         : '已发布 v' + pub + ' 生效中；修改内容将保存为新草稿，已发布版本保持不变';
     } else {
-      note = dirty ? '草稿未保存' : '仅本页临时保存 · 刷新恢复服务端版本';
+      note = dirty ? '草稿未保存' : '草稿已保存';
     }
     let html = '<small>' + esc(note) + '</small><span class="push"></span>';
-    if (cur.status === 'disabled') {
-      /* 仅只读提示 */
-    } else if (editing) {
-      html += '<button class="primary" onclick="save()">保存草稿</button>';
-    } else {
-      html += '<button onclick="editVersion()">编辑新版</button>';
+    if (editing) {
+      html += '<button class="primary" onclick="save()">校验并保存草稿</button>';
+    } else if(cur.status==='disabled'){
+      html += '<button class="primary" onclick="editVersion()">编辑</button>';
     }
     if (cur.status === 'draft') html += '<button onclick="publish()">发布</button>';
     if (cur.status === 'published' && !editing) html += '<button onclick="disableObj()">停用</button>';
@@ -402,7 +420,7 @@
     if (!w) return;
     if (detailTab === 1) { mappingView(); return; }
     if (detailTab === 0) { renderAttrs(w);
-      if(cur.objects.length){
+      if(editing && cur.objects.length){
        const sub=document.createElement('details')
        sub.className='visit9';sub.innerHTML='<summary>缺少来源属性？维护数据对象</summary>'
        for(let o of cur.objects){
@@ -410,10 +428,10 @@
         b.onclick=()=>visitObject9(false,o.object_id,async()=>{
          let next=await apiSource9(o.object_id)
          if(!next||next===o.version_no)return
-         if(confirm(o.name+' 已发布 v'+next+'，将当前业务对象草稿的来源升级并核对映射？')){
+         if(await BrainDialog.ask(o.name+' 已发布 v'+next+'，将当前业务对象草稿的来源升级并核对映射？')){
           await loadAll()
           const d=await fetch('/api/v2/objects/'+encodeURIComponent(o.object_id)).then(r=>r.json())
-          if(d.working_version.version_no!==next)return alert('存在未发布的更新，请先核对来源版本')
+          if(d.working_version.version_no!==next)return BrainDialog.notice('存在未发布的更新，请先核对来源版本')
           const names=d.definition.attributes.map(a=>a.name)
           o.version_no=next
           for(let a of cur.attrs){
@@ -436,11 +454,11 @@
   /* ---------- 属性页签 ---------- */
   function renderAttrs(w) {
     const cats = [...new Set(cur.attrs.map((a) => a.cat))];
-    let html = '<div class="bar"><b>业务属性</b><small>身份、适用范围和展示分别管理</small>' +
+    let html = '<div class="bar"><b>业务属性</b><small>身份标识用于唯一识别一条业务记录，可勾选多项组成联合标识。发布前至少选一项。</small>' +
       (editing ? '<button class="push" onclick="addAttr()">＋ 添加属性</button>' : '') + '</div>';
     if (cur.origin === 'ai_reverse') html += '<p class="sub">AI 反向创建由策略共建发起，本阶段未接入；当前仅展示人工维护的草稿。</p>';
     cats.forEach((c) => {
-      html += '<details open><summary><b>' + esc(c) + '</b>　' + cur.attrs.filter((a) => a.cat === c).length + '</summary>' +
+      html += '<details open><summary><b>' + esc(c) + '</b>（' + cur.attrs.filter((a) => a.cat === c).length + ' 个属性）</summary>' +
         '<div class="table"><table><tr><th>属性</th><th>身份标识</th><th>适用范围</th><th>显示</th><th>来源</th></tr>' +
         cur.attrs.map((a, i) => a.cat !== c ? '' :
           '<tr><td>' + esc(a.name) + '</td>' +
@@ -499,11 +517,11 @@
     return '<small class="scope-hint" data-scope-hint="' + i + '">' + text + '</small>';
   }
 
-  function addAttr() {
-    const n = prompt('属性名称'); if (!n) return;
+  async function addAttr() {
+    const n = await BrainDialog.input('属性名称'); if (!n) return;
     const name = n.trim();
     if (!name || cur.attrs.some((a) => a.name === name)) return;
-    const cat = prompt('属性分组', '基本属性');
+    const cat = await BrainDialog.input('属性分组', '基本属性'); if (cat == null) return;
     cur.attrs.push({ aid: null, name, cat: cat || '基本属性', scope: '待确认', scope_manual: false, scope_mode: 'auto', key: false, show: true, mappings: [] });
     change(); update();
   }
@@ -519,7 +537,7 @@
       '<div class="bar"><div class="seg">' + ['关系图', '映射矩阵'].map((x, j) =>
         '<button class="' + ((mode === 2) === !!j ? 'sel' : '') + '" onclick="switchMode(' + (j ? 2 : (lastLevel || 0)) + ')">' + x + '</button>').join('') +
         '</div>' + (mode !== 2 ? '<label class="toggle"><input type="checkbox" role="switch" aria-label="属性级展开" ' + (mode === 1 ? 'checked' : '') + ' onchange="switchMode(this.checked?1:0)">属性级展开</label>' : '') +
-        '<button onclick="manage()" ' + (cur.status === 'disabled' ? 'disabled' : '') + '>管理来源</button><span class="push"></span>' +
+        '<button onclick="manage()" ' + (!editing ? 'disabled' : '') + '>管理来源</button><span class="push"></span>' +
         (mode !== 2 ? '<button aria-label="缩小" onclick="zoom(-.1)">−</button><small id="percent"></small><button aria-label="放大" onclick="zoom(.1)">＋</button>' : '') +
         '<button onclick="resetGraph();mappingView()">还原</button><button onclick="toggleFull()">' + (full ? '退出全屏' : '全屏') + '</button></div>' +
       '<div class="bar" style="margin-top:10px"><select id="sel" aria-label="选择来源"><option value="-1">全部来源</option>' +
@@ -560,7 +578,7 @@
           .toLowerCase().indexOf(search.trim().toLowerCase()) >= 0;
       });
       $('stats').textContent = '显示 ' + filtered.length + ' / ' + A.length + ' 个属性 · ' + O.length + ' / ' + O.length + ' 个来源 · ' +
-        (cur.status === 'disabled' ? '只读' : '选择单元格调整映射，空白表示未映射');
+        (!editing ? '只读' : '选择单元格调整映射，空白表示未映射');
       r.innerHTML = '<div class="table"><table><tr><th>业务属性</th>' +
         O.map((o) => '<th>' + esc(o.name) + '</th>').join('') + '</tr>' +
         filtered.map((j) => {
@@ -570,7 +588,7 @@
               const m = mapOf(a, o.object_id);
               const opts = ['<option value="">—</option>'].concat(attrNamesOf(o.object_id).map((x) =>
                 '<option ' + (m && m.attr_name === x ? 'selected' : '') + '>' + esc(x) + '</option>'));
-              return '<td><select ' + (cur.status === 'disabled' ? 'disabled' : '') + ' class="' + (m ? 'filled' : '') +
+              return '<td><select ' + (!editing ? 'disabled' : '') + ' class="' + (m ? 'filled' : '') +
                 '" aria-label="' + esc(a.name + ' ' + o.name) + '" onchange="setMap(' + j + ',\'' + o.object_id + '\',this)">' + opts.join('') + '</select></td>';
             }).join('') + '</tr>';
         }).join('') + '</table></div>';
@@ -721,7 +739,7 @@
       box.insertAdjacentHTML('beforeend', '<div id="scopeRefs"></div>');
       host = box.querySelector('#scopeRefs');
     }
-    const disabled = cur.status === 'disabled';
+    const disabled = !editing;
     const rows = [];
     cur.attrs.forEach((a, j) => {
       (a.mappings || []).forEach((m) => {
@@ -812,7 +830,9 @@
           });
         }
       });
-      cur.objects = catalog.objects.filter((c) => ids.includes(c.id)).map((c) => ({ object_id: c.id, name: c.name, version_no: c.version_no }));
+      const kept=cur.objects.filter(o=>ids.includes(o.object_id));
+      const added=catalog.objects.filter(c=>ids.includes(c.id) && !kept.some(o=>o.object_id===c.id));
+      cur.objects=kept.concat(added.map(c=>({object_id:c.id,name:c.name,version_no:c.version_no})));
       cur.attrs.forEach((a) => recomputeAttrScope(a));
       change(); resetGraph(); mode = 0; update();
     };
@@ -851,12 +871,12 @@
   }
 
   function renderPreview(w) {
-    const pv = cur.preview || detailData.preview || null;
+    const pv = cur.preview || detailData?.preview || null;
     if (!pv || !(pv.sources || []).length) {
-      w.innerHTML = '<small>分来源展示映射样例，不执行实体归并。仅显示可见属性。</small><p class="sub">暂无预览样例。</p>';
+      w.innerHTML = '<small>SAP 按完整关联关系一次取样，校验业务对象整体身份。</small><p class="sub">点击上方“查看实例”临时取样。</p>';
       return;
     }
-    let html = '<small>分来源展示映射样例，不执行实体归并。仅显示可见（show=true）且已映射的属性。</small>';
+    let html = '<small>下方仅展示映射说明。点击“查看实例”按当前关联关系校验业务对象。</small>';
     pv.sources.forEach((s) => {
       html += '<div class="box"><b>' + esc(s.name) + '</b><div class="table"><table><tr><th>属性</th><th>来源属性</th><th>来源样例</th></tr>' +
         (s.rows || []).map((r) => '<tr><td>' + esc(r.attr_name) + '</td><td>' + esc(r.source_attr) + '</td><td>' + esc((r.values || []).slice(0, 8).join('、')) + '</td></tr>').join('') +
@@ -896,6 +916,9 @@
   function renderValidation(v) {
     if (!v) return '<p class="muted-list">暂无校验结果。</p>';
     let html = '<div class="vfeedback">';
+    if(v.sample_check?.warning)html+='<p class="warn">⚠ '+esc(v.sample_check.warning)+'</p>';
+    else if(v.sample_check?.passed)html+='<p>样本校验通过 · '+esc(v.sample_check.checked_at)+'</p>' +
+      v.sample_check.notes.map(line=>'<small>'+esc(line)+'</small>').join('<br>');
     (v.checks || []).forEach((c) => {
       const lv = c.status || c.level || 'pass';
       html += '<div class="vcheck ' + lv + '"><span class="vico">' + (lv === 'pass' ? '✓' : lv === 'warn' ? '!' : '×') + '</span>' +
@@ -921,56 +944,119 @@
       box = $('problem');
     }
     box.innerHTML = html;
+    box.scrollIntoView({block:'center'});
   }
 
+  function applyResult(res) {
+    const obj = res.object;
+    const index = objects.findIndex(o => o.id === obj.id);
+    if (index < 0) objects.unshift(obj);
+    else objects[index] = obj;
+    paint();
+    displayDetail(res, detailTab);
+  }
+
+  let saving = false;
+  function duplicate(name,id){
+    const key=name.trim().toLowerCase();
+    return objects.some(o=>o.id!==id && o.name.trim().toLowerCase()===key);
+  }
   async function save() {
-    if (!cur.name.trim()) { showProblem('<div class="check">对象名称必填。</div>'); return; }
-    const def = assembleDefinition();
-    try {
-      let res;
-      if (detailId) res = await api('/objects/' + encodeURIComponent(detailId), { method: 'PUT', body: def });
-      else res = await api('/objects', { method: 'POST', body: def });
-      detailData = res;
-      const obj = res.object || {};
-      await openDetail(cur.id || obj.id, detailTab);
-      const bp = obj.based_on_published || obj.published_version_no;
-      if (obj.status === 'draft' && bp) {
-        showNotice('已保存为新草稿 v' + (obj.draft_version_no || '?') + '；已发布版本 v' +
-          (obj.published_version_no || '?') + ' 保持不变');
-      } else {
-        showNotice('已保存草稿「' + cur.name + '」');
-      }
-    } catch (e) {
-      if (e.details && e.details.validation) {
-        showProblem('<div class="check">校验未通过，请按以下原因补齐：</div>' + renderValidation(e.details.validation));
-      } else { showAlert(e); }
+    if(!editing || cur.status==='published')return;
+    if(duplicate(cur.name,detailId)){
+      showProblem('<div class="check">业务对象名称已存在，请更换名称。</div>');
+      $('bizName')?.focus();return false;
     }
+    if (!cur.name.trim()) { showProblem('<div class="check">对象名称必填。</div>'); return; }
+    if (saving) return;
+    saving = true;
+    if($('bizName'))$('bizName').disabled=true;
+    const def = assembleDefinition();
+    const bottom = $('bottom');
+    bottom.querySelectorAll('button').forEach(b => b.disabled = true);
+    bottom.querySelector('small').textContent = '正在校验并保存…';
+    $('work').inert = true;
+    try {
+      const res = detailId
+        ? await api('/objects/' + encodeURIComponent(detailId), {method:'PUT', body:def})
+        : await api('/objects', {method:'POST', body:def});
+      applyResult(res);
+      showNotice('已保存草稿「' + res.object.name + '」' + (res.validation?.sample_check?.warning ? ' · ⚠ '+res.validation.sample_check.warning : ''));
+      return true;
+    } catch (e) {
+      foot();
+      showProblem(e.details?.validation ? renderValidation(e.details.validation) :
+        '<div class="check">' + esc(e.message || '保存失败，请重试。') + '</div>');
+      return false;
+    } finally {
+      saving = false;
+      if($('bizName'))$('bizName').disabled=false;
+      if ($('work')) $('work').inert = false;
+    }
+  }
+
+  function actionDialog(title, content, label, submit) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'biz-action';
+    dlg.setAttribute('aria-label', title);
+    dlg.innerHTML = '<form><h2>' + esc(title) + '</h2>' + content +
+      '<div role="alert"></div><div class="bar"><button type="button" class="push">取消</button>' +
+      '<button type="submit" class="primary">' + esc(label) + '</button></div></form>';
+    document.body.append(dlg);
+    dlg.onclose = () => dlg.remove();
+    dlg.querySelector('button').onclick = () => dlg.close();
+    let busy = false;
+    dlg.oncancel = e => { if (busy) e.preventDefault(); };
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      if (busy) return;
+      busy = true;
+      dlg.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        await submit(dlg);
+        dlg.close();
+      } catch (err) {
+        const msg = dlg.querySelector('[role=alert]');
+        if (err.details?.validation) msg.innerHTML = renderValidation(err.details.validation);
+        else msg.textContent = err.message || '操作失败，请重试。';
+      } finally {
+        busy = false;
+        dlg.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    };
+    dlg.showModal();
   }
 
   async function publish() {
-    let v;
-    try {
-      v = await api('/objects/validate', { method: 'POST', body: { definition: assembleDefinition() } });
-    } catch (e) {
-      if (e.details && e.details.validation) { showProblem('<div class="check">发布前校验未通过：</div>' + renderValidation(e.details.validation)); return; }
-      showAlert(e); return;
+    if(cur.status!=='draft')return;
+    if(duplicate(cur.name,detailId))return BrainDialog.notice('业务对象名称已存在，请更换名称。');
+    if (saving) return;
+    const keys = cur.attrs.filter(a => a.key).map(a => a.name);
+    if (!keys.length) {
+      show(0);
+      $('bottom').querySelector('small').textContent = '请先勾选身份标识，可选择多个属性。';
+      $('work').querySelector('[data-key]')?.focus();
+      return;
     }
-    if (!confirm('确认发布「' + cur.name + '」？映射不完整时只用于定义。')) return;
-    try {
-      const res = await api('/objects/' + encodeURIComponent(detailId) + '/publish', { method: 'POST' });
-      detailData = res; await openDetail(cur.id, detailTab);
-      showNotice('已发布「' + cur.name + '」');
-    } catch (e) {
-      if (e.details && e.details.validation) { showProblem('<div class="check">发布被阻断：</div>' + renderValidation(e.details.validation)); }
-      else showAlert(e);
-    }
+    const needsSave = dirty || !detailId;
+    actionDialog('发布业务对象', '<p>对象名称　<b>' + esc(cur.name) + '</b></p>' +
+      '<p>身份标识　' + esc(keys.join(' + ')) + '</p>' +
+      '<p>已映射 ' + covered(cur) + ' / ' + cur.attrs.length + ' 个属性。</p>' +
+      (covered(cur) < cur.attrs.length ? '<p>未映射的属性仅用于定义。</p>' : ''),
+      needsSave ? '保存并发布' : '确认发布', async () => {
+        const {validation} = await api('/objects/validate', {method:'POST', body:{definition:assembleDefinition(), for_publish:true}});
+        if (!validation.ok) throw {details:{validation}};
+        if (needsSave && (dirty || !detailId) && !await save()) throw Error('草稿保存失败，请取消后查看校验结果。');
+        const res = await api('/objects/' + encodeURIComponent(detailId) + '/publish', {method:'POST'});
+        applyResult(res);
+        showNotice('已发布「' + cur.name + '」' + (res.validation?.sample_check?.warning ? ' · ⚠ '+res.validation.sample_check.warning : ''));
+      });
   }
 
   async function editVersion() {
+    if(cur.status!=='disabled')return;
     try {
-      const res = await api('/objects/' + encodeURIComponent(detailId), { method: 'PUT', body: assembleDefinition() });
-      detailData = res; await openDetail(cur.id, detailTab);
-      showNotice('已生成新草稿「' + cur.name + '」');
+      editing=true;show(detailTab);
     } catch (e) {
       if (e.details && e.details.validation) { showProblem('<div class="check">保存未通过：</div>' + renderValidation(e.details.validation)); }
       else showAlert(e);
@@ -978,10 +1064,10 @@
   }
 
   async function disableObj() {
-    if (!confirm('确认停用「' + cur.name + '」？停用后仅供查看，历史版本保留。')) return;
+    if (!await BrainDialog.ask('确认停用「' + cur.name + '」？停用后可编辑，历史版本保留。')) return;
     try {
       const res = await api('/objects/' + encodeURIComponent(detailId) + '/disable', { method: 'POST' });
-      detailData = res; await openDetail(cur.id, detailTab);
+      applyResult(res);
       showNotice('已停用「' + cur.name + '」');
     } catch (e) { showAlert(e); }
   }
@@ -991,26 +1077,43 @@
     prefill = prefill || {};
     panel('新建业务对象',
       '<form id="create"><label>对象名称<input id="nm" value="' + esc(prefill.name || '') + '" required maxlength="45" placeholder="例如 物料"></label>' +
-      '<label>分组<select id="gp">' + groups.map((g) => '<option value="' + g.id + '">' + esc(g.name) + '</option>').join('') + '</select></label>' +
-      '<h3>选择数据对象</h3><small>可跨来源选择，也可暂不关联，后续补充属性。仅已发布数据对象可勾选。</small><div class="pair">' +
+      '<label>分组<select id="gp">' + groups.map((g) => '<option value="' + g.id + '"' + (g.id === groupFilter ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></label>' +
+      '<h3>选择数据对象</h3><small>沿用数据对象中的源表关联。按主数据对象的唯一键预选身份标识，可在属性页调整。</small><div class="pair">' +
       catalog.objects.map((c) => {
         const on = (prefill.object_ids || []).includes(c.id);
         const reason = c.usable ? '' : '<span class="reason">' + esc(c.status_label || '未发布/已停用') + '，不可关联</span>';
         return '<label class="pick"><input type="checkbox" value="' + c.id + '" ' + (on ? 'checked' : '') + ' ' + (c.usable ? '' : 'disabled') + '>' +
           esc(c.name) + '　<small>' + (c.attr_count || 0) + ' 字段</small> ' + reason + '</label>';
-      }).join('') + '</div><button class="primary">生成草稿预览</button></form>');
+      }).join('') + '</div><label id="primaryLabel" hidden>主数据对象<select id="primaryObject"></select></label><button class="primary">生成草稿预览</button></form>');
+    const primary=$('primaryObject');
+    function refreshPrimary(){
+      const previous=primary.value;
+      const choices=[...$('create').querySelectorAll('.pick input:checked')];
+      primary.replaceChildren(...choices.map(x=>new Option(catalogObject(x.value).name,x.value)));
+      if(choices.some(x=>x.value===previous))primary.value=previous;
+      $('primaryLabel').hidden=choices.length<2;
+    }
+    $('create').querySelectorAll('.pick input').forEach(x=>x.addEventListener('change',refreshPrimary));
+    refreshPrimary();
     $('create').onsubmit = (e) => {
       e.preventDefault();
       const name = $('nm').value.trim(); if (!name) return;
+      if(duplicate(name,null)){
+        const input=$('nm');
+        input.setCustomValidity('业务对象名称已存在，请更换名称。');
+        input.oninput=()=>input.setCustomValidity('');
+        input.reportValidity();return;
+      }
       const groupId = $('gp').value;
       const ids = [...document.querySelectorAll('.pick input:checked')].map((x) => x.value);
       const objects = catalog.objects.filter((c) => ids.includes(c.id)).map((c) => ({ object_id: c.id, name: c.name, version_no: c.version_no }));
+      objects.sort((a,b)=>Number(b.object_id===primary.value)-Number(a.object_id===primary.value));
       const attrs = [];
       objects.forEach((o) => {
         attrNamesOf(o.object_id).forEach((fn) => {
           const exist = attrs.find((a) => a.name === fn || NAMES[fn] === a.name);
           if (!exist) attrs.push({ aid: null, name: NAMES[fn] || fn, cat: '基本属性', scope: '待确认',
-            scope_manual: false, scope_mode: 'auto', key: attrs.length === 0, show: true, mappings: [] });
+            scope_manual: false, scope_mode: 'auto', key: false, show: true, mappings: [] });
           const a = attrs.find((x) => x.name === (NAMES[fn] || fn));
           if (a && !a.mappings.some((m) => m.object_id === o.object_id)) {
             a.mappings.push({ object_id: o.object_id, object_version_no: o.version_no, attr_name: fn,
@@ -1019,20 +1122,33 @@
           }
         });
       });
+      const main=objects[0]?.object_id;
+      const keys=(catalogObject(main)?.attributes||[]).filter(f=>f.unique_key);
+      const suggested=keys.map(f=>attrs.find(a=>mapOf(a,main)?.attr_name===f.name));
+      const complete=keys.length && new Set(suggested).size===keys.length &&
+        suggested.every(a=>a && objects.every(o=>mapOf(a,o.object_id)));
+      if(complete)suggested.forEach(a=>a.key=true);
       attrs.forEach(recomputeAttrScope);
       cur = { id: null, name, groupId, origin: prefill.origin || 'manual', description: '', objects, attrs,
         status: 'draft', based_on_published: false, published_version_no: null, draft_version_no: 1, latest_version_no: 1,
         versions: [], validation: null, preview: null, lineage: null };
-      detailId = null; dirty = true; editing = true; resetGraph(); mode = 0;
+      detailId = null; detailData = null; dirty = true; editing = true; resetGraph(); mode = 0;
       show(objects.length ? 1 : 0);
+      if(objects.length && !complete)showNotice('主数据对象缺少完整唯一键或跨对象映射，请在属性页手动指定身份标识。');
     };
   }
 
   function newGroup() {
-    const n = prompt('新分组名称'); if (!n) return;
-    const name = n.trim();
-    if (!name || groups.some((g) => g.name === name)) return;
-    api('/groups', { method: 'POST', body: { name } }).then((g) => { groups.push(g.group || g); paint(); }).catch(showAlert);
+    actionDialog('新建业务对象分组',
+      '<label>分组名称<input name="groupName" required autofocus maxlength="18" placeholder="请输入分组名称"></label>',
+      '保存', async dlg => {
+        const name = dlg.querySelector('input').value.trim();
+        if (!name) throw Error('请填写分组名称。');
+        const res = await api('/groups', {method:'POST', body:{name}});
+        groups.push(res.group);
+        paint();
+        showNotice('已创建分组「' + name + '」');
+      });
   }
 
   /* ---------- 助手 ---------- */
@@ -1109,7 +1225,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.open && !chat.hidden) closeChat(); });
 
   /* ---------- 事件绑定 ---------- */
-  function change() { dirty = true; editing = true; }
+  function change() { if(editing)dirty = true; }
 
   $('retryBtn').onclick = loadAll;
   $('newObjBtn').onclick = () => createObj({});
@@ -1134,8 +1250,16 @@
   const target9=new URLSearchParams(location.search).get('maintain')
   window.changed9=()=>dirty
   if(target9&&window!==top)document.body.classList.add('embedded9')
-  loadAll().then(()=>{if(target9)openDetail(target9,0)})
- 
+  loadAll().then(async()=>{
+    if(!target9)return
+    const version=new URLSearchParams(location.search).get('knowledgeVersion')
+    if(!version||!/^\d+$/.test(version))return openDetail(target9,0)
+    await openDetail(target9,3)
+    const box=$('replay'+version)
+    if(box){box.closest('details').open=true;await replayVersion(version)}
+    else BrainDialog.notice('未找到锁定版本，请在知识库核对引用。')
+  })
+
 
   /* 测试钩子 */
   window.__openDetail = openDetail;

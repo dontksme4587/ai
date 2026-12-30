@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g
 function modal(t,s){$('sheet').innerHTML='<div class="sheet"><div class="line"><h2>'+esc(t)+'</h2>'+B('关闭','closeSheet()','tiny')+'</div>'+s+'</div>';if(!$('sheet').open)$('sheet').showModal()}
 function closeSheet(){$('sheet').close()}
 let timer;function toast(t){$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3200)}
-const embed=window!==top,q=new URLSearchParams(location.search),saved=k=>JSON.parse(localStorage.getItem('p001.dev.kg:'+k)||'{}'),put=(k,v)=>localStorage.setItem('p001.dev.kg:'+k,JSON.stringify(v))
+const q=new URLSearchParams(location.search),embed=window!==top&&q.has("model"),saved=k=>JSON.parse(localStorage.getItem('p001.dev.kg:'+k)||'{}'),put=(k,v)=>localStorage.setItem('p001.dev.kg:'+k,JSON.stringify(v))
 if(embed)document.body.classList.add('embedded')
 
 let catalog,all,models,current,net,ledger,view=0,struct=false,root=0,to='',focus=0,rel=-1,page=0,tab=0,hide=[],fold=[],picked=[],multi=false,mark=null,zoom=1,px=0,py=0,back=[],paths=[],visible=[],partial=false,wide=false,waiting=false,allRows=false
@@ -12,6 +12,7 @@ function prep(r){
  const issue=(msg,i)=>{if(!problems.some(x=>x.msg===msg))problems.push({msg,i})}
  for(let [i,n] of g.nodes.entries()){
  let o=catalog.biz.find(x=>x.name+' · v'+x.v+' · '+x.id===n.name);objs.push(o)
+ if(o&&!o.active)issue(n.name+' · '+({disabled:'已停用',draft:'当前为草稿'}[o.owner_status]||'历史版本')+'，请核对锁定引用',i)
  if(!o){issue('找不到锁定版本 · '+n.name,i);continue}
  let groups=new Map()
  for(let [id,v,f,target] of o.refs){
@@ -25,48 +26,175 @@ function prep(r){
  if(!d){issue(o.name+' 来源版本不可用',i);continue}
  srcs.add(d.source+' · '+d.name+' v'+d.v)
  if(!o.identity?.length||!o.identity.every(a=>maps.some(m=>m[1]===a))){issue(o.name+' 缺少完整身份映射',i);continue}
- let seen=new Set()
- d.rows.forEach((row,j)=>{
- let vals=Object.fromEntries(maps.map(([f,t])=>[t,row[d.cols.indexOf(f)]]))
- let keys=o.identity.map(a=>vals[a])
- if(keys.some(v=>v==null||v===''||v==='—')){issue(o.name+' 存在空身份键',i);return}
- let id=JSON.stringify([o.id,k,...keys])
- if(seen.has(id)){issue(o.name+' 来源内身份重复，需确认粒度',i);return}seen.add(id)
- nodes.push({t:i,name:keys.join(' / '),attrs:vals,id,src:d.name+' v'+d.v+' · 快照第 '+(j+1)+' 条',obj:o,k})
- })
  }
  }
- for(let [i,e] of g.edges.entries()){
- if(e.mid||!e.keys?.length||!e.keys.every(([a,b])=>objs[e.a]?.cols.includes(a)&&objs[e.b]?.cols.includes(b))){issue(e.label+' · 待核对匹配键或中间对象',e.a);continue}
- let cs=e.conditions||[]
- if(cs.some(([s,op])=>!['等于','不等于'].includes(op)||!['起点.','终点.'].includes(s.slice(0,3)))){issue(e.label+' · 条件未支持',e.a);continue}
- let side=(n,p)=>cs.filter(([s])=>s.startsWith(p)).every(([s,op,val])=>{let v=n.attrs[s.slice(3)];if(v==null||v==='—'||v===''){issue(e.label+' · 条件属性缺少值',n.t);return false}return (String(v)===String(val))===(op==='等于')})
- let rows=new Map(),key=(n,z)=>{let v=e.keys.map(a=>n.attrs[a[z]]);return v.some(x=>x==null||x===''||x==='—')?null:JSON.stringify(v)}
- nodes.forEach((n,b)=>{if(n.t!==e.b||!side(n,'终点.'))return;let k=key(n,1);if(k!==null){if(!rows.has(k))rows.set(k,[]);rows.get(k).push(b)}})
- nodes.forEach((n,a)=>{if(n.t!==e.a||!side(n,'起点.'))return
- for(let b of rows.get(key(n,0))||[])edges.push({...e,a,b,def:i,id:'关系 '+(i+1)+' · '+n.name+' / '+nodes[b].name})})
+ for(const e of g.edges){
+  if(e.mid||!e.keys?.length||!e.keys.every(([a,b])=>objs[e.a]?.cols.includes(a)&&objs[e.b]?.cols.includes(b)))issue(e.label+' · 待核对匹配键或中间对象',e.a)
  }
  return {nodes,edges,problems,objs,srcs:[...srcs],types:g.nodes.map(n=>clean(n.name)),defs:g.edges}
 }
+// 只读知识结构使用已发布版本，不生成取数链路。
+let knowledgeView
+const knowledgeGraphLink=(id,v)=>'/知识图谱.html?knowledge='+encodeURIComponent(id)+'&v='+encodeURIComponent(v)+'#browse'
+const versionLink=(type,id,v)=>'/知识库.html?history='+encodeURIComponent(type+'/'+id+'/versions/'+v)
+const knowledgeButton=()=>B('知识模型图谱','chooseKnowledge()','soft')
+async function getGraphJson(path){
+ const response=await fetch(path,{cache:'no-store'})
+ if(!response.ok)throw Error('读取失败 '+response.status)
+ return response.json()
+}
+async function knRequest(kind,params){
+ const r=await fetch('/api/knowledge/pages/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error?.message||'知识结构读取失败')
+ return result
+}
+function knButton(parent,text,action){
+ const btn=document.createElement('button')
+ btn.textContent=text;btn.className='soft'
+ btn.onclick=async()=>{btn.disabled=true;try{await action()}catch(ex){toast(ex.message)}finally{btn.disabled=false}}
+ parent.append(btn)
+}
+function knPager(parent,r,go){
+ if(r.page)knButton(parent,'上一页',()=>go(r.page-1))
+ parent.append(' 第 '+(r.page+1)+' / '+(Math.ceil(r.total/r.size)||1)+' 页 ')
+ if((r.page+1)*r.size<r.total)knButton(parent,'下一页',()=>go(r.page+1))
+}
+async function chooseKnowledge(){
+ modal('已发布知识','<div class="flex" id="knTree"></div><div class="flex"><input type="search" id="knFilter" placeholder="查找模型或条目"><button id="knFind">搜索</button></div><div id="knItems"></div>')
+ const head=$('knTree'),list=$('knItems'),filter=$('knFilter')
+ let serial=0
+ async function show(path=null,page=0){
+  const seq=++serial
+  const data=await knRequest(path?'tree':'models',{path,page,active:true,q:filter.value})
+  if(serial!==seq)return
+  head.replaceChildren();list.replaceChildren()
+  knButton(head,'模型',()=>show())
+  knButton(head,'系统',()=>show([]))
+  path?.forEach((v,i)=>knButton(head,v||'未分类',()=>show(path.slice(0,i+1))))
+  const level=path?['系统','模块','业务主题','知识条目'][path.length]:'知识模型'
+  list.append(level+' · '+data.total+' 项')
+  for(const item of data.items){
+   const line=document.createElement('p')
+   if(path&&path.length<3)knButton(line,(item.name||'未分类')+' · '+item.count,()=>show(path.concat(item.name)))
+   else{
+    const a=document.createElement('a')
+    a.href=path?versionLink('entries',item.id,item.version_no):knowledgeGraphLink(item.id,item.version_no)
+    a.textContent=(item.name||item.preferred_name)+' · '+(item.technical_name||'')+' v'+item.version_no
+    line.append(a)
+   }
+   list.append(line)
+  }
+  if(!data.items.length)list.append(' · 暂无匹配内容')
+  knPager(list,data,p=>show(path,p))
+  $('knFind').onclick=()=>show(path).catch(e=>toast(e.message))
+ }
+ try{await show()}catch(e){list.textContent=e.message}
+}
+let knEpoch=0,knTrail=[]
+async function loadKnowledge(node=null,page=0,direction='both',push=false){
+ const id=q.get('knowledge'),v=q.get('v'),seq=++knEpoch
+ if(!/^[a-z0-9_]+$/.test(id||'')||!/^\d+$/.test(v||''))throw Error('请选择知识模型及发布版本')
+ const model=await knRequest('graph',{id,version:Number(v),node,page,direction})
+ if(seq!==knEpoch)return
+ if(model.id!==id||String(model.version_no)!==v||!model.published_at)throw Error('只可查看已发布的知识模型版本')
+ const d=model.definition
+ const nodes=d.concepts.map((c,i)=>({...c,t:i})),byName=new Map(nodes.map((c,i)=>[c.name,i]))
+ const byId=new Map(nodes.filter(n=>n.node_id).map(n=>[n.node_id,n.t]))
+ const edges=d.relations.map(r=>({...r,a:r.subject_id?byId.get(r.subject_id):byName.get(r.subject),b:r.object_id?byId.get(r.object_id):byName.get(r.object),label:r.predicate+' · '+r.cardinality}))
+ if(!nodes.length||edges.some(e=>e.a==null||e.b==null))throw Error('模型定义不完整，请核对概念和关系')
+ if(push&&knowledgeView)knTrail.push([net.nodes[root].name,knowledgeView.page,knowledgeView.direction])
+ knowledgeView=model
+ root=byName.get(model.center)
+ struct=true
+ net={nodes,edges}
+ back=[];hide=[];fold=[];to=''
+ refresh()
+}
+function knTools(){
+ const m=knowledgeView,bar=$('knowledgeTools')
+ if(knTrail.length)knButton(bar,'上一级',async()=>{const prev=knTrail.pop();try{await loadKnowledge(...prev)}catch(e){knTrail.push(prev);throw e}})
+ const dir=document.createElement('select')
+ dir.setAttribute('aria-label','关系方向')
+ dir.innerHTML=opt([['both','全部方向'],['out','出向关系'],['in','入向关系']],m.direction)
+ dir.onchange=()=>loadKnowledge(net.nodes[root].name,0,dir.value,true).catch(e=>toast(e.message))
+ bar.append(dir)
+ if(!m.whole)knPager(bar,m,p=>loadKnowledge(m.center,p,m.direction))
+ knButton(bar,'搜索概念',()=>{
+  modal('切换中心概念','<div class="flex"><input id="nodeQ" placeholder="搜索概念名称"><button id="nodeSearch">搜索</button></div><div id="nodeList"></div>')
+  const found=$('nodeList')
+  let serial=0
+  async function run(p=0){
+   const seq=++serial
+   const results=await knRequest('graph',{id:m.id,version:m.version_no,search:true,q:$('nodeQ').value,page:p})
+   if(seq!==serial)return
+   found.replaceChildren()
+   for(const item of results.items)knButton(found,item.name,async()=>{await loadKnowledge(item.name,0,'both',true);closeSheet()})
+   if(!results.total)found.textContent='未找到匹配概念。'
+   knPager(found,results,run)
+  }
+  $('nodeSearch').onclick=()=>run().catch(e=>toast(e.message))
+  return run()
+ })
+}
+function paintKnowledge(){
+ if(knowledgeView.whole)explore()
+ else{
+  partial=false
+  paths=net.edges.map((e,i)=>({ns:[e.a,e.b],es:[i]}))
+ }
+ const m=knowledgeView,items=net.nodes.map((c,i)=>[i,c.name])
+ document.title=m.name+' · 知识结构 v'+m.version_no
+ $('app').innerHTML='<div class="title"><div class="flex"><h1>'+esc(m.name)+' · v'+esc(m.version_no)+'</h1>'+pill('知识结构 · 只读','blue')+pill(m.state)+'</div><div class="flex">'+knowledgeButton()+'<a href="/知识图谱.html#browse">业务图谱</a></div></div>'+
+ '<div class="layout"><div class="board"><div class="tools flex" id="knowledgeTools"></div>'+(m.whole?'<div class="tools flex"><label>起点 <select aria-label="起点" onchange="center(+this.value)">'+opt(items,root)+'</select></label><label>终点 <select aria-label="终点" onchange="to=this.value;refresh()">'+opt([['','直接关联'],...items.map(([i,n])=>['n'+i,n])],to)+'</select></label>'+(back.length?B('返回上个中心','restore()','link'):'')+'</div>':'<div class="tools">中心 · '+esc(net.nodes[root].name)+' · 本页 '+net.edges.length+' / '+m.total+' 条关联</div>')+
+ '<div class="stage" id="stage"></div><div class="line foot"><span>全模型 '+m.nodes+' 个概念 · '+m.edges+' 条关系</span><span>'+(partial?'已达到探索限制 · ':'')+(paths.length?'找到 '+paths.length+' 条路径':to?'当前范围未找到有向路径':'起点没有出向关系')+'</span></div>'+
+ '<details class="tools"><summary>查看路径清单</summary>'+paths.map((p,i)=>'<p>'+B(p.es.map((k,j)=>(j?'':net.nodes[p.ns[0]].name)+' → '+net.edges[k].label+' → '+net.nodes[p.ns[j+1]].name).join(''),'mark='+i+';selectEdge('+p.es.at(-1)+')','link')+'</p>').join('')+'</details></div><div id="info" class="side"></div></div>'
+ knTools();draw()
+}
+function drawKnowledge(){
+ graph($('stage'))
+ const m=knowledgeView,d=m.definition,c=net.nodes[focus],e=net.edges[rel]
+ const matches=x=>x.concept_id?x.concept_id===c.node_id:!x.concept||x.concept===c.name
+ const lines=(rows,label)=>rows.filter(matches).map(x=>typeof x==='string'?x:label(x)).join('、')||'未定义'
+ const pin=versionLink('models',m.id,m.version_no)
+ const nodePin='/知识库.html?'+new URLSearchParams({model:m.id,rev:m.version_no,node:(e||c).node_id||''})
+ const evidence='<h3>版本依据</h3>'+dl({发布时间:m.published_at,模型依据:d.evidence||'见版本引用与映射',修订说明:d.change_note||'无'})+'<a target="_blank" rel="noopener" href="'+pin+'">查看该版本与引用来源 ↗</a>'
+ const citations=(d.sources||[]).filter(x=>e?x.target[0]===e.subject&&x.target[2]===e.predicate&&x.target[3]===e.object:x.target[0]===c.name)
+ const material=citations.map(x=>'<p>'+esc(x.target.filter(Boolean).join(' · ')+' ｜ '+(x.ai?.claim||x.value))+'<br>'+esc(x.name+' v'+x.version+' · '+x.location)+'</p>').join('')
+ const relations=net.edges.map((r,i)=>r.a===focus||r.b===focus?'<p>'+B(r.subject+' → '+r.label+' → '+r.object,'selectEdge('+i+')','link')+'</p>':'').join('')
+ $('info').innerHTML=(e?pill('关系依据','blue')+'<h2>'+esc(e.predicate)+'</h2>'+dl({起点:e.subject,终点:e.object,基数:e.cardinality})+B('查看起点','selectNode('+e.a+')','link')+B('查看终点','selectNode('+e.b+')','link'):
+ pill('知识概念','blue')+'<h2>'+esc(c.name)+'</h2>'+(focus===root?'':B('设为起点','center('+focus+')','soft'))+
+ (c.term_id?'<p><a target="_blank" rel="noopener" href="'+versionLink('entries',c.term_id,c.term_version)+'">术语定义 v'+esc(c.term_version)+' ↗</a></p>':'')+
+ dl({粒度:c.granularity||'未定义',属性:lines(d.properties,x=>[x.name,x.type,x.unit,x.required?'必填':'',x.multiple?'多值':''].filter(Boolean).join(' · ')),
+  约束:lines(d.constraints,x=>[x.name,x.kind,x.property,x.min!==''&&x.min!=null?'下限 '+x.min:'',x.max!==''&&x.max!=null?'上限 '+x.max:''].filter(Boolean).join(' · ')),
+  来源映射:lines(d.mappings,x=>[x.system,x.table+'.'+x.field,x.label,'v'+x.version].filter(Boolean).join(' · ')),
+  引用:lines(d.references,x=>(x.name||x.asset_id)+' · v'+x.version)})+(relations?'<h3>相关关系</h3>'+relations:''))+'<p><a target="_blank" rel="noopener" href="'+esc(nodePin)+'">模型画布 · 查看依据 ↗</a></p>'+evidence+material
+}
 async function load(){
- let get=async path=>{let r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('读取失败 '+r.status);return r.json()}
- let data;[catalog,data]=await Promise.all([get('/catalog9.json'),get('/api/models')])
- all=data.state.models.filter(r=>[1,3].includes(r[2])).map(r=>({id:r[15].id,name:r[0]+' v'+r[8]+(r[2]===3?' · 历史':''),r}))
+ const get=getGraphJson
+ catalog=await get('/api/graph/catalog')
+ const termData=await get('/api/brain/terms')
+ catalog.aliases=termData.terms.filter((t,i,all)=>t.enabled&&all.findIndex(x=>x.id===t.id)===i)
+ all=catalog.models.map(({row:r,...info})=>({...info,id:r[15].id,name:r[0]+' v'+r[8]+(r[2]===3?' · 历史':''),r}))
  if(embed&&q.get('model')==='local'&&parent.structure10)all.unshift({id:'local',name:'当前模型 · 结构预览',r:parent.structure10,local:true})
  models=all
  let ix=models.findIndex(x=>x.id===(current?.id||q.get('model')||(!embed&&all.length?sessionStorage.getItem('kgSelection'):'')))
- if(ix<0&&(q.has('model')||!all.length||current)){$('app').innerHTML='<h2>暂无对应的发布版本</h2>';return}
+ if(ix<0&&(q.has('model')||!all.length||current)){$('app').innerHTML='<h2>暂无对应的发布版本</h2>'+(embed?'':knowledgeButton());return}
  choose(ix>=0?ix:0)
- if(q.has('lines')){view=1;struct=embed;reset()}
- return current.data.problems.length?'有待核对项':'已准备 '+current.data.nodes.length+' 个实例 · '+current.data.edges.length+' 条关系'
+ if(q.has('lines')){view=1;struct=true;reset()}
+ return current.data.problems.length?'有待核对项':'已准备 '+current.data.types.length+' 个对象 · '+current.data.defs.length+' 条关系'
 }
 function choose(i){
  current=models[i];if(!embed)sessionStorage.setItem('kgSelection',current.id)
  ledger=current.local?{}:saved(current.id);ledger.logs??=[];ledger.chains??=[];ledger.resolved??=[]
- struct=!!current.local;tab=0;view=0;reset()
+ // The graph opens on the semantic structure. Instance data is a separate,
+ // explicit view so a graph page never silently presents a snapshot as live facts.
+ struct=true;tab=0;view=0;reset(true)
 }
-function reset(){
+function reset(initial=false){
  let d=prep(current.r)
+ if(initial===true&&!d.nodes.length)struct=true
+ for(const c of current.checks||[])if(c.severity==='阻断')d.problems.push({msg:c.node+' · '+c.actual,i:Math.max(0,current.r[9].nodes.findIndex(n=>n.name===c.node))})
  current.data=d
  net=struct?{nodes:d.types.map((name,t)=>({name,t,obj:d.objs?.[t],attrs:{业务角色:current.r?.[9].nodes[t].type||name,身份属性:d.objs?.[t]?.identity?.join('、')||'见定义'}})),edges:d.defs.map((e,i)=>({...e,id:'定义 '+(i+1),def:i}))}:d
  root=Math.max(0,net.nodes.findIndex((_,i)=>net.edges.some(e=>e.a===i)));focus=root;rel=-1;to=!struct&&current.target!=null?'n'+current.target:''
@@ -74,14 +202,17 @@ function reset(){
 }
 function heading(){
  let d=current.data
- return '<div class="title"><div class="flex"><h1>'+(manage()?'图谱管理':'图谱浏览')+'</h1>'+pill(current.local?'未发布 · 仅结构':'本站发布快照','blue')+pill(d.problems.length?'部分需核对':d.nodes.length?'已准备':'暂无记录',d.problems.length?'amber':'')+'</div><div class="flex">'+B(manage()?'浏览图谱':'管理图谱',"location.hash=manage()?'browse':'manage'",'soft')+'</div></div>'+
+ return '<div class="title"><div class="flex"><h1>'+(manage()?'图谱管理':'图谱浏览')+'</h1>'+pill(current.local?'未发布 · 仅结构':'业务结构','blue')+pill(d.problems.length?'部分需核对':d.types.length?'已加载定义':'暂无定义',d.problems.length?'amber':'')+'</div><div class="flex">'+(embed?'':knowledgeButton())+B(manage()?'浏览图谱':'管理图谱',"location.hash=manage()?'browse':'manage'",'soft')+'</div></div>'+
  '<div class="panel filters flex"><label>业务模型<select id="model" onchange="choose(+this.value)"><optgroup label="本站模型">'+opt(all.map((x,i)=>[i,x.name]),idx())+'</optgroup></select></label>'+
- (manage()?'':seg(['实际数据','业务结构'],+struct,'typeView'))+
- '<span class="right sub">'+(current.local?'结构预览':'锁定版本 · '+esc(current.r[15].scene||'默认场景'))+'</span>'+B('按业务问题查找','scene()','link')+'</div>'
+ (manage()?'':seg(['临时取样','业务结构'],+struct,'typeView'))+
+ '<span class="right sub">'+(current.local?'结构预览':'锁定版本 · '+esc(current.r[15].scene||'默认场景'))+'</span>'+(current.local?'':B('业务画像',"brainAssets('profile')",'soft')+B('活动感知',"brainAssets('activity')",'soft'))+B('按业务问题查找','scene()','link')+'</div>'
 }
-function scene(){modal('选择业务场景',all.filter(x=>x.r[2]===1).map(x=>'<div class="rule">'+B((x.r[15].scene||'默认场景')+' · '+x.name,'closeSheet();choose('+models.indexOf(x)+');location.hash="browse"','link')+'</div>').join('')||'暂无已发布场景')}
-function typeView(i){if(current.local&&!i)return toast('草稿只能查看结构');struct=!!i;reset()}
-function paint(){document.title=(manage()?'图谱管理':'图谱浏览')+' · 雷神企业智能中枢';$('app').innerHTML=heading()+(manage()?management():browse());if(!manage())draw()}
+function typeView(i){
+ if(i){struct=true;reset();return}
+ if(current.local)return toast('草稿只能查看结构')
+ return ModelSamples.view('graph',{model_id:current.id,version:current.r[8],path_id:current.path_id})
+}
+function paint(){if(knowledgeView)return paintKnowledge();document.title=(manage()?'图谱管理':'图谱浏览')+' · 雷神企业智能中枢';$('app').innerHTML=heading()+(manage()?management():browse());if(!manage())draw()}
 window.onhashchange=()=>{document.body.classList.remove('expanded');if(current)paint()}
 
 function explore(){
@@ -107,13 +238,13 @@ function browse(){
  let targets=opt([['','直接关联']],to)+'<optgroup label="目标类型">'+opt(current.data.types.map((x,i)=>['t'+i,x]),to)+'</optgroup><optgroup label="具体终点">'+opt(items.map(([i,t])=>['n'+i,t]),to)+'</optgroup>'
  return '<div class="layout"><div class="board"><div class="tools line">'+seg(['关系图','线路图','明细表'],view,'switchView')+'<div class="flex">'+B('链路草稿 '+ledger.chains.length,'drafts()','link')+B(wide?'退出全屏':'全屏','fullscreen()','tiny')+'</div></div>'+
  (n.length?'<div class="flex tools" style="padding-top:0"><input type="search" placeholder="搜索名称或编码" style="width:145px" oninput="search(this)" onkeydown="if(event.key===&quot;Enter&quot;) goFirst()"><select aria-label="起点" id="start" style="max-width:210px" onchange="center(+this.value)">'+opt(items,root)+'</select><span class="sub">至</span><select aria-label="终点" style="max-width:210px" onchange="to=this.value;refresh()">'+targets+'</select></div>':'')+
- '<div class="stage" id="stage"></div><div class="line foot"><span>'+(partial?'已找到 '+paths.length+' 条 · 已达到探索限制':paths.length+' 条路线')+' · '+new Set(paths.map(p=>p.ns.at(-1))).size+' 个终点</span><div class="flex">'+(back.length?B('返回上个中心','restore()','link'):'')+B(multi?'结束多选':'多选','multi=!multi;picked=[];paint()','link')+(picked.length?B('隐藏所选','hidePicked()','link'):'')+(hide.length||fold.length?B('恢复显示','hide=[];fold=[];refresh()','link'):'')+B('全部记录','allRows=true;page=0;switchView(2)','link')+'</div></div></div><div id="info" class="side"></div></div>'
+ '<div class="stage" id="stage"></div><div class="line foot"><span>'+(partial?'已找到 '+paths.length+' 条 · 已达到探索限制':paths.length+' 条路线')+' · '+new Set(paths.map(p=>p.ns.at(-1))).size+' 个终点</span><div class="flex">'+(back.length?B('返回上个中心','restore()','link'):'')+B(multi?'结束多选':'多选','multi=!multi;picked=[];paint()','link')+(picked.length?B('隐藏所选','hidePicked()','link'):'')+(hide.length||fold.length?B('恢复显示','hide=[];fold=[];refresh()','link'):'')+B('全部节点','allRows=true;page=0;switchView(2)','link')+'</div></div></div><div id="info" class="side"></div></div>'
 }
 function search(el){let list=Array.from($('start').options).filter(x=>{x.hidden=!x.text.toLowerCase().includes(el.value.trim().toLowerCase());return !x.hidden});$('start').selectedIndex=list[0]?.index??-1}
 function goFirst(){if($('start').selectedIndex>=0)center(+$('start').value);else toast('当前模型中没有匹配项')}
 function switchView(i){view=i;page=0;if(i!==2)allRows=false;paint()}
 function refresh(){mark=null;focus=root;rel=-1;page=0;zoom=1;px=py=0;allRows=false;paint()}
-function center(i){back.push({root,to,zoom,px,py});root=i;to='';fold=fold.filter(x=>x!==i);view=0;refresh()}
+function center(i){if(knowledgeView&&!knowledgeView.whole)return loadKnowledge(net.nodes[i].name,0,'both',true).catch(e=>toast(e.message));back.push({root,to,zoom,px,py});root=i;to='';fold=fold.filter(x=>x!==i);view=0;refresh()}
 function restore(){let s=back.pop();root=focus=s.root;to=s.to;zoom=s.zoom;px=s.px;py=s.py;view=0;rel=-1;mark=null;allRows=false;paint()}
 function hidePicked(){hide=[...new Set(hide.concat(picked.filter(i=>i!==root)))];picked=[];multi=false;refresh()}
 function fullscreen(){wide=document.body.classList.toggle('expanded');paint()}
@@ -121,8 +252,9 @@ function selectNode(i){if(multi){picked=picked.includes(i)?picked.filter(j=>j!==
 function selectEdge(i){rel=i;draw()}
 function route(i){mark=i;focus=paths[i].ns.at(-1);rel=-1;switchView(0)}
 function draw(){
+ if(knowledgeView)return drawKnowledge()
  let s=$('stage'),n=net.nodes
- if(!n.length){s.innerHTML='<div class="empty">当前范围尚无可展示实例<br>'+B('查看准备详情','location.hash="manage"','soft')+'</div>';$('info').innerHTML='切换到业务结构查看定义';return}
+ if(!n.length){s.innerHTML='<div class="empty">当前范围尚无结构定义<br>'+B('查看准备详情','location.hash="manage"','soft')+'</div>';$('info').innerHTML='切换到业务结构查看定义';return}
  let ps=paths.slice(page*12,page*12+12)
  let pager=k=>k>12?'<div class="line foot">'+(page?B('上一页','page--;draw()'):'')+' 第 '+(page+1)+' / '+Math.ceil(k/12)+' 页 '+((page+1)*12<k?B('下一页','page++;draw()'):'')+'</div>':''
  if(!view)graph(s)
@@ -130,14 +262,18 @@ function draw(){
  if(view===2){
  let ids=n.map((_,i)=>i).filter(i=>!hide.includes(i))
  let rows=allRows?ids.slice(page*12,page*12+12).map(i=>[i]):ps.map(p=>p.ns)
- s.innerHTML='<div class="tools">'+B(allRows?'查看当前路线':'查看全部记录','allRows=!allRows;page=0;draw()','link')+'</div><table><tr><th>'+(allRows?'类型':'路线')+'</th><th>对象</th><th>操作</th></tr>'+rows.map((a,j)=>'<tr><td>'+esc(allRows?current.data.types[n[a[0]].t]:j+1+page*12)+'</td><td>'+a.map(i=>B(n[i].name,'selectNode('+i+')','link')).join(' › ')+'</td><td>'+(allRows?B('聚焦','center('+a[0]+')','tiny'):B('定位','route('+(j+page*12)+')','tiny'))+'</td></tr>').join('')+'</table>'+pager(allRows?ids.length:paths.length)
+ s.innerHTML='<div class="tools">'+B(allRows?'查看当前路线':'查看全部节点','allRows=!allRows;page=0;draw()','link')+'</div><table><tr><th>'+(allRows?'类型':'路线')+'</th><th>对象</th><th>操作</th></tr>'+rows.map((a,j)=>'<tr><td>'+esc(allRows?current.data.types[n[a[0]].t]:j+1+page*12)+'</td><td>'+a.map(i=>B(n[i].name,'selectNode('+i+')','link')).join(' › ')+'</td><td>'+(allRows?B('聚焦','center('+a[0]+')','tiny'):B('定位','route('+(j+page*12)+')','tiny'))+'</td></tr>').join('')+'</table>'+pager(allRows?ids.length:paths.length)
  }
  inspect()
 }
 function graph(s){
- let levels=new Map([[root,0]]),chosen=paths[mark],subset=paths.slice(0,24)
+ let levels=new Map([[root,0]]),chosen=paths[mark],subset=knowledgeView&&!knowledgeView.whole?paths.slice():paths.slice(0,24)
  if(chosen&&!subset.includes(chosen))subset.unshift(chosen)
  for(let p of subset)p.ns.forEach((a,j)=>levels.set(a,Math.max(j,levels.get(a)||0)))
+ if(knowledgeView&&!knowledgeView.whole){
+  const incoming=new Set(net.edges.filter(e=>e.b===root&&e.a!==root).map(e=>e.a))
+  for(const id of levels.keys())levels.set(id,id===root?Number(incoming.size>0):incoming.has(id)?0:1+Number(incoming.size>0))
+ }
  let groups=[],pos={},cols=['#245fda','#087e76','#8252bd','#a36616']
  levels.forEach((k,i)=>(groups[k]??=[]).push(i))
  let W=Math.max(760,groups.length*248),H=Math.max(390,Math.max(...groups.map(g=>g?.length||0))*105+80)
@@ -150,7 +286,7 @@ function graph(s){
  let hi=rel===i||chosen?.es.includes(i)
  return '<g class="edge" onclick="selectEdge('+i+')"><path d="'+d+'" fill="none" stroke="transparent" stroke-width="18"/><path d="'+d+'" marker-end="url(#arrow)" fill="none" stroke="'+(hi?'#1d60db':'#91acd2')+'" stroke-width="'+(hi?3:1.8)+'"/><text x="'+m+'" y="'+(h-8)+'" text-anchor="middle" font-size="13" fill="#49658d" stroke="#f8fbff" stroke-width="5" paint-order="stroke">'+esc(e.label)+'</text></g>'}).join('')+
  Array.from(levels.keys()).map(i=>{let n=net.nodes[i],[x,y]=pos[i],c=cols[n.t%4],hi=picked.includes(i)||focus===i&&rel<0||chosen?.ns.includes(i)
- return '<g class="node" transform="translate('+x+' '+y+')" onclick="selectNode('+i+')"><title>'+esc(n.name)+'</title><rect x="-75" y="-33" width="150" height="66" rx="14" fill="'+(hi?c+'11':'white')+'" stroke="'+c+'" stroke-width="'+(hi?2.8:1.1)+'"/><text y="-8" text-anchor="middle" font-size="12" fill="'+c+'">'+esc((struct?'业务对象':current.data.types[n.t]).slice(0,11))+'</text><text y="15" text-anchor="middle" font-weight="bold" font-size="16" fill="#1b3559">'+esc(n.name.length>10?n.name.slice(0,9)+'…':n.name)+'</text></g>'}).join('')+'</g></svg><div class="float">'+B('−','scale(.8)')+'<small id="percent"></small>'+B('＋','scale(1.25)')+B('适应','zoom=1;px=py=0;transform()')+'</div>'+(paths.length>24?'<small>网图预览部分线路，完整已找到清单见线路图</small>':'')
+ return '<g class="node" transform="translate('+x+' '+y+')" onclick="selectNode('+i+')"><title>'+esc(n.name)+'</title><rect x="-75" y="-33" width="150" height="66" rx="14" fill="'+(hi?c+'11':'white')+'" stroke="'+c+'" stroke-width="'+(hi?2.8:1.1)+'"/><text y="-8" text-anchor="middle" font-size="12" fill="'+c+'">'+esc((knowledgeView?'知识概念':struct?'业务对象':current.data.types[n.t]).slice(0,11))+'</text><text y="15" text-anchor="middle" font-weight="bold" font-size="16" fill="#1b3559">'+esc(n.name.length>10?n.name.slice(0,9)+'…':n.name)+'</text></g>'}).join('')+'</g></svg><div class="float">'+B('−','scale(.8)')+'<small id="percent"></small>'+B('＋','scale(1.25)')+B('适应','zoom=1;px=py=0;transform()')+'</div>'+(paths.length>24?'<small>网图预览部分线路，完整已找到清单见'+(knowledgeView?'路径清单':'线路图')+'</small>':'')
  let svg=s.querySelector('svg')
  function transform(){ $('world').setAttribute('transform','translate('+(px+W/2)+' '+(py+H/2)+') scale('+zoom+') translate('+(-W/2)+' '+(-H/2)+')');$('percent').textContent=Math.round(zoom*100)+'%'}
  window.transform=transform;transform()
@@ -159,7 +295,9 @@ function graph(s){
 }
 function scale(f){zoom=Math.min(5,Math.max(.35,zoom*f));transform()}
 
-function issues(){return current.data.problems.map((x,i)=>B('待处理 · '+x.msg,'problem('+i+')','link')).join('')}
+function issues(){
+ return current.data.problems.map((x,i)=>'<div class="rule">'+B('待处理 · '+x.msg,'problem('+i+')','link')+'</div>').join('')
+}
 function inspect(){
  let n=net.nodes[focus],e=net.edges[rel],d=current.data
  $('info').innerHTML=issues()+(e?
@@ -169,6 +307,13 @@ function inspect(){
  dl(n.attrs)+sourcePrefs10(n)+'<details><summary>身份与来源依据</summary>'+dl({模型:current.name,身份:n.obj?.identity?.join(' + ')||'未提供身份属性',来源:n.src||'当前定义',版本:n.obj?("v"+n.obj.v+" · "+n.obj.id):current.id,引用模型:n.obj?all.filter(x=>x.r[9].nodes.some(t=>t.name===n.obj.name+" · v"+n.obj.v+" · "+n.obj.id)).map(x=>x.name).join("、"):current.name})+(n.obj&&!embed?B('维护业务对象','maintain()','link'):'')+'</details>'+
  (mark!=null&&paths[mark]?B('保存为业务取数链路','savePath(mark)','soft'):'')+
  (net.edges.some(e=>e.b===focus)?'<h3>上游关联</h3>'+net.edges.filter(e=>e.b===focus).map(e=>B(net.nodes[e.a].name,'center('+e.a+')','link')).join(''):''))
+ if(n||e)$('info').insertAdjacentHTML('afterbegin',B('查看依据','graphEvidence()','soft tiny'))
+}
+function graphEvidence(){
+ const e=net.edges[rel], nodes=e?[net.nodes[e.a],net.nodes[e.b]]:[net.nodes[focus]]
+ const sources=nodes.map(n=>dl({对象:n.name,来源:n.obj?.id||'未提供',身份:n.obj?.identity?.join(' + ')||'未提供',对象版本:n.obj?'v'+n.obj.v+' · '+n.obj.id:'未提供',映射版本:n.obj?.mapping_version||'未提供'})).join('')
+ const join=e?dl({关联:e.label,匹配:e.keys?.map(k=>k.join(' = ')).join('、')||'未提供',条件:e.conditions?.map(k=>k.join(' ')).join('、')||'无附加条件'}):''
+ modal('查看依据',smallNote('当前仅查看模型定义。本次未取样，未执行 SQL。')+dl({业务模型:current.name,模型标识:current.id})+sources+join)
 }
 function smallNote(t){return '<p class="sub">'+esc(t)+'</p>'}
 function maintain(){let obj=net.nodes[focus].obj;visitObject9(true,obj.id,()=>{inspect();toast('已返回 · 图谱仍引用 '+obj.name+' v'+obj.v)})}
@@ -203,25 +348,108 @@ async function recheck(i){
    toast(current.data.problems.some(p=>p.i===prev.i&&p.msg===prev.msg)?'原版本仍需处理，请检查新发布版本':'复验完成')
  } catch { toast('读取失败，无法复验') }
 }
-function action(label){
+async function reloadStructure(){
  if(waiting)return
- if(label==='全量重建'&&!confirm('重新读取 '+current.name+' 的全部锁定快照，涉及 '+current.data.nodes.length+' 个节点。只更新当前视图，继续？'))return
- waiting=true;paint();setTimeout(async()=>{try{if(!await load())return toast('未找到原发布版本');log(label+' · 已重新读取锁定快照')}catch{toast('读取失败，保留上次快照')}finally{waiting=false;if($('model'))paint()}},350)
+ waiting=true
+ try{if(await load()){log('刷新模型结构');toast('结构已更新，未取样')}}
+ catch(e){toast(e.message)}finally{waiting=false}
 }
 function manageTab(i){tab=i;paint()}
-function management(){
- let d=current.data,p=d.problems,logs=ledger.logs,st=p.length?'已核实范围':'当前快照'
- let tile=(t,v,n,a)=>'<button class="tile" onclick="'+a+'"><small>'+t+'</small><b>'+v+'</b><small>'+n+'</small></button>'
- let top='<div class="stats">'+tile('已准备对象实例',d.nodes.length,st,'location.hash=\'browse\'')+tile('关系实例',d.edges.length,'按记录计算','location.hash=\'browse\'')+tile('数据截止','待核对','来源未提供统一截止时间','manageTab(2)')+tile('待处理',p.length,'按问题去重','manageTab(1)')+'</div><div class="tabline line">'+seg(['构建与更新','问题处理','版本与追溯'],tab,'manageTab')+'<small>最近操作　'+esc(logs[0]?.[0]||'本次首次读取')+'</small></div>'
- let body=tab===0?'<div class="line"><h2>准备详情</h2><div class="flex">'+B('全量重建',"action('全量重建')")+B(waiting?'读取中…':'刷新快照',"action('刷新快照')",'primary')+'</div></div><p class="sub">按发布版本在浏览器读取并匹配。后台增量任务、按需加载和缓存策略尚未接通。</p>'+issues()+
- d.types.map((t,i)=>'<div class="line item"><div><b>'+esc(t)+'</b><br><small>'+esc(d.objs?.[i]?.identity?.join(' + ')||'未提供身份属性')+'</small></div><div class="flex">'+pill(d.nodes.filter(n=>n.t===i).length+' 个实例','blue')+B('查看','location.hash="browse";typeView(0);center('+Math.max(0,d.nodes.findIndex(n=>n.t===i))+')','link')+'</div></div>').join('')+
- '<div class="flex rule">'+'</div><details><summary>高级设置与依赖依据</summary>'+smallNote('仅保存本机偏好。实际读取仍为锁定快照。')+d.types.map((t,i)=>'<div class="line rule">'+esc(t)+'<select onchange="preference('+i+',this.value)">'+opt(['自动推荐','预先准备','按需读取'].map(t=>[t,t]),ledger.prefs?.[i])+'</select></div>').join('')+dl({来源:d.srcs.join('、'),模型:current.name,缓存:'未接入',建议:'身份和关系键先准备，低频明细按需读取'})+'</details>':
- tab===1?'<div class="line"><h2>问题处理</h2>'+'</div>'+(p.length?p.map((x,i)=>'<div class="line item"><div>'+esc(x.msg)+'<br><small>'+esc(current.name)+'</small></div>'+B('处理与复验','problem('+i+')','soft')+'</div>').join(''):'<div class="empty">目前没有待处理问题</div>')+smallNote('复验会重新读取发布快照。'):
- '<div class="line"><h2>版本与追溯</h2>'+'</div>'+dl({模型:current.name,版本标识:current.id,取数链路:current.r?.[15].path||'未提供取数链路',来源:d.srcs.join('、'),关联指标:current.r?.[15].bindings.map(x=>x.name+' v'+x.v).join('、')||'无'})+smallNote('切换顶部模型版本查看历史。按原依据重演、最新回算待后台接通，不触发业务执行。')
- return top+'<div class="panel">'+body+'</div><div class="panel" style="margin-top:16px"><h2>操作记录</h2>'+(logs.slice(0,12).map(([t,x])=>'<div class="line rule"><span>'+esc(x)+'</span><small>'+esc(t)+'</small></div>').join('')||smallNote('暂无本地操作记录'))+'</div>'
+function semanticAssets(m){
+ const d=m.data||prep(m.r),items=[]
+ const add=(kind,name,detail,node)=>items.push({kind,name,detail,node})
+ d.objs.forEach((o,i)=>{
+  if(!o)return
+  const label=o.name+' v'+o.v+' · '+o.id
+  add('类',label,'身份 '+(o.identity.join(' + ')||'未指定')+' · 粒度 '+(o.grain||o.identity.join(' + ')||'未声明'),i)
+  o.cols.forEach(f=>add('属性',f,label+' · '+(o.attr_scopes[f]||'通用'),i))
+  add('约束',label,'唯一身份 '+(o.identity.join(' + ')||'未指定'),i)
+ })
+ d.defs.forEach(e=>{
+  add('关系',e.label,d.types[e.a]+' → '+d.types[e.b]+' · '+e.card+' · '+(e.keys||[]).map(k=>k.join(' = ')).join('、'),e.a)
+  add('约束',e.label+' · '+e.card,(e.conditions||[]).map(x=>x.join(' ')).join('、')||'无附加条件',e.a)
+ })
+ for(const [group,t,desc] of catalog.terms)add('术语',t,group+' · '+desc,d.defs.find(e=>e.label===t)?.a)
+ for(const t of catalog.aliases||[]){
+  if(t.pin.path_id===m.path_id&&t.pin.model_id===m.id)add('术语',t.name,'已确认 · v'+t.version+' · '+t.object+' → '+(t.target||'对象')+' · '+t.meaning,t.node)
+ }
+ for(const rule of catalog.rules)add('规则',rule.rule+' v'+rule.version,rule.expected+' · '+rule.source)
+ const bindings=m.r[15].bindings||[]
+ for(const x of bindings)add('指标',x.name+' v'+x.v,x.state||'待核对')
+ for(const x of catalog.metrics)if(!bindings.some(b=>b.name===x.name&&b.v===x.v))add('指标',x.name+' v'+x.v,'目录已发布 · 当前模型未绑定')
+ for(const x of m.impact||[])add('映射',x.origin+' → '+x.target,x.data+' · '+x.object+' · '+x.mapping+' · '+x.state,x.step)
+ return items
 }
-function preference(i,v){ledger.prefs??={};ledger.prefs[i]=v;log(current.data.types[i]+' · '+v)}
-window.ready10=load().catch(e=>{$('app').textContent='图谱读取失败 · '+e.message})
+function scene(){
+ modal('按业务问题查找','<input id="semanticQ" type="search" placeholder="输入场景、对象、字段、关系或指标" style="width:100%" oninput="linkTerms(this.value)">'+
+ smallNote('按发布定义匹配，点击候选项确认模型和节点。此处不执行查询。')+'<div id="semanticHits"></div>')
+ linkTerms('');$('semanticQ').focus()
+}
+function linkTerms(text){
+ const q=text.trim().toLowerCase()
+ let results=[]
+ models.forEach((m,i)=>{
+  if(m.r[2]!==1)return
+  const label=m.name+' · '+(m.r[15].scene||'默认场景')
+  const hits=new Map()
+  if(!q||label.toLowerCase().includes(q))hits.set(-1,['场景'])
+  if(q)for(const x of semanticAssets(m)){
+   if(x.node==null&&(x.kind!=='指标'||x.detail.includes('未绑定')))continue
+   const word=x.name.toLowerCase()
+   const parts=x.kind==='映射'?word.split(' → ')[0].split('.'): [word]
+   if(!word.includes(q)&&!parts.some(w=>w.length>1&&q.includes(w)))continue
+   const key=x.node??-1
+   if(!hits.has(key))hits.set(key,[])
+   hits.get(key).push(x.kind+' · '+x.name)
+  }
+  hits.forEach((v,n)=>results.push('<div class="rule">'+B(label+(n>=0?' / '+m.r[9].nodes[n].name:''),'jumpTo('+i+','+n+')','link')+smallNote(v.slice(0,5).join('、'))+'</div>'))
+ })
+ $('semanticHits').innerHTML=(results.length>1?pill('有多个候选，请确认版本和路径','amber'):'')+(results.join('')||smallNote('未找到匹配的发布定义。'))
+}
+function jumpTo(i,n){
+ closeSheet();choose(i);location.hash='browse';if(n>=0)center(n)
+}
+function filterAssets(){
+ const term=$('assetKey').value.toLowerCase().trim()
+ const kind=$('assetKind').value
+ const items=semanticAssets(current).filter(x=>(!kind||kind===x.kind)&&(x.name+' '+x.detail).toLowerCase().includes(term))
+ $('assetList').innerHTML=items.map(x=>'<div class="rule">'+pill(x.kind,'blue')+' <b>'+esc(x.name)+'</b>'+smallNote(x.detail)+'</div>').join('')||smallNote('当前筛选范围没有资产')
+}
+function management(){
+ const m=current,d=m.data,checks=m.checks||[]
+ const stats=Object.entries(m.quality||{}).map(([k,v])=>'<div class="tile"><small>'+esc(k)+'</small><b>'+(v.percent==null?'—':v.percent+'%')+'</b><small>'+v.n+' / '+v.d+'</small></div>').join('')
+ const top='<div class="stats"><div class="tile"><small>模型结构</small><b>'+d.types.length+' 个节点</b><small>'+d.defs.length+' 条关系</small></div>'+stats+'</div>'+
+ '<div class="tabline line">'+seg(['结构校验','语义资产','版本与影响','查询步骤'],tab,'manageTab')+B('刷新结构','reloadStructure()','soft')+'</div>'
+ let body=''
+ if(tab===0){
+  body=smallNote('仅检查结构和映射。身份唯一率、关系命中率和冲突率需临时取样，关闭后清除。')+issues()+
+   checks.filter(c=>c.severity!=='提醒').map(c=>'<div class="rule">'+pill(c.severity,c.severity==='通过'?'blue':'amber')+' '+esc(c.node)+' · '+esc(c.actual)+smallNote(c.expected+' · '+c.rule+' v'+c.version+' '+c.advice)+'</div>').join('')+
+   d.objs.map((o,i)=>o?'<div class="line item"><div>'+esc(m.r[9].nodes[i].name)+smallNote('业务身份 '+o.identity.join(' + '))+'</div>'+B('查看结构','jumpTo(idx(),'+i+')','link')+'</div>':'').join('')
+ }else if(tab===1){
+  body=(m.local?'':B('维护业务术语',"brainAssets('term')",'soft'))+'<div class="flex"><select id="assetKind" aria-label="资产类型" onchange="filterAssets()">'+opt([['','全部类型'],...['类','属性','关系','术语','约束','规则','指标','映射'].map(x=>[x,x])],'')+'</select><input id="assetKey" type="search" placeholder="按名称或源字段筛选" oninput="filterAssets()"></div><div id="assetList"></div>'
+  queueMicrotask(()=>{if($('assetList'))filterAssets()})
+ }else if(tab===2){
+  body=dl({模型及图谱:m.name,版本标识:m.id,路径标识:m.path_id,来源:d.srcs.join('、')})+
+   smallNote('按源字段查看依赖链。切换模型版本可核对历史引用，变更不会自动替换锁定版本。')+
+   '<input type="search" placeholder="筛选表名、字段或属性" oninput="filterImpact(this.value)"><div id="impactList">'+
+   (m.impact||[]).map(x=>'<div class="rule"><b>'+esc(x.origin+(x.field_now&&x.origin.split('.').at(-1)!==x.field_now?'（现为 '+x.field_now+'）':'')+' → '+x.data+' → '+x.object+' / '+x.target)+'</b>'+smallNote('源映射 '+(x.source_version??'未知')+' → '+x.mapping+' → '+x.business_mapping+' · '+x.state+' · 业务对象 '+x.business_state+' · '+m.name+' / 子计划 '+(x.step+1))+'</div>').join('')+'</div>'
+ }else{
+  body=smallNote('下列计划仅按结构预编译，尚未取数。实际回查键会改变计划编号，请在临时取样的「查看依据」中核对。')+
+   ((m.tasks||[]).map(t=>'<div class="rule"><b>'+esc('子计划 '+(t.node+1)+' · '+t.name)+'</b>'+smallNote((t.parent==null?'':'依赖子计划 '+(t.parent+1)+' · ')+t.merge)+
+    (t.preview?.duplicate_source_tables.length?smallNote('重复引用 '+t.preview.duplicate_source_tables.join('、')+'，请确认身份覆盖明细粒度，避免交叉匹配。'):'')+
+    ((t.edge?.keys?.length||0)>4?smallNote('当前设置了 '+t.edge.keys.length+' 对匹配键。任一匹配字段为空，所在行将无法贯通。'):'')+
+    (t.preview?dl({预编译:t.preview.plan_id+' · v'+t.preview.plan_version,策略:t.preview.strategy+' · '+(t.preview.strategy_status==='enabled'?'结构已编译':'执行条件未满足'),
+      规模:t.preview.table_count+' 个表引用 · '+t.preview.join_count+' 次连接 · '+t.preview.field_count+' 个投影字段',
+      估算行数:t.preview.estimated_rows??'缺少基数，无法估算',重复引用:t.preview.duplicate_source_tables.join('、')||'无',
+      结构编号:t.preview.shape,受控引用:t.preview.reference?.id||'未绑定'}):'')+
+    (t.edge?dl({关系:t.edge.label,基数:t.edge.card,匹配键:t.edge.keys.map(k=>k.join(' = ')).join('、'),生效条件:t.edge.conditions?.map(c=>c.join(' ')).join('、')||'无附加条件'}):'')+'</div>').join('')||smallNote('未形成可用路径，请检查结构。'))+B('临时取样','typeView(0)','primary')
+ }
+ return top+'<div class="panel">'+body+'</div>'+ (ledger.logs.length?'<details class="panel"><summary>本机操作记录</summary>'+ledger.logs.slice(0,12).map(([t,x])=>smallNote(t+' · '+x)).join('')+'</details>':'')
+}
+function filterImpact(q){
+ for(const row of $('impactList').children)row.hidden=!row.textContent.toLowerCase().includes(q.trim().toLowerCase())
+}
+window.ready10=(q.has('knowledge')?loadKnowledge():load()).catch(e=>{$('app').textContent='图谱读取失败 · '+e.message})
 
 function sourcePrefs10(n){
  if(!n.obj||struct)return ''

@@ -1,0 +1,180 @@
+"""Deterministic query-plan compiler for enterprise-brain retrieval.
+
+The module accepts a logical plan assembled from published models. It never
+accepts SQL text and never calls a source system. Source adapters consume the
+compiled plan after these structural checks.
+"""
+from collections import Counter
+import hashlib
+import os
+from pathlib import Path
+import re
+import json
+
+
+class PlanCompilationError(ValueError):
+    """Raised when a logical plan cannot be compiled safely."""
+
+
+MAX_TABLES = 12
+MAX_FIELDS = 800
+MAX_LINKS = 100
+MAX_FILTERS = 2000
+
+
+def resolve_reference(signature):
+    # Registry is version-controlled, never supplied by the browser.
+    try:
+        entries = json.loads(Path(__file__).with_name('query_assets.json').read_text(encoding='utf8'))
+    except (ValueError,OSError) as exc:
+        raise PlanCompilationError("预定义查询目录读取失败。") from exc
+    if not isinstance(entries,list):
+        raise PlanCompilationError("预定义查询目录格式无效。")
+    selected = None
+    seen = set()
+    for e in entries:
+        if (not isinstance(e,dict) or set(e)!={'id','version','method','shape','enabled'}
+                or e['method'] not in ('D02.VIEW','D04.CDS','D02.TEMPLATE')
+                or type(e['version']) is not int or e['version']<1 or type(e['enabled']) is not bool
+                or not isinstance(e['id'],str) or not re.fullmatch('[A-Z][A-Z0-9_]{0,29}',e['id'])
+                or not re.fullmatch('shape_[0-9a-f]{24}',str(e['shape']))
+                or (e['id'],e['version']) in seen):
+            raise PlanCompilationError("预定义查询须为唯一的受控编号、版本、方式与计划结构。")
+        seen.add((e['id'],e['version']))
+        if e['shape']==signature and e['enabled']:
+            if selected:
+                raise PlanCompilationError("同一计划命中多个预定义引用，请确认版本。")
+            selected=e
+    return selected
+
+
+def compile_plan(plan, *, context="sample", grain=(), cards=(), mappings=()):
+    """Validate and annotate a logical plan.
+
+    Returns ``(plan_copy, execution_meta)``. The SQL renderer remains an
+    adapter concern. ``single_sql`` remains the default strategy.
+    """
+    if (not isinstance(plan,dict) or set(plan)-{'protocol','operation','tables','links','filters'}
+            or plan.get('operation','sample') not in ('keys','sample') or plan.get('protocol',1)!=1):
+        raise PlanCompilationError("查询计划必须是对象。")
+    tables = plan.get("tables")
+    links = plan.get("links", [])
+    filters = plan.get("filters", [])
+    if not isinstance(tables, list) or not tables:
+        raise PlanCompilationError("查询计划缺少源表。")
+    if not isinstance(links, list) or not isinstance(filters, list):
+        raise PlanCompilationError("查询计划的关系或条件格式无效。")
+    if len(tables) > MAX_TABLES:
+        raise PlanCompilationError(f"查询计划最多引用 {MAX_TABLES} 个源表。")
+    if any(not isinstance(t,dict) or not isinstance(t.get("cols"),list) for t in tables):
+        raise PlanCompilationError("表和投影必须为结构化定义。")
+    if sum(len(t.get("cols", [])) for t in tables) > MAX_FIELDS:
+        raise PlanCompilationError(f"查询计划最多登记 {MAX_FIELDS} 个字段。")
+    if len(links) > MAX_LINKS or len(filters) > MAX_FILTERS:
+        raise PlanCompilationError("查询计划的关系或条件数量超过限制。")
+
+    roots = [i + 1 for i, t in enumerate(tables)
+             if isinstance(t, dict) and t.get("kind") == "ROOT"]
+    if not roots or roots[0] != 1:
+        raise PlanCompilationError("查询计划缺少主表。")
+
+    names = []
+    for i, table in enumerate(tables, 1):
+        if set(table)!={"tab","kind","cols"} or not table.get("tab"):
+            raise PlanCompilationError(f"T{i} 缺少源表名称。")
+        cols = table.get("cols")
+        if not isinstance(cols, list) or not cols:
+            raise PlanCompilationError(f"T{i} 缺少字段投影。")
+        if any(not isinstance(c,str) or not re.fullmatch('[A-Z0-9_]{1,30}',c)
+               for c in [table["tab"],*cols]):
+            raise PlanCompilationError("只允许登记的表和技术字段名。")
+        names.append(str(table["tab"]).upper())
+        if table.get("kind") not in ("ROOT", "INNER", "LEFT"):
+            raise PlanCompilationError(f"T{i} 的关联类型无效。")
+
+
+    for edge in links:
+        if not isinstance(edge, dict) or set(edge)!={"li","lf","ri","rf"}:
+            raise PlanCompilationError("查询计划包含无效关联。")
+        li, ri = edge.get("li"), edge.get("ri")
+        if not isinstance(li, int) or not isinstance(ri, int) or not (1 <= li < ri <= len(tables)):
+            raise PlanCompilationError("查询计划包含越界或反向关联。")
+        if edge.get("lf") not in tables[li - 1]["cols"] or edge.get("rf") not in tables[ri - 1]["cols"]:
+            raise PlanCompilationError("查询计划关联字段未包含在投影字段中。")
+
+
+    if context != "keys":
+        for start, stop in zip(roots, roots[1:]+[len(tables)+1]):
+            group = [e for e in links if start <= e['ri'] < stop]
+            if start>1 and not any(e['li'] < start for e in group):
+                raise PlanCompilationError(f"T{start} 所属数据对象缺少跨对象关联。")
+            for i in range(start+1,stop):
+                if not any(e['ri']==i and e['li']==start for e in group):
+                    raise PlanCompilationError(f"T{i} 缺少主表关联。")
+    last = 0
+    for item in filters:
+        if not isinstance(item,dict) or set(item)!={"field","idx","val","batch"}:
+            raise PlanCompilationError("条件格式不正确。")
+        i, batch = item.get("idx"), item.get("batch")
+        if (type(i)!=int or not 1<=i<=len(tables) or type(batch)!=int or
+                not 0<=batch<=500 or (batch and not last<=batch<=last+1)
+                or (batch==0 and i in roots) or item.get("field") not in tables[i-1]["cols"]
+                or not isinstance(item.get("val"),str) or not 0<len(item["val"])<=128):
+            raise PlanCompilationError("筛选条件超出有效范围。")
+        if batch:
+            last = batch
+
+    duplicate_sources = sorted(name for name, count in Counter(names).items() if count > 1)
+    risk_flags = []
+    if duplicate_sources:
+        risk_flags.append("DUPLICATE_SOURCE_TABLE")
+    if len(tables) >= 7:
+        risk_flags.append("HIGH_JOIN_COUNT")
+    if len(links) >= 10:
+        risk_flags.append("HIGH_RELATION_COUNT")
+
+    high_card = any(x in ("N:N","N:M") for x in cards)
+    if high_card:
+        risk_flags.append("MANY_TO_MANY")
+    staged = context != "keys" and (len(tables)>=7 or len(links)>=10 or high_card)
+    # Backtracking is already bounded by the upstream key sets.
+    limited = staged and last > 0
+    strategy = "staged_source_plan" if staged and not limited else "single_sql"
+    enabled = not staged or limited or os.environ.get("P001_SAP_STAGED_V1_1")=="1"
+    compiled = dict(plan)
+    if staged and not limited:
+        compiled["operation"]="staged"
+    shape=json.dumps([tables,links,[f for f in filters if not f['batch']],sorted(mappings),
+                      list(grain),list(cards)],ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    signature="shape_"+hashlib.sha256(shape.encode()).hexdigest()[:24]
+    ref=resolve_reference(signature) if context!='keys' else None
+    status="enabled" if enabled else "requires_source_upgrade"
+    if ref and ref["method"]!="D02.TEMPLATE":
+        # The current adapter can only bind the approved relational projection.
+        status="requires_registered_adapter"
+    canonical = json.dumps([compiled,signature,ref,strategy,2],
+                           ensure_ascii=False,sort_keys=True,separators=(",", ":"))
+    plan_id = "qp_" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20]
+    meta = {
+        "compiler": "enterprise-brain.query-planner.v2",
+        "plan_id": plan_id,
+        "plan_version": 2,
+        "context": context,
+        "strategy": strategy,
+        "grain": list(grain),
+        "stages": (["按上游键集限定","源端关联回查"] if limited else
+                   ["源端完整关联确定前 100 组主键","按键集关联取明细"] if staged else ["源端关联"]),
+        "estimated_rows": min(5001,(last or 100)*5**sum(c in ("1:N","N:N","N:M") for c in cards))
+                          if len(cards)==len(tables)-1 and all(cards) else None,
+        "estimate_basis": "每个声明多端按 5 倍估算，缺基数不估算",
+        "join_count": len(tables)-1,
+        "strategy_status": status, "shape":signature, "reference":ref,
+        "risk_flags": risk_flags,
+        "table_count": len(tables),
+        "field_count": sum(len(t.get("cols", [])) for t in tables),
+        "link_count": len(links),
+        "filter_count": len(filters),
+        "duplicate_source_tables": duplicate_sources,
+
+    }
+    return compiled, meta

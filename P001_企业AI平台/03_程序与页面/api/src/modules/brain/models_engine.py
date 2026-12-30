@@ -59,6 +59,8 @@ def _hash(obj):
 def _ensure(db):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS object_group_domains(group_id TEXT PRIMARY KEY,domain TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS source_domains(source_id TEXT,domain TEXT,table_keys TEXT NOT NULL,PRIMARY KEY(source_id,domain));
     CREATE TABLE IF NOT EXISTS model_groups(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, ord INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS metric_models(family TEXT PRIMARY KEY, name TEXT, title TEXT, latest_version INTEGER, published_version INTEGER, created_at TEXT, updated_at TEXT);
     CREATE TABLE IF NOT EXISTS metric_versions(id TEXT PRIMARY KEY, model_id TEXT NOT NULL, version_no INTEGER NOT NULL, state INTEGER NOT NULL, payload TEXT NOT NULL, definition_hash TEXT NOT NULL, ord INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT, published_at TEXT, UNIQUE(model_id, version_no));
@@ -256,6 +258,14 @@ def validate_and_save(h, body):
             if err:
                 db.rollback(); return _fail(h, 422, "VERSION_RULE", err)
 
+            import sampling
+            for r in models_in:
+                prev=old_models.get(r[15]["id"])
+                if prev and (prev[2]!=0 or (prev[9]==r[9] and prev[2]==r[2] and prev[15].get("logs")==r[15].get("logs"))):
+                    continue
+                if not sampling.valid(body.get("sample_proof"),r[9]):
+                    db.rollback()
+                    return _fail(h,422,"SAMPLE_REQUIRED","请重新校验业务模型实例后保存。")
             metric_by_id = {r[15]["id"]: r for r in metrics_in}
             published_metrics = {r[15]["id"] for r in metrics_in if r[2] == 1}
 
@@ -356,10 +366,23 @@ def validate_and_save(h, body):
                             if not hit or a[1] not in hit["cols"]:
                                 db.rollback(); return _fail(h, 422, "METRIC_INVALID", "指标「%s」引用属性不存在" % r[0])
                 dim = cfg.get("dim")
-                if dim:
+                if dim and dim!='按业务身份':
+                    todo=[n['id'] for n in nodes if n.get('k')=='ref']
+                    seen_refs=set()
+                    while todo:
+                        rid=todo.pop()
+                        if rid in seen_refs:continue
+                        seen_refs.add(rid)
+                        for sub in metric_by_id[rid][15]['cfg']['nodes']:
+                            if sub['k']=='obj':dep_ids.append(sub['id'])
+                            elif sub['k']=='ref' and sub['id'] in metric_by_id:todo.append(sub['id'])
                     okdim = any(data_by_key.get(d) and dim in data_by_key[d]["cols"] for d in dep_ids)
                     if not okdim:
                         db.rollback(); return _fail(h, 422, "METRIC_INVALID", "指标「%s」分组维度不在输入对象中" % r[0])
+                if st==1 and any(n.get('k') in ('obj','ref') for n in nodes):
+                    import formal
+                    if not formal.has_receipt(h,m.get('verifyTrace'),r):
+                        db.rollback(); return _fail(h,422,'TRIAL_REQUIRED','未找到当前公式和单位匹配的全范围试算回执。')
                 if st == 1 and not m.get("checked"):
                     db.rollback(); return _fail(h, 422, "METRIC_UNVERIFIED", "指标「%s」发布前须完成试算核对" % r[0])
 
@@ -376,6 +399,9 @@ def validate_and_save(h, body):
                     continue
                 m = r[15]
                 g = r[9] if len(r) > 9 and isinstance(r[9], dict) else {}
+                if 'semantics' in m:
+                    import semantic_sections as semantic
+                    semantic.validate(h.knowledge,semantic.B,g,m['semantics'])
                 nodes = g.get("nodes") or []
                 edges = g.get("edges") or []
                 if not isinstance(nodes, list) or not nodes:
@@ -440,6 +466,11 @@ def validate_and_save(h, body):
                     bid = bnd.get("id")
                     if bid not in published_metrics:
                         db.rollback(); return _fail(h, 422, "BIZ_METRIC_UNAVAILABLE", "业务模型「%s」绑定的指标版本不可用：%s" % (r[0], bnd.get("name")))
+                    if st==1 and bnd.get('state')=='通过':
+                        import formal
+                        metric=metric_by_id[bid]
+                        if metric[15].get('verifyTrace') and not formal.has_receipt(h,bnd.get('verifyTrace'),metric,g):
+                            db.rollback(); return _fail(h,422,'BIND_REQUIRED','指标公式或取数路径变化，请重新绑定试算。')
                 if m.get("fixed") and m.get("fixed") not in ("全部", "") and " = " not in str(m.get("fixed")):
                     db.rollback(); return _fail(h, 422, "BIZ_INVALID", "业务模型「%s」固定范围格式无效" % r[0])
 
@@ -469,6 +500,18 @@ def validate_and_save(h, body):
             now = now_str()
             old_state = read_state(db)["state"]
             # groups 重建（保留 id 稳定、改名同步）；模型 r[1] 已按索引，按新顺序重写
+            before = old_state["groups"]
+            removed = set(before)-set(groups)
+            added = set(groups)-set(before)
+            if len(removed)==len(added)==1 and before.index(next(iter(removed)))==groups.index(next(iter(added))):
+                db.execute("UPDATE source_domains SET domain=? WHERE domain=?", (next(iter(added)),next(iter(removed))))
+                db.execute("UPDATE object_group_domains SET domain=? WHERE domain=?", (next(iter(added)),next(iter(removed))))
+            elif any(db.execute("SELECT 1 FROM object_group_domains WHERE domain=?", (name,)).fetchone() for name in removed):
+                db.rollback()
+                return _fail(h,409,"DOMAIN_IN_USE","业务域已被数据对象分组引用，请先调整分组的业务域。")
+            elif any(db.execute("SELECT 1 FROM source_domains WHERE domain=?", (name,)).fetchone() for name in removed):
+                db.rollback()
+                return _fail(h,409,"DOMAIN_IN_USE","业务域已被数据源引用，请先在数据接入中解除关联。")
             db.execute("DELETE FROM model_groups")
             for i, g in enumerate(groups):
                 db.execute("INSERT INTO model_groups(id,name,ord) VALUES(?,?,?)", (i + 1, g, i))

@@ -127,9 +127,9 @@ main{padding-bottom:100px}.grid{margin-top:22px}#cards{margin-top:19px}#cards ar
 .vfeedback details p{padding:4px 0 0 20px}
 
 /* ===== 增量：编辑器属性行 / 详情元信息 ===== */
-.attr-row{display:grid;grid-template-columns:1fr 1.3fr 1fr 70px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #e8edf5;overflow-wrap:anywhere}
+.attr-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,2fr) 48px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #e8edf5;overflow-wrap:anywhere}
 .attr-row input,.attr-row select{padding:6px}
-.attr-row .expr{grid-column:2 / span 2}
+.attr-row>*{min-width:0}.attr-row .expr{margin-top:6px}.attr-row .map-sel{width:100%}
 .attr-row.inherit .attr-name{color:#526681}
 .meta-row{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#60718c;margin:6px 0}
 .meta-row b{color:#20334f}

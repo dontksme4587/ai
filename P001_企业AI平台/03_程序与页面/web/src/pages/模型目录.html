@@ -26,7 +26,7 @@ dialog{width:min(820px,96vw);max-width:none;margin:0 0 0 auto;height:100dvh;max-
 #cards:not(.list) article:not(:has(.row .ok)) button.push{background:#eef4ff;color:#215bd6;border-color:#d7e5ff}
 #cards:not(.list) article button.push:hover{background:#245ada;color:white}
 @media(prefers-reduced-motion:reduce){#cards:not(.list) article{transition:none;transform:none}}
- 
+
 #side{display:block;padding:13px 10px 15px;border-radius:19px;box-shadow:0 3px 10px #25477607;min-width:0}
 #side h3{display:flex;align-items:center;justify-content:space-between;padding:1px 6px 13px}
 #side .primary{width:auto;font-size:13px;padding:5px 10px;margin:0;border-radius:9px;box-shadow:0 2px 5px #225dd524}
@@ -367,12 +367,14 @@ dialog:has(#cfg61){width:min(1160px,98vw);background:#f3f7fd}
 @media(max-width:600px){#cfg61 .group73{grid-template-columns:1fr;gap:0;padding:0}#cfg61 .head73{display:none}}
 #cfg61 .nav74+.nav74{border-top:1px solid #e1eaf7;margin-top:9px;padding-top:9px}
 @media(max-width:760px){#cfg61 aside .nav74{display:flex;flex:none}#cfg61 .nav74+.nav74{padding:0;margin:0;border:0}}
-</style><main><div class="row"><h1 id="pageTitle"></h1><span class="muted wide" id="sub"></span><span class="push"></span><button onclick="config61()">配置管理</button><button class="primary" onclick="make()">＋ 新建模型</button></div>
+body.config-page main> :not(#configPage):not(#status8),body.config-page #orb{display:none!important}
+#configPage #cfg61 aside{top:16px}
+</style><script src="/assets/semantic-sections.js"></script><script src="/assets/model-assist.js"></script><main><div id="configPage" hidden></div><div class="row"><h1 id="pageTitle"></h1><span class="muted wide" id="sub"></span><span class="push"></span><button onclick="config61()">配置管理</button><button class="primary" onclick="make()">＋ 新建模型</button></div>
 <div id="note" role="status"></div><div id="status8"></div>
 <div class="grid"><aside id="side"></aside><div style="min-width:0"><div class="bar"><h2 id="heading"></h2><small id="counts"></small><div class="seg push" id="views"></div></div>
 <div id="tools" class="bar"><input id="query" type="search" oninput="paint()" aria-label="搜索模型"><select aria-label="状态" id="state" onchange="paint()"><option>全部状态</option><option>草稿</option><option>已发布</option><option>已停用</option></select><select aria-label="创建方式" id="way" onchange="paint()"><option>全部创建方式</option><option>人工创建</option><option>AI 共建</option><option>AI 反向创建</option></select><button class="link" onclick="resetFilters()">清除筛选</button></div>
 <div id="cards"></div></div></div></main><button id="orb" aria-label="AI 助手" aria-expanded="false" title="点击对话 · 拖动调整位置"><span>AI</span></button>
-<div id="chat" hidden role="region" aria-label="AI 对话"><div id="grip" class="row"><b>AI 助手</b><small>未接入大模型</small><button class="link push" aria-label="收起对话" onclick="closeChat()">−</button></div><div id="messages" aria-live="polite"><p>输入关键词，查找当前目录中的模型；模型较多时可按业务域、状态或创建方式筛选。</p></div><form class="row" id="talk"><input id="say" aria-label="输入指令" placeholder="查找模型…" maxlength="120"><button class="primary">发送</button></form><div id="resize" title="拖动调整大小"></div></div>
+<div id="chat" hidden role="region" aria-label="AI 对话"><div id="grip" class="row"><b>AI 助手</b><small>未接入大模型</small><button class="link push" aria-label="收起对话" onclick="closeChat()">−</button></div><div id="messages" aria-live="polite"><p>输入关键词查找模型。业务模型目录支持查询已发布的库存总量，按名称搜索请用“查找”。</p></div><form class="row" id="talk"><input id="say" aria-label="输入指令" placeholder="查找模型…" maxlength="120"><button class="primary">发送</button></form><div id="resize" title="拖动调整大小"></div></div>
 <dialog id="drawer"><header><h2 id="caption"></h2><button class="push" onclick="quit()">关闭</button></header><div id="content"><div id="pane"></div></div></dialog>
 <style>
 #net6{min-width:0;background:#fff;border-radius:16px;padding:10px 0}
@@ -412,13 +414,16 @@ dialog:has(#cfg61){width:min(1160px,98vw);background:#f3f7fd}
 #pane .box .part{overflow-wrap:anywhere}
 #pane .rack hr{border:0;border-top:1px solid #e2e8f5;margin:18px 0}
 #pane .box .table{overflow:auto}#pane .box details summary{cursor:pointer}
-</style><style>#pane .att7{flex-wrap:wrap;gap:4px}#pane .att7 .tag{padding:2px 4px}#pane .att7 button+button{margin-left:0}#pane .att7 .tag{font-size:12px}button:disabled{opacity:.5;cursor:default}</style><script>
+</style><style>#pane .att7{flex-wrap:wrap;gap:4px}#pane .att7 .tag{padding:2px 4px}#pane .att7 button+button{margin-left:0}#pane .att7 .tag{font-size:12px}button:disabled{opacity:.5;cursor:default}</style><link rel="stylesheet" href="/assets/brain-dialog.css"><link rel="stylesheet" href="/assets/sampling.css"><link rel="stylesheet" href="/assets/fetch-methods.css"><script src="/assets/fetch-methods.js"></script><script src="/assets/sampling.js"></script><script src="/assets/brain-dialog.js"></script>
+<script>
 const $=id=>document.getElementById(id),E=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const orb=$('orb'),chat=$('chat'),clamp=(v,l,h)=>Math.max(l,Math.min(v,h))
 let cw=398,ch=420,moved=false
 function place(el,x,y){Object.assign(el.style,{left:clamp(x,8,innerWidth-el.offsetWidth-8)+'px',top:clamp(y,8,innerHeight-el.offsetHeight-8)+'px',bottom:'auto',right:'auto'})}
 function size(){chat.style.width=Math.min(cw,innerWidth-16)+'px';chat.style.height=Math.min(ch,innerHeight-16)+'px'}
-function openChat(){chat.hidden=false;size();let r=orb.getBoundingClientRect();place(chat,r.left>innerWidth/2?r.right-chat.offsetWidth:r.left,r.top>innerHeight/2?r.top-chat.offsetHeight-10:r.bottom+10);orb.setAttribute('aria-expanded','true');$('say').focus({preventScroll:true})}
+function openChat(){
+ $('say').placeholder=biz&&!homeAI?'例如：查询库存总量、查询物料 QA025 的库存':'查找模型…'
+ chat.hidden=false;size();let r=orb.getBoundingClientRect();place(chat,r.left>innerWidth/2?r.right-chat.offsetWidth:r.left,r.top>innerHeight/2?r.top-chat.offsetHeight-10:r.bottom+10);orb.setAttribute('aria-expanded','true');$('say').focus({preventScroll:true})}
 function closeChat(){chat.hidden=true;orb.setAttribute('aria-expanded','false');orb.focus({preventScroll:true})}
 function drag(handle,el,resize=false){
  handle.onpointerdown=e=>{if(e.button!==0||e.target.closest('#grip button'))return
@@ -431,7 +436,7 @@ function drag(handle,el,resize=false){
 drag(orb,orb);drag($('grip'),chat);drag($('resize'),chat,true)
 orb.onclick=e=>{if(moved&&e.detail){moved=false;return}chat.hidden?openChat():closeChat()}
 window.onresize=()=>{place(orb,orb.offsetLeft,orb.offsetTop);if(!chat.hidden){size();place(chat,chat.offsetLeft,chat.offsetTop)}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!drawer.open&&!chat.hidden)closeChat()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.brain-dialog[open]')&&!drawer.open&&!chat.hidden)closeChat()})
 function sourceIcon(kind){
 const icons=[
 ['#3164d6','#dce9ff','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
@@ -457,8 +462,8 @@ function fatalV(e){
 }
 try{loaded=requestV('GET')}catch(e){fatalV(e);throw e}
 const {groups,metrics,models}=loaded,states=['草稿','已发布','已停用','已替代'],ways=['人工创建','AI 共建','AI 反向创建']
-function persist(){let r=requestV('PUT',{rev:revision,state:{groups,metrics,models,relations:terms,config:cfg7}});return r}
-function disableV(){if(confirm('停用当前版本？已有引用保留，后续不可新选。')){try{cur.r[2]=2;persist()}catch(e){cur.r[2]=1;throw e}location.reload()}}
+function persist(sample_proof){let r=requestV('PUT',{rev:revision,sample_proof,state:{groups,metrics,models,relations:terms,config:cfg7}});return r}
+async function disableV(){if(await BrainDialog.ask('停用当前版本？已有引用保留，后续不可新选。')){try{cur.r[2]=2;persist()}catch(e){cur.r[2]=1;throw e}location.reload()}}
 
 
 
@@ -594,15 +599,31 @@ function diagram(r,full=false){return full?'<div class="netBox">'+renderNet(r[9]
 let biz=false,group=-1,view=0,rows,cur,dirty=false
 function scope(g){group=g;paint()}
 function resetFilters(){group=-1;$('query').value='';$('state').selectedIndex=$('way').selectedIndex=0;paint()}
-function page(){
- if(drawer.open){if(dirty&&!confirm("放弃尚未保存的调整？")){history.replaceState(null,"",biz?"#business":"#metric");return}dirty=false;quit()}
+async function page(){
+ if(drawer.open){if(dirty&&!await BrainDialog.ask("放弃尚未保存的调整？")){history.replaceState(null,"",biz?"#business":"#metric");return}dirty=false;quit()}
  if(!chat.hidden)closeChat()
+ const route=location.hash.match(/^#config(?:-(12|11|10|[0-9]))?$/)
+ document.body.classList.toggle('config-page',!!route)
+ $('configPage').hidden=!route
+ $('configPage').replaceChildren()
+ if(route){
+   document.title='配置管理'
+   config61(Number(route[1]??6))
+   return
+ }
  biz=location.hash==='#business';rows=biz?models:metrics
  document.title=$('pageTitle').textContent=(biz?'业务':'指标')+'模型管理'
  $('sub').textContent=biz?'组织业务对象与关系，按需绑定指标':'定义衡量方法与计算口径'
  $('query').placeholder=biz?'搜索模型、对象或指标':'搜索指标、计算口径或来源'
  document.querySelectorAll('#switcher a').forEach((a,i)=>a.classList.toggle('active',!!i===biz))
  resetFilters();restore5()
+ const kb=new URLSearchParams(location.search)
+ if(kb.has('knowledgeRef')){
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+  const idx=rows.findIndex(x=>x[15].family===kb.get('knowledgeRef')&&String(x[8])===kb.get('v'))
+  if(idx>=0)detail(idx)
+  else $('note').textContent='引用版本不存在，请回到知识库复核。'
+ }
 }
 function count(r){return biz?(r[6]?r[6].split('、').length:0)+' 个指标':models.filter(m=>m[15].bindings.some(x=>x.id===r[15].id)).length+' 个业务模型'}
 function paint(){
@@ -613,7 +634,7 @@ function paint(){
  $('heading').textContent=groups[group]||'全部模型';$('counts').textContent=a.length+' 个模型 · 已发布 '+a.filter(r=>r[2]===1).length
  $('views').innerHTML=['卡片','列表'].map((v,i)=>'<button class="'+(i===view?'sel':'')+'" onclick="view='+i+';paint()">'+v+'</button>').join('')
  $('cards').className=view?'list':''
- $('cards').innerHTML=a.map(r=>{let i=rows.indexOf(r);return `<article onclick="detail(${i})"><div class="row"><small>${E(groups[r[1]])} · v${r[8]} ${E(r[15].title||"")}</small><span class="tag push ${['warn','ok','',''][r[2]]}">${states[r[2]]}</span></div><h2><button>${E(r[0])}</button></h2><div class="infoLine">${E(r[4])}</div><div class="math">${diagram(r)}<small>${biz?(r[6]?'指标 · '+E(r[6]):'未绑定指标'):(r[5]?E(r[5]):'待定义公式')}</small></div><footer><span class="tag ${r[3]?'blue':''}">${ways[r[3]]}</span><button class="link push" onclick="event.stopPropagation();detail(${i},true)">${biz?'引用 ':'关联 '}${count(r)}</button></footer></article>`}).join('')||'<div class="box">没有符合条件的模型 <button class="link" onclick="resetFilters()">清除筛选</button></div>'
+ $('cards').innerHTML=a.map(r=>{let i=rows.indexOf(r);return `<article onclick="detail(${i})"><div class="row"><small>${E(groups[r[1]])} · v${r[8]} ${E(r[15].title||"")}</small><span class="tag push ${['warn','ok','',''][r[2]]}">${states[r[2]]}</span></div><h2><button>${E(r[0])}</button></h2><div class="infoLine">${E(r[4])}</div><div class="math">${diagram(r)}<small>${biz?(r[6]?'指标 · '+E(r[6]):'未绑定指标'):(r[5]?E(r[5]):'待定义公式')}</small></div><footer><span class="tag ${r[3]?'blue':''}">${ways[r[3]]}</span><button class="link push" onclick="event.stopPropagation();detail(${i},true)">${biz?'引用 ':'关联 '}${count(r)}</button><button class="link danger" onclick="event.stopPropagation();deleteAsset(biz?'business':'metric',rows[${i}][15].family)">删除</button></footer></article>`}).join('')||'<div class="box">没有符合条件的模型 <button class="link" onclick="resetFilters()">清除筛选</button></div>'
 }
 
 function panel(title,body){if(!drawer.open&&!chat.hidden)closeChat();$('caption').textContent=title;$('pane').innerHTML=body;if(!drawer.open)drawer.showModal();drawer.scrollTop=0}
@@ -632,7 +653,7 @@ function detachAssistant(){
  document.body.append(orb,chat);orb.style.cssText=homeAI.style
  $('messages').replaceChildren(...homeAI.items);$('say').value=homeAI.text;$('say').placeholder=homeAI.placeholder;homeAI=null
 }
-function quit(){if(dirty&&!confirm('放弃尚未保存的调整？'))return;if(origin7&&!modeB){return7();return}if(drawer.classList.contains("studio")){remember5();window.scrollTo(0,scrollY)}stack=[];dirty=false;drawer.classList.remove('full','studio');detachAssistant();drawer.close()}
+async function quit(){if(dirty&&!await BrainDialog.ask('放弃尚未保存的调整？'))return;if(origin7&&!modeB){return7();return}if(drawer.classList.contains("studio")){remember5();window.scrollTo(0,scrollY)}stack=[];dirty=false;drawer.classList.remove('full','studio');detachAssistant();drawer.close()}
 let stack=[]
 function detail(i,refs=false,isB=biz,back=false){
  if(!back)stack.push([i,refs,isB])
@@ -640,25 +661,70 @@ function detail(i,refs=false,isB=biz,back=false){
  let links=(isB?metrics:models).map((x,j)=>(isB?r:x)[15].bindings.some(y=>y.id===(isB?x:r)[15].id)?'<button onclick="detail('+j+',false,'+(!isB)+')">'+E(x[0]+' '+(x[15].title||''))+' · v'+x[8]+' · '+states[x[2]]+'</button>':'').join('')
  const part=(name,val)=>'<div class="part"><small>'+name+'</small>'+val+'</div>'
  let rel=part(isB?'引用的指标模型':'关联的业务模型','<div class="row">'+(links||'暂无关联')+'</div>')
- panel(isB?'业务模型 · 预览':'指标模型 · 预览',(stack.length>1?'<button class="link" onclick="stack.pop();detail(...stack.pop())">← 返回上一个模型</button>':'')+'<h2>'+E(r[0])+'　<small>v'+r[8]+' · '+states[r[2]]+'</small></h2><p>'+E(r[4])+'</p>'+(refs?rel:'')+part(isB?'业务对象与关系':'计算输入与依赖',preview6(r)+(isB?r[9].edges.map(e=>'<div class="route4">'+E(r[9].nodes[e.a].name)+' · '+E(e.label)+' → '+E(r[9].nodes[e.b].name)+'　<b>'+E(e.card)+'</b>　'+E(e.keys.map(([a,b])=>a+' = '+b).join(' 且 ')||'待匹配')+'　'+E(e.conditions.map(c=>c.join(' ')).join(' 且 '))+'</div>').join(''):'') )+(isB?'':part('计算表达式',E(r[5])))+(r[10]?part(isB?'场景范围':'过滤条件',E(r[10])):'')+(r[11]?part('计算方式 · 统计粒度 · 时间依据 · 单位',[r[14],r[12],r[13],r[11]].map(E).join(' · ')):'')+part(isB?'分析维度':'计算口径',E(r[7]))+references5(r)+(refs?'':rel))
-  $("pane").insertAdjacentHTML("afterbegin",row5((r[2]&&r[2]!==2?btn('查看图谱','browse10(cur.r,false)'):'')+(r[2]===1?btn('停用','disableV()'):'')+btn(r[2]?(r[2]===3?'基于此新建草稿':'新建修改草稿'):'继续设计',"studio(cur.r,"+isB+")","primary")+tag5(r[15].title||r[15].source)+small("历史版本只读保留，可另存新草稿")) );mount6(r,false)
+ panel(isB?'业务模型 · 预览':'指标模型 · 预览',(stack.length>1?'<button class="link" onclick="stack.pop();detail(...stack.pop())">← 返回上一个模型</button>':'')+'<h2>'+E(r[0])+'　<small>v'+r[8]+' · '+states[r[2]]+'</small></h2><p>'+E(r[4])+'</p>'+'<a target="_blank" rel="noopener" href="/知识库.html?type='+(isB?'business_model':'metric')+'&asset='+encodeURIComponent(r[15].family)+'&v='+encodeURIComponent(r[8])+'">查看知识引用 ↗</a>'+(refs?rel:'')+part(isB?'业务对象与关系':'计算输入与依赖',preview6(r)+(isB?r[9].edges.map(e=>'<div class="route4">'+E(r[9].nodes[e.a].name)+' · '+E(e.label)+' → '+E(r[9].nodes[e.b].name)+'　<b>'+E(e.card)+'</b>　'+E(e.keys.map(([a,b])=>a+' = '+b).join(' 且 ')||'待匹配')+'　'+E(e.conditions.map(c=>c.join(' ')).join(' 且 '))+'</div>').join(''):'') )+(isB?'':part('计算表达式',E(r[5])))+(r[10]?part(isB?'场景范围':'过滤条件',E(r[10])):'')+(r[11]?part('计算方式 · 统计粒度 · 时间依据 · 单位',[r[14],r[12],r[13],r[11]].map(E).join(' · ')):'')+part(isB?'分析维度':'计算口径',E(r[7]))+references5(r)+(refs?'':rel)+(isB?'<model-semantics id="semanticPreview"></model-semantics>':''))
+ if(isB)$('semanticPreview').setup('业务模型',r[15].family,()=>r[9],r[15].semantics)
+  $("pane").insertAdjacentHTML("afterbegin",row5((isB?btn('查看实例',"[1,3].includes(cur.r[2])?ModelSamples.view('graph',{model_id:cur.r[15].id,version:cur.r[8]}):ModelSamples.view('model',cur.r[9])"):'')+(r[2]&&r[2]!==2?btn('查看图谱','browse10(cur.r,false)'):'')+(r[2]===1?btn('停用','disableV()'):'')+btn(r[2]?(r[2]===3?'基于此新建草稿':'新建修改草稿'):'继续设计',"studio(cur.r,"+isB+")","primary")+tag5(r[15].title||r[15].source)+small("历史版本只读保留，可另存新草稿")) );mount6(r,false)
 attachAssistant();$('messages').innerHTML='<p>当前模型 · '+E(r[0])+'</p><button onclick="send(this.textContent)">查看模型说明</button>'
 }
-const names72=['业务域','关系定义','计算方式','默认规则','组合运算','模型与引用','配置总览','变更记录']
-const tips72=['两个模型目录共用分类。改名和排序同步生效，程序按最新配置读取；已有引用的分类不可删除。','维护通用语义、定义与举例；内置关系的能力范围由平台维护。停用关系后不可新选，历史模型引用保留。','设置运算显示名和公式别名；程序解析公式、执行运算均读取这里的名称与别名。','默认判定用于新建指标，结果精度用于下一次试算展示。','管理已提取的组合运算及其可选状态。','只读查询当前指标与业务模型的真实引用（属性、对象版本、指标版本）。点模型可进入预览，再新建修改草稿。','查看配置保存入口与程序读取位置说明。','仅保留本站最近 50 次统一配置保存记录，与服务端配置历史相互印证。']
+const names72=['业务域','关系定义','计算方式','默认规则','组合运算','固定规则（程序判定）','配置总览','变更记录','取数方式','模型配置','模型服务商','时间日历','归属系统']
+const tips72=['两个模型目录共用分类。改名和排序同步生效；已有引用的分类不可删除。','维护通用语义、定义与举例；内置关系的能力范围由平台维护。停用关系后不可新选，历史模型引用保留。','设置运算显示名和公式别名；程序解析公式、执行运算均读取这里的名称与别名。','默认判定用于新建指标，结果精度用于下一次试算展示。','管理已提取的组合运算及其可选状态。','按版本与状态由程序判定，不提供调整入口。','查看可维护配置及其程序读取位置。','仅保留本站最近 50 次统一配置保存记录。','维护取数方式目录和适用场景；分支、优先级和异常处理由编排定义。','保存后请到 AI 自动建模发起分析。密钥由本机凭据管理器保管。','平台预设地址和候选模型由共享配置维护。模型可用范围以服务商账号为准。','工作日和例外日期由调度共享，按目标日期选择生效版本。','维护知识资料和知识模型共用的顶层系统名称。系统归属由用户指定，不会建立数据连接。']
+async function mountOwnership(host){
+ const call=async(action,body={})=>{
+  const res=await fetch('/api/knowledge/library/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  const value=await res.json()
+  if(!res.ok)throw Error(value.error?.message||'归属系统服务不可用')
+  return value
+ }
+ host.innerHTML='<div role="status"></div>'
+ const msg=host.firstElementChild
+ function row(s){
+  const form=document.createElement('form')
+  form.className='row'
+  form.innerHTML='<input required aria-label="系统名称" placeholder="填写系统名称"><button type="submit" class="primary">'+(s?'保存改名':'新增系统')+'</button>'
+  const input=form.firstElementChild
+  input.value=s?.name||''
+  form.onsubmit=async ev=>{
+   ev.preventDefault();form.inert=true
+   try{
+    await call('system',{id:s?.id,before:s?.name,name:input.value.trim()})
+    await mountOwnership(host)
+   }catch(err){msg.textContent=err.message}finally{form.inert=false}
+  }
+  host.append(form)
+ }
+ try{const r=await call('systems');row();r.items.forEach(row)}
+ catch(err){msg.textContent=err.message}
+}
 function nav61(i){
- let sets=[[0,1,2,3,4],[5,6,7]]
- return '<aside>'+sets.map(ids=>'<div class="nav74">'+ids.map(j=>btn(names72[j],'config61('+j+')',i===j?'here':'')).join('')+'</div>').join('')+'</aside>'
+ const groups=[['平台字典',[1,2,8,10]],['基础配置',[0,12,3,4,9,11]],['说明与记录',[6,7]]]
+ return '<aside>'+groups.map(g=>'<div class="nav74"><h3 class="nav-title">'+g[0]+'</h3>'+g[1].map(j=>btn(names72[j],'config61('+j+')',i===j?'here':'')).join('')+'</div>').join('')+'</aside>'
 }
 function config61(i=6,msg=''){
- let body=[domain72,relation72,ops72,defaults72,combos72,refs72,index72,logs72][i]()
- panel('配置管理','<div id="cfg61">'+nav61(i)+'<section><div class="row"><h2>'+names72[i]+'</h2><small class="push">本站统一配置 · 配置 v'+cfg7.ver+'</small></div><p>'+tips72[i]+'</p>'+(msg?hint(E(msg)):'')+body+'</section></div>')
+ const hash=i===6?'#config':'#config-'+i
+ if(location.hash!==hash&&!msg){location.hash=hash;return}
+ if(drawer.open)quit()
+ window.scrollTo(0,0)
+ let body=[domain72,relation72,ops72,defaults72,combos72,refs72,index72,logs72,()=>'<div id="fetchMethods"></div>',()=>'<div id="modelAssist"></div>',()=>'<div id="providerList"></div>',()=>'<div id="timeCalendars"></div>',()=>'<div id="knowledgeSystems"></div>'][i]()
+ $('configPage').innerHTML='<div id="cfg61">'+nav61(i)+'<section><div class="row"><h2>'+names72[i]+'</h2><small class="push">'+(i===12?'知识库与知识模型共用':i===8?'企业大脑 · 独立目录':'本站统一配置 · 配置 v'+cfg7.ver)+'</small></div><p>'+tips72[i]+'</p>'+(msg?hint(E(msg)):'')+body+'</section></div>'
+ if(i===12)mountOwnership($('knowledgeSystems'))
+ if(i===11)import('/assets/automation.js').then(m=>m.calendars($('timeCalendars')))
+ if(i===10)mountAssist($('providerList'),true)
+ if(i===9)mountAssist($('modelAssist'))
+ if(i===8)FetchMethods.mount($('fetchMethods'))
  if(!i)$('addDomain').onsubmit=e=>{e.preventDefault();rename(-1)}
 }
 function logs72(){let rows=(cfg7.history||[]).slice();return rows.length?table5(['本机时间','配置版本','保存内容'],rows):hint('尚无配置变更。')}
 function log72(msg){cfg7.history=[[new Date().toLocaleString(),cfg7.ver,msg],...(cfg7.history||[])].slice(0,50)}
-function saved72(i,msg){cfg7.ver++;log72(msg);try{persist()}catch(e){alert('配置保存失败：'+e.message);throw e}metrics.forEach(refresh7);paint();config61(i,msg)}
-function domains(){saved72(0,'已更新业务域及目录顺序')}
+function saved72(i,msg){cfg7.ver++;log72(msg);try{persist()}catch(e){BrainDialog.notice('配置保存失败：'+e.message);throw e}metrics.forEach(refresh7);paint();config61(i,msg)}
+function domains(prev,oldGroup,oldIndexes){
+ const {ver,history}=cfg7
+ try{saved72(0,'已更新业务域及目录顺序')}
+ catch(e){
+   cfg7.ver=ver;cfg7.history=history
+   if(oldIndexes)metrics.concat(models).forEach((r,i)=>r[1]=oldIndexes[i])
+   groups.splice(0,groups.length,...prev);group=oldGroup
+ }
+}
 function domain72(){
  return '<form id="addDomain" class="row"><input id="dn" placeholder="新业务域名称" maxlength="18" required style="flex:1"><button class="primary">添加</button></form>'+groups.map((g,i)=>{
  let n=metrics.concat(models).filter(r=>r[1]===i).length
@@ -667,25 +733,30 @@ function domain72(){
 }
 function index72(){
  let rows=[
- ['业务域与分类','新建、改名、排序，保存后程序读取',0],
- ['关系定义','维护通用语义、定义与举例，停用后不可新选',1],
- ['计算方式','修改显示名与公式别名，程序解析与执行读取',2],
- ['默认规则','默认判定与展示精度',3],
- ['组合运算','管理已提取的组合及启停',4],
- ['模型与引用','按稳定标识与版本查看指标、业务模型引用',5],
- ['配置总览','维护入口与程序读取位置',6],
- ['变更记录','本站最近 50 次统一配置保存',7],
- ['数据对象','在数据对象管理维护真实对象与版本',10],
- ['业务对象','在业务对象管理维护真实对象、属性映射与版本',11],
- ['已发布数据对象','模型计算只读取已发布且可用的数据对象版本',10],
- ['已发布业务对象','业务模型只选择已发布且可用的业务对象版本',11]]
- const place74=[...names72,'','',...names72.slice(0,2),'数据对象管理','业务对象管理','数据对象管理','业务对象管理'];function render73(q){
- let result=rows.filter(([n,d,i])=>[n,d,place74[i]||'未接入'].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+ ['平台字典','模型服务商','预设模型调用地址与候选模型','模型配置、AI 自动建模',10],
+ ['平台字典','取数方式','维护方式目录及启停，查看已接入的执行能力','企业大脑数据接入、建模取样',8],
+ ['平台字典','关系定义','维护可选语义关系；内置关系能力范围由平台维护','知识图谱关系与业务模型连线',1],
+ ['平台字典','计算方式','维护显示名和公式别名','指标模型公式解析与计算',2],
+ ['平台字典','字段阈值设置','维护查询计划、取样和模型调用的安全上限；仅技术管理员调整','查询规划、实例取样、模型调用服务',null],
+ ['基础配置','归属系统','配置知识归属的顶层节点','资料导入、知识体系、知识建模',12],
+ ['基础配置','时间日历','工作日、调休及版本','自动化任务、调度管理',11],
+ ['基础配置','业务域与分类','新建、改名、排序，保存后程序读取','指标模型与业务模型目录',0],
+ ['基础配置','默认规则','维护新建指标的默认判定与展示精度','指标模型新建与试算',3],
+ ['基础配置','组合运算','管理已提取的组合及启停','指标模型组合运算',4],
+ ['基础配置','模型配置','配置服务商、模型和本机密钥','AI 自动建模',9],
+ ['说明与记录','配置总览','查看维护入口与程序读取位置','平台配置管理',6],
+ ['说明与记录','变更记录','查看本站统一配置保存记录','配置审计',7],
+ ['业务建模','数据对象','维护真实对象与版本','数据对象管理',10],
+ ['业务建模','业务对象','维护真实对象、属性映射与版本','业务对象管理',11],
+ ['业务建模','已发布数据对象','模型计算只读取已发布且可用版本','业务模型与知识图谱',10],
+ ['业务建模','已发布业务对象','业务模型只选择已发布且可用版本','业务模型与知识图谱',11]]
+ const place74=[...names72,'数据对象管理','业务对象管理'];function render73(q){
+ let result=rows.filter(r=>r.slice(0,4).join(' ').toLowerCase().includes(q.trim().toLowerCase()))
  if(!result.length)return hint('没有匹配的配置，请换个关键词。')
- return [...new Set(result.map(r=>r[2]))].map(id=>'<div class="group73"><strong>'+E(place74[id]||'未接入')+'</strong><div>'+result.filter(r=>r[2]===id).map(([n,d])=>'<div class="item72"><div><b>'+E(n)+'</b>'+small(d)+'</div></div>').join('')+'</div></div>').join('')
+ return [...new Set(result.map(r=>r[0]))].map(cat=>'<div class="group73"><strong>'+E(cat)+'</strong><div class="config-table73"><div class="config-head73"><span>配置项</span><span>配置用途</span><span>所用处</span></div>'+result.filter(r=>r[0]===cat).map(r=>'<div class="item72"><b>'+E(r[1])+'</b><span>'+E(r[2])+'</span><span>'+E(r[3])+'</span></div>').join('')+'</div></div>').join('')
  }
  search73=q=>{$('results73').innerHTML=render73(q)}
- return '<input type="search" placeholder="搜索配置名称、用途或维护位置" oninput="search73(this.value)"><div class="head73"><span>维护位置</span><span>配置用途</span></div><div id="results73" aria-live="polite">'+render73('')+'</div>'
+ return '<input type="search" placeholder="搜索配置名称、用途或所用处" oninput="search73(this.value)"><div id="results73" aria-live="polite">'+render73('')+'</div>'
 }
 let search73
 function filter72(el){let q=el.value.trim().toLowerCase()
@@ -696,7 +767,7 @@ function refs72(){
  return '<div class="item72"><div><b>'+E(r[0])+' · v'+r[8]+'</b>'+small((b?'业务模型':'指标模型')+' · '+states[r[2]]+' · '+(a.join('、')||'暂无引用'))+'</div>'+btn('查看模型','view72('+i+','+b+')')+'</div>'
  }).join('')).join('')
 }
-function view72(i,b){stack=[];detail(i,false,!!b);$('pane').insertAdjacentHTML('afterbegin',btn('← 返回配置管理','stack=[];detachAssistant();config61(5)','link'))}
+function view72(i,b){stack=[];detail(i,false,!!b);$('pane').insertAdjacentHTML('afterbegin',btn('← 返回配置管理','stack=[];detachAssistant();config61(6)','link'))}
 function relation72(){
  return '<details><summary>＋ 新增关系</summary>'+pair(pick('类型','关联',[...new Set(terms.map(t=>t[0]))],'')+inp('新关系','',''),inp('通用定义','','')+inp('简单举例','',''))+pick('允许附加能力','无',['无','结构展开','层级遍历','流程追踪'],'')+btn('新增关系','addTerm6(this)','primary')+'</details><input type="search" placeholder="筛选关系、类型或能力" oninput="filter72(this)">'+terms.map(([g,n,d,e],i)=>{
  let a=models.filter(r=>r[9].edges.some(x=>x.label===n)),on=!cfg7.relOff[i]
@@ -705,33 +776,39 @@ function relation72(){
 }
 function term72(form,i){
  let [a,b,c]=form.querySelectorAll('input'),v=[a.value.trim(),b.value.trim()]
- if(v.includes(''))return alert('请补齐定义与举例')
+ if(v.includes(''))return BrainDialog.notice('请补齐定义与举例')
  let sel=form.querySelector('select')
  if(sel&&sel.value!==terms[i][4]){
- if(models.some(r=>r[9].edges.some(x=>x.label===terms[i][1]&&x.cap===terms[i][4])))return alert('有模型在使用这项能力，请先保留原定义并新增关系')
+ if(models.some(r=>r[9].edges.some(x=>x.label===terms[i][1]&&x.cap===terms[i][4])))return BrainDialog.notice('有模型在使用这项能力，请先保留原定义并新增关系')
  terms[i][4]=sel.value;void 0
  }
  cfg7.relText[i]=v;terms[i].splice(2,2,...v);cfg7.relOff[i]=!c.checked;saved72(1,'已更新关系 '+terms[i][1]+(c.checked?'':' · 停止新选，已有关系保留'))
 }
 
-function rename(i){
- let v=(i<0?$('dn').value:prompt('新名称',groups[i]))?.trim()
+async function rename(i){
+ let v=(i<0?$('dn').value:await BrainDialog.input('新名称',groups[i],'修改业务域名称'))?.trim()
  if(!v||v===groups[i])return
- if(groups.includes(v)||v==='全部模型'||v.length>18)return alert('请换一个未占用的名称，最多 18 字。')
+ if(groups.includes(v)||v==='全部模型'||v.length>18)return BrainDialog.notice('请换一个未占用的名称，最多 18 字。')
+ const prev=groups.slice()
  if(i<0)groups.push(v);else groups[i]=v
- persist();paint();domains()
+ domains(prev,group)
 }
-function order(i,d){
- let prev=groups.slice()
+async function order(i,d){
+ let prev=groups.slice(),oldGroup=group
  if(d)[groups[i],groups[i+d]]=[groups[i+d],groups[i]]
- else if(confirm('删除空业务域「'+groups[i]+'」？'))groups.splice(i,1)
+ else {
+   if(!await BrainDialog.ask('删除空业务域「'+groups[i]+'」？','删除业务域','确认删除'))return
+   groups.splice(i,1)
+ }
+ const oldIndexes=metrics.concat(models).map(r=>r[1])
  for(let r of metrics.concat(models))r[1]=groups.indexOf(prev[r[1]])
- group=groups.indexOf(prev[group]);persist();paint();domains()
+ group=groups.indexOf(prev[group])
+ domains(prev,oldGroup,oldIndexes)
 }
 function make(){
  panel('新建'+(biz?'业务':'指标')+'模型','<form id="editor"><label class="edit">模型名称 *<input id="nm" required maxlength="45"></label><label class="edit">业务域 *<select id="domain">'+groups.map((g,i)=>'<option '+(i===group?'selected':'')+'>'+E(g)+'</option>').join('')+'</select></label><label class="edit">'+(biz?'希望分析什么业务？ *':'希望衡量什么？ *')+'<textarea rows="3" id="desc" required></textarea></label><button class="primary">进入设计</button></form>')
  $('editor').onsubmit=e=>{e.preventDefault();let n=$('nm').value.trim(),d=$('desc').value.trim()
- if(!n||!d||rows.some(r=>r[0]===n))return alert('请填写完整，并使用未占用的模型名')
+ if(!n||!d||rows.some(r=>r[0]===n))return BrainDialog.notice('请填写完整，并使用未占用的模型名')
  studio([n,$('domain').selectedIndex,0,0,d,'','','',1,network([],[])],biz,true)}
 }
 let box3,linkStart=null
@@ -794,7 +871,7 @@ function redraw(){
  }}
 let custom6=terms
 function dictionary6(){return '<details><summary>关系定义与程序用途 · '+terms.length+' 项</summary>'+small('术语说明业务含义，连接键确定实例如何匹配。能力限定取数链路可选操作，图谱未接通，仅保存设计定义。')+table5(['类型','关系','定义','举例','可选操作'],terms.map(t=>[...t.slice(0,4),caps(t[1]).join('、')]))+pair(pick('类型','关联',[...new Set(terms.map(t=>t[0]))],'')+inp('新关系','',''),inp('通用定义','','')+inp('简单举例','',''))+pick('允许附加能力','无',['无','结构展开','层级遍历','流程追踪'],'')+btn('新增关系','addTerm6(this)')+'</details>'}
-function addTerm6(b){let t=[...b.closest('details').querySelectorAll('input,select')].map(el=>el.value.trim());if(t.includes('')||terms.some(x=>x[1]===t[1]))return alert('请填全定义，并使用未占用的关系名');terms.push(t);cfg7.ver++;log72('新增关系 '+t[1]);try{persist()}catch(e){alert('配置保存失败：'+e.message);throw e}if($('cfg61'))config61(1,'已加入统一关系字典');else show(tab,'已加入统一关系字典')}
+function addTerm6(b){let t=[...b.closest('details').querySelectorAll('input,select')].map(el=>el.value.trim());if(t.includes('')||terms.some(x=>x[1]===t[1]))return BrainDialog.notice('请填全定义，并使用未占用的关系名');terms.push(t);cfg7.ver++;log72('新增关系 '+t[1]);try{persist()}catch(e){BrainDialog.notice('配置保存失败：'+e.message);throw e}if($('cfg61'))config61(1,'已加入统一关系字典');else show(tab,'已加入统一关系字典')}
 function relChoose(q,i){return '<label>关系 *<input placeholder="筛选类型或关系" oninput="for(let o of this.nextSibling.options)o.hidden=!o.text.includes(this.value)"><select aria-label="关系" onchange="G.edges['+i+'].label=this.value;G.edges['+i+'].cap=caps(this.value)[0];change()">'+terms.filter((t,j)=>!cfg7.relOff[j]||t[1]===q.label).map(t=>'<option value="'+E(t[1])+'" '+(t[1]===q.label?'selected':'')+'>'+E(t[0]+' · '+t[1])+'</option>').join('')+'</select></label>'}
 function conditions6(q,i){let k='G.edges['+i+'].conditions',f=[...fields(G.nodes[q.a]).map(n=>'起点.'+n),...fields(G.nodes[q.b]).map(n=>'终点.'+n)]
  return '<h3>生效条件</h3>'+small('留空时匹配即生效。多项同时满足，例如起点.状态 等于 有效。')+q.conditions.map(([a,b,c],j)=>{let p=k+'['+j+']';return pick('属性',a,f,p+'[0]=this.value;change()')+pair(pick('比较',b,['等于','不等于'],p+'[1]=this.value;change()'),inp('值',c,p+'[2]=this.value;change(false)'))+btn('移除条件',k+'.splice('+j+',1);change()')}).join('')+btn('＋ 生效条件',k+'.push(['+JSON.stringify(f[0])+',"等于",""]);change()')}
@@ -823,8 +900,57 @@ function canvas5(){
 
 
 
+async function askInventory(question,choice={}){
+ const log=$('messages'), reply=document.createElement('p')
+ const prompt=document.createElement('p')
+ prompt.textContent=question
+ reply.textContent='正在核对已发布的模型、指标和图谱…'
+ log.append(prompt,reply)
+ $('say').value=''
+ log.scrollTop=log.scrollHeight
+ try{
+  const response=await fetch('/api/v1/inventory/query',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({question,...choice}),signal:AbortSignal.timeout(15000)
+  })
+  const result=await response.json()
+  if(!response.ok){
+   reply.textContent=result.error?.message||'库存查询失败。'
+   for(const option of result.error?.details?.choices||[]){
+    const button=document.createElement('button')
+    button.textContent=option.label
+    button.onclick=()=>askInventory(question,{model_id:option.model_id,metric_id:option.metric_id,model_version:option.model_version,metric_version:option.metric_version})
+    reply.append(document.createElement('br'),button)
+   }
+   return
+  }
+  const {value,unit,count,material,model,model_version,metric,metric_version,path,sources}=result
+  const trace=document.createElement('details'), summary=document.createElement('summary')
+  summary.textContent='查看取数依据'
+  trace.append(summary)
+  const {slots,confidence}=result.intent
+  const evidence=document.createElement('p')
+  evidence.textContent=confidence+' · '+result.plan.operation+'('+result.plan.attribute+') · 来源字段 '+result.plan.data_field+' · 请求 '+result.request_id
+  trace.append(evidence)
+  const routes=document.createElement('p')
+  routes.textContent=Object.entries(result.intent.routes).map(([key,owner])=>key+' · '+owner).join(' / ')
+  trace.append(routes)
+  for(const source of sources){
+   const row=document.createElement('p')
+   row.textContent=source.role+' · '+source.source+' · '+source.object_id+' v'+source.version+' · '+source.snapshot+' · '+source.tables.map(t=>t.table_id+' '+t.version_label).join('、')
+   trace.append(row)
+  }
+  reply.textContent=[slots.date,slots.plant&&'工厂 '+slots.plant,material||'全部物料'].filter(Boolean).join(' · ')+' · '+metric+' '+value+unit+'（'+count+' 条）'
+  reply.append(document.createElement('br'),'本地规则 · 发布快照 · '+model+' v'+model_version+' / '+metric+' v'+metric_version+' · '+path,trace)
+ }catch{
+  reply.textContent='库存查询失败，请检查本机服务。'
+ }finally{
+  log.scrollTop=log.scrollHeight
+ }
+}
 function send(q){
  q=q.trim();if(!q)return
+ if(biz && !homeAI && /库存|结存数量|在库数量/.test(q) && !/^查找/.test(q) && !q.endsWith('模型'))return askInventory(q)
  let text=''
  if(homeAI&&drawer.classList.contains("studio")&&q.includes("建议")){closeChat();suggest5();return} else if(homeAI)text=cur.r[4]+' '+cur.r[5]+'。'+cur.r[7]
  else{resetFilters();if(q.includes('反向创建'))$('way').selectedIndex=0;else $('query').value=q.replace(/^查找/,'').trim();paint();text=$('counts').textContent}
@@ -881,7 +1007,7 @@ for(let o of project8.data){
  let str=vs.map(x=>String(x).trim())
  let numeric=vs.length&&str.every(x=>x!==''&&Number.isFinite(Number(x)))
  let isDate=vs.length&&str.every(x=>/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$|^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(x))
- return [f,numeric?'数值':isDate?'日期':'维度']
+ return [f,o.row_scope==='metadata_only'?(o.identity?.includes(f)?'键':'待试算'):numeric?'数值':isDate?'日期':'维度']
  }))
  published8[id]=o
  db7[id]=[o.name+' · v'+o.v+' · '+o.id,schema,o.rows]
@@ -905,8 +1031,8 @@ function ops72(){
 }
 function op72(form,i){
  let k=keys7(operators)[i],v=form?[...form.querySelectorAll('input')].map(x=>x.value.trim()):base72[k].slice(0,2)
- if(v.some(x=>!/^[$_a-zA-Z\u4e00-\u9fa5][\w\u4e00-\u9fa5]{0,19}$/.test(x)))return alert('请用中文、字母、数字或下划线，首位不能为数字，最多 20 字')
- if(keys7(operators).some(j=>j!==k&&[j,...operators[j].slice(0,2),...base72[j].slice(0,2)].some(s=>v.some(y=>s.toLowerCase()===y.toLowerCase()))))return alert('与其他运算的名称或别名重复')
+ if(v.some(x=>!/^[$_a-zA-Z\u4e00-\u9fa5][\w\u4e00-\u9fa5]{0,19}$/.test(x)))return BrainDialog.notice('请用中文、字母、数字或下划线，首位不能为数字，最多 20 字')
+ if(keys7(operators).some(j=>j!==k&&[j,...operators[j].slice(0,2),...base72[j].slice(0,2)].some(s=>v.some(y=>s.toLowerCase()===y.toLowerCase()))))return BrainDialog.notice('与其他运算的名称或别名重复')
  cfg7.ops[k]=v;operators[k].splice(0,2,...v);saved72(2,k+' 已更新为 '+v.join(' · '))
 }
 function defaults72(){
@@ -975,7 +1101,7 @@ function source7(){
  let t={}
  for(let [id,[name,schema,rows]] of Object.entries(db7))t[id]=rows.map(row=>Object.fromEntries(keys7(schema).map((f,j)=>[f,row[j]])))
  return t}
-const dims7=c=>[...new Set(deps7(c).flatMap(id=>cols(id).filter(f=>kind7(id,f)==='维度')))]
+const dims7=c=>[...new Set(deps7(c).flatMap(id=>cols(id).filter(f=>['维度','待试算','键'].includes(kind7(id,f)))))]
 function scopes6(c){return ['全部',...dims7(c).flatMap(d=>[...new Set(deps7(c).flatMap(id=>source7()[id].filter(r=>d in r).map(r=>d+' = '+r[d])))])]}
 function run7(c,t,scope='全部',join=null){
  let trace=[],refs={},error=validate6(c);must(!error,error)
@@ -1143,12 +1269,12 @@ function bindingScopeInfo(cfg){
  if(!M.route?.length)return {kind:'constrained',text:'受本业务模型取数链路约束：尚未选择取数路径（未配置关联键/生效条件）'}
  let conds=modelCondLabels();return {kind:'constrained',text:'受本业务模型取数链路约束：'+(conds.length?conds.join('；'):'无生效条件（仅按关联键匹配）')}}
 function scopeNoteHTML(scope){return '<div class="scope-note" data-scope="'+scope.kind+'">'+(scope.kind==='error'?warn(E(scope.text)):hint(E(scope.text)))+'</div>'}
-function switchJoinModel(id){
+async function switchJoinModel(id){
  if(!id||id===M.joinModel){show(2);return}
  let to=models.find(r=>r[15].id===id)
- if(!joinModelUsable(to)){alert('所选试算关联路径不可用：未配置取数路径、关系或仍为草稿。');show(2);return}
+ if(!joinModelUsable(to)){BrainDialog.notice('所选试算关联路径不可用：未配置取数路径、关系或仍为草稿。');show(2);return}
  let from=lockedJoinModel(),fromTxt=from?joinModelLabel(from):('缺失（'+(M.joinModel||'未选择')+'）')
- if(!confirm('切换草稿试算关联路径？\n原锁定：'+fromTxt+'\n切换为：'+joinModelLabel(to)+'\n仅作本次草稿试算上下文；切换后清除试算核验，须重新运行全量试算验证。')){show(2);return}
+ if(!await BrainDialog.ask('切换草稿试算关联路径？\n原锁定：'+fromTxt+'\n切换为：'+joinModelLabel(to)+'\n仅作本次草稿试算上下文；切换后清除试算核验，须重新运行全量试算验证。')){show(2);return}
  M.joinModel=to[15].id;M.checked=false;M.proof=null;trial7=null;dirty=true
  show(2,'已切换试算关联路径为 '+joinModelLabel(to)+' · 请重新试算验证')}
 function maps8(name,id,c){
@@ -1176,7 +1302,7 @@ function issue(x){try{let r=metric6(x);must(r?.[2]===1,'指标版本不可用');
  return ''}catch(e){return e.message}}
 let undo7=[],redo7=[],basket=[],pending=null,menu7='',trial7,idea7,origin7,step7=null
 const err7=s=>{$('msg').textContent=s;if($('err7'))$('err7').textContent=s}
-function act7(cb){try{cb()}catch(e){err7(e.message)}}
+async function act7(cb){try{await cb()}catch(e){err7(e.message)}}
 function commit7(c,info='计算定义已更新'){
  undo7.push(cp(M.cfg));redo7=[];M.cfg=c;M.buffer=null;M.target=null;idea7=null;trial7=null;pending=null;basket=[];dirty=true;M.checked=false;M.logs.push(info);delete views.edit;show(1,info)}
 function back7(re){let a=re?redo7:undo7;if(!a.length)return;(re?undo7:redo7).push(cp(M.cfg));M.cfg=a.pop();M.checked=false;M.buffer=null;M.target=null;pending=null;basket=[];idea7=trial7=null;delete views.edit;change()}
@@ -1190,12 +1316,12 @@ function valid7(c,i,slot,a){
  let n=c.nodes[i],src=c.nodes[a[0]],t=src.k==='obj'?kind7(src.id,a[1]):'计算值'
  must(!n.args[slot],'输入已占用，请先断开')
  if(['count','distinct'].includes(n.k))return
- if(n.k==='ontime')must(slot%2?t==='日期':num7(t),'数量和日期类型不匹配')
+ if(n.k==='ontime')must(slot%2?['日期','待试算'].includes(t):num7(t),'数量和日期类型不匹配')
  else must(num7(t),'请选择数值属性，日期或标识不参与该运算')
  function visit(j){must(j!==i,'不能形成循环');c.nodes[j].args?.filter(Boolean).forEach(b=>visit(b[0]))}visit(a[0])}
-function wire7(i){
+async function wire7(i){
  let c=M.cfg,n=c.nodes[i],a=c.nodes[pending.index];must(i!==pending.index,'不能连接自身')
- if(!n){must(a.k!=='obj','请先为属性选择计算步骤');if(c.root!==null&&c.root!==pending.index)must(confirm('将最终输出改为所选步骤？原分支仍保留。'),'未更改输出');let q=cp(c);q.root=pending.index;commit7(q);return}
+ if(!n){must(a.k!=='obj','请先为属性选择计算步骤');if(c.root!==null&&c.root!==pending.index)must(await BrainDialog.ask('将最终输出改为所选步骤？原分支仍保留。'),'未更改输出');let q=cp(c);q.root=pending.index;commit7(q);return}
  must(n.args,'目标请选择运算或结果节点')
  let opts=pending.f?[pending.f]:a.k==='obj'?cols(a.id):[null],choices=[]
  opts.forEach(f=>n.args.forEach((v,j)=>{try{let edge=f?[pending.index,f]:[pending.index];valid7(c,i,j,edge);choices.push([edge,j])}catch{}}))
@@ -1241,7 +1367,7 @@ function inspector7(){
  else if(n){
  s=head9()+'<h3>'+E(title7(n))+'</h3>'
  if(n.k==='obj'){
- if(published8[n.id])s+=maintain9([i])+hint(E(published8[n.id].source+' · '+published8[n.id].id+' · 版本试算数据，类型按样本推测'))
+ if(published8[n.id])s+=maintain9([i])+hint(E(published8[n.id].source+' · '+published8[n.id].id+' · 按版本映射，待试算字段可用于数值运算，执行时逐行检查'))
  s+=small('已连属性自动勾选，取消勾选可断开。新勾选用于推荐运算，点 ＋ 可指定目标。')+cols(n.id).map((f,j)=>{let t=kind7(n.id,f),on=basket.some(a=>a[0]===i&&a[1]===f),links=uses71(i,f),args=i+','+j
  return '<div class="att7 '+(on&&!num7(t)&&basket.length>1?'bad7':'')+'"><label><input type="checkbox" '+(on||links.length?'checked':'')+' onchange="tick7('+args+',this.checked)">'+E(fieldLabel(n.id,f))+'</label>'+small(t)+(links.length?'<span class="tag blue" title="'+E(links.map(l=>l.name).join('、'))+'">已连 '+links.length+'</span>'+btn(on?'取消待选':'复用','tick7('+args+','+!on+',true)'):on?tag5('待选'):'')+btn('＋','start7('+i+',cols(M.cfg.nodes['+i+'].id)['+j+'])')+'</div><div id="links71_'+j+'"></div>'})
 .join('')
@@ -1250,12 +1376,13 @@ function inspector7(){
  else{s+=n.args.map((a,j)=>'<div class="part">'+E(operators[n.k][2+j])+'<br>'+small(a?expr(c,a):'等待连接')+(a?btn('断开','unplug7('+i+','+j+')','link'):'')+'</div>').join('')+row5(btn('编辑步骤公式','editFormula7('+i+')')+btn('设为输出','commit7({...M.cfg,root:'+i+'})'))
  if(n.combo)s+=hint(E(n.combo.name)+' v'+n.combo.version+' · 组合快照')
  if(n.k==='sum'&&i===c.root)s+=btn('提取乘积求和组合','combo7()')
+ if(n.k==='count')s+=pick('计数范围',n.countMode||'记录数',['记录数','非空数','空值数','去重数'],"let c=cp(M.cfg);c.nodes[selected].countMode=this.value;commit7(c)")
  if(n.k==='ontime'){s+=pick('判定方式',c.method,methods72,"commit7({...M.cfg,method:this.value,tol:0})")
  if(c.method!=='累计数量大于零')s+=inp('允许短缺量 · 默认 0',c.tol,"if(this.value>=0)commit7({...M.cfg,tol:+this.value})",'number')
- let a=n.args[1],o=c.nodes[a?.[0]];if(o?.k==='obj')s+=pick('截止日期属性',a[1],cols(o.id).filter(f=>kind7(o.id,f)==='日期'),'let c=cp(M.cfg);c.nodes[selected].args[1][1]=this.value;commit7(c)')}}
+ let a=n.args[1],o=c.nodes[a?.[0]];if(o?.k==='obj')s+=pick('截止日期属性',a[1],cols(o.id).filter(f=>['日期','待试算'].includes(kind7(o.id,f))),'let c=cp(M.cfg);c.nodes[selected].args[1][1]=this.value;commit7(c)')}}
  s+=btn('移除节点','remove7('+i+')','link')}
  else s='<h3>从哪里开始？</h3>'+hint('添加数据对象，选择需要的属性。也可以直接引用已有指标，或从公式开始。')+small('节点上的 ＋ 可连接其他步骤。点连线可断开。')
- el.innerHTML=s+'<hr>'+pick('输出分组 · 默认整体',c.dim||'整体',['整体',...dims7(c)],"commit7({...M.cfg,dim:this.selectedIndex?this.value:''})")+btn('试算验证 →','show(2)','primary')}
+ el.innerHTML=s+'<hr>'+pick('输出分组 · 默认整体',c.dim||'整体',['整体','按业务身份',...dims7(c)],"commit7({...M.cfg,dim:this.selectedIndex?this.value:''})")+btn('试算验证 →','show(2)','primary')}
 function refsTree7(r,seen=[]){if(!r||seen.includes(r))return '';return r[15].cfg.nodes.filter(n=>n.k==='ref').map(n=>{let a=ref6(n.id);return '<details><summary>'+E(a[0])+' v'+a[8]+'</summary>'+E(a[5])+refsTree7(a,[...seen,r])+'</details>'}).join('')}
 function upgrade7(i,r){return metrics.filter(x=>x[2]===1&&x[15].variant===r[15].variant&&x!==r).map(x=>btn('切换到 v'+x[8]+' · 仅草稿',"let c=cp(M.cfg);c.nodes["+i+"].id='"+x[15].id+"';commit7(c,'切换引用，需重验')")).join('')}
 function draw7(board,svg){
@@ -1268,7 +1395,7 @@ function draw7(board,svg){
  if(pending){board.insertAdjacentHTML('beforeend','<div class="link62">请点选目标 · Esc 取消</div>');return}
  if(c.nodes[selected]&&typeof selected==='number'){let n=G.nodes[selected],p=new DOMPoint(n.x+72,n.y-26).matrixTransform(svg.getScreenCTM()),r=board.getBoundingClientRect()
  board.insertAdjacentHTML('beforeend','<button id="plus62" aria-label="新增连接" style="left:'+(p.x-r.left)+'px;top:'+(p.y-r.top)+'px" onclick="start7(selected)"></button>')}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pending&&drawer.open){e.preventDefault();pending=null;redraw();inspector7()}},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.brain-dialog[open]')&&pending&&drawer.open){e.preventDefault();pending=null;redraw();inspector7()}},true)
 
 
 function editFormula7(i=null){M.target=i;M.buffer=expr(M.cfg,[i??M.cfg.root],true).replaceAll('□','');show(1);$('form7').focus()}
@@ -1320,9 +1447,60 @@ function inputTable7(id,t){
  return '<details open><summary>'+E(objLabel(id))+' · '+t[id].length+' 条</summary><div class="table"><table><tr>'+fields.map(f=>'<th>'+E(fieldLabel(id,f))+'</th>').join('')+'</tr>'+t[id].map((r,i)=>'<tr>'+fields.map((f,j)=>'<td><input aria-label="'+E(objLabel(id)+' '+(i+1)+' '+fieldLabel(id,f))+'" style="width:86px" value="'+E(r[f]??'')+'" oninput="data7(\''+id+'\','+i+','+j+',this.value)"></td>').join('')+'</tr>').join('')+'</table></div></details>'}
 function changed7(){trial7=null;M.checked=false;dirty=true;M.proof=null;if($('result7'))$('result7').innerHTML=hint('输入已变更，请重新试算。')}
 function data7(id,i,j,v){let f=cols(id)[j];M.custom??=source7();M.custom[id][i][f]=num7(kind7(id,f))?v.trim()===''?null:Number(v):v;changed7()}
+function needsSource(cfg){
+ return deps7(cfg).some(id=>published8[id]?.row_scope==='metadata_only'||!published8[id]?.rows?.length)
+}
+function verifiedPathUI(){
+ const choices=models.filter(r=>r[2]===1)
+ return layout('<h3>按已发布业务模型试算</h3>'+small('从已发布路径读取完整范围。只生成试算依据，不进入策略候选。SAP 需要源端 v1.2。')+
+ '<label>试算路径<select id="verifyModel" onchange="M.verifyModel=this.value;changed7();show(2)"><option value="">请选择已发布业务模型</option>'+
+ choices.map(r=>'<option value="'+E(r[15].id)+'" '+(M.verifyModel===r[15].id?'selected':'')+'>'+E(r[0]+' · v'+r[8])+'</option>').join('')+'</select></label>'+
+ '<label>输出单位<input maxlength="24" id="verifyUnit" value="'+E(M.verifyUnit||'')+'" oninput="M.verifyUnit=this.value;changed7()"></label>'+
+ btn('读取来源并试算','sourceTrial()','primary'),'<div id="result7">'+(trial7?.html||hint('完成试算后请核对单位、数值与查询依据。'))+'</div>')
+}
+async function sourceTrial(binding=false,preview=false){
+ const owner=M,link=binding?M.bindings[focusB]:null
+ const metric=binding?metric6(link):draft,cfg=metric[15].cfg
+ const path=binding?models.find(r=>r[2]===1&&JSON.stringify(r[9])===JSON.stringify(G)):models.find(r=>r[2]===1&&r[15].id===M.verifyModel)
+ const unit=(binding?metric[11]:M.verifyUnit)?.trim()
+ const snapshot=JSON.stringify([cfg,G,unit])
+ try{
+  if(!path)throw Error(binding?'请先发布该取数路径，再在相同路径的新版本中绑定指标。':'请先选择试算路径。')
+  if(!unit)throw Error('请明确输出单位。')
+  if(binding&&issue(link))throw Error(issue(link))
+  if(binding&&[M.fixed,M.def,preview?scope5:null].some(s=>s&&s!=='全部'))throw Error('当前只支持全范围试算。')
+  if(!binding&&M.custom)throw Error('请先取消自定义试算输入。')
+  if(binding&&!preview)link.state='待试算'
+  if(!binding){changed7();M.verifyTrace=null}
+  const resp=await fetch('/api/coordination',{cache:'no-store'})
+  if(!resp.ok)throw Error('无法读取模型与来源版本。')
+  const model=(await resp.json()).models.find(r=>r.model_id===path[15].id&&r.version===path[8])
+  if(!model)throw Error('当前路径版本已变化。')
+  const {model_id,version,path_id,catalog_revision,bindings}=model
+  const ret=await ModelSamples.view('verify',{pin:{model_id,version,path_id,catalog_revision,bindings},cfg,unit,graph:binding?G:null,operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})
+  if(!ret||owner!==M||snapshot!==JSON.stringify([cfg,G,binding?metric[11]:M.verifyUnit]))return
+  const text=ret.value+' '+ret.unit+' · 输入 '+ret.count+' 行 · 追踪号 '+ret.trace
+  if(binding){
+   if(!preview){link.state='通过';link.verifyTrace=ret.trace}
+   output={html:hint(E(text))}
+  }else{
+   M.verifyTrace=ret.trace
+   trial7={sig:signature7(),total:{u:ret.unit},html:hint(E(text))+btn('已核对数值与单位','confirmSourceTrial()')}
+  }
+  M.runs.push({title:preview?'查询预演':binding?'绑定试算通过':'试算待核对',info:path[0]+' · v'+version+' · '+ret.trace,html:''})
+  dirty=true
+  show(tab)
+ }catch(e){BrainDialog.notice(e.message)}
+}
+function confirmSourceTrial(){
+ if(!trial7||trial7.sig!==signature7()||!M.verifyTrace)return
+ M.checked=true;M.proof=signature7();draft[11]=trial7.total.u
+ trial7.html=hint('已核对 · '+E(M.verifyTrace));dirty=true;show(2)
+}
 function sample5(){
  let c=M.cfg,t=M.custom||source7(),err=validate6(c)
  if(err||M.buffer!=null)return warn(err||'公式尚未应用')+btn('去计算设计','show(1)')
+ if(needsSource(c))return verifiedPathUI()
  let live=deps7(c).filter(id=>published8[id]),jh='',mscope=''
  let needs=metricNeedsJoin(c),jr=needs?metricJoinResolve(c):null
  if(needs){
@@ -1365,13 +1543,13 @@ function sampleRun(){
  trial7={...r,sig:signature7(),html:(pass?hint(result):warn(result))+(r.err||has?'':btn('确认已核对明细','approve7()'))+body}
  M.runs.push({title:'试算 '+(M.runs.length+1)+' · '+result,info:'全量发布版本 · '+scope.text+' · '+(has?'预期 '+M.expect:'待核对')+' · 配置 v'+cfg7.ver,html:body,snapshot:signature7()})
  if(pass)draft[11]=r.total.u;dirty=true;show(2)}
-function approve7(){if(!trial7||trial7.err||!confirm('已核对样本、口径和结果？'))return;M.checked=true;M.proof=signature7();draft[11]=trial7.total.u;M.runs.at(-1).title+=' · 人工确认';trial7.html=hint('人工已确认')+trial7.html.slice(trial7.html.indexOf('</button>')+9);dirty=true;show(2)}
+async function approve7(){if(!trial7||trial7.err||!await BrainDialog.ask('已核对样本、口径和结果？'))return;M.checked=true;M.proof=signature7();draft[11]=trial7.total.u;M.runs.at(-1).title+=' · 人工确认';trial7.html=hint('人工已确认')+trial7.html.slice(trial7.html.indexOf('</button>')+9);dirty=true;show(2)}
 function fromBiz7(){
  origin7={draft:cp(draft),original,dirty,focusB}
  makeMetric7()}
 function makeMetric7(){panel('为业务模型新建指标','<form id="via7">'+inp('指标名称','','')+inp('业务说明','','')+'<button class="primary">进入设计</button></form>'+btn('返回原场景','return7()'))
- $('via7').onsubmit=e=>{e.preventDefault();let [n,d]=[...e.target.querySelectorAll('input')].map(x=>x.value.trim());if(!n||!d||metrics.some(r=>r[0]===n))return alert('请补齐信息并使用新名称');studio([n,origin7.draft[1],0,0,d,'','','',1,network([],[])],false,true)}}
-function return7(r){let o=origin7;origin7=null;studio(o.draft,true,true);original=o.original;focusB=o.focusB;dirty=o.dirty;show(2);if(r&&confirm('将 '+r[0]+' v'+r[8]+' 引入当前业务草稿？仍需绑定试算。'))toggle6(r[15].id,true)}
+ $('via7').onsubmit=e=>{e.preventDefault();let [n,d]=[...e.target.querySelectorAll('input')].map(x=>x.value.trim());if(!n||!d||metrics.some(r=>r[0]===n))return BrainDialog.notice('请补齐信息并使用新名称');studio([n,origin7.draft[1],0,0,d,'','','',1,network([],[])],false,true)}}
+async function return7(r){let o=origin7;origin7=null;studio(o.draft,true,true);original=o.original;focusB=o.focusB;dirty=o.dirty;show(2);if(r&&await BrainDialog.ask('将 '+r[0]+' v'+r[8]+' 引入当前业务草稿？仍需绑定试算。'))toggle6(r[15].id,true)}
 
 
 
@@ -1445,7 +1623,7 @@ function copy63(){
  metrics.unshift(r);persist();paint()
  $('copy63').innerHTML=hint('已创建「'+E(title)+'」草稿 v1，原口径未改动。')+btn('编辑新口径','open63()','primary')
 }
-function open63(){if(dirty&&!confirm('新口径已复制当前定义。离开后原草稿未保存的调整不会写回，继续？'))return;studio(metrics[0],false);show(1,'请调整新口径的计算规则')}
+async function open63(){if(dirty&&!await BrainDialog.ask('新口径已复制当前定义。离开后原草稿未保存的调整不会写回，继续？'))return;studio(metrics[0],false);show(1,'请调整新口径的计算规则')}
 function copyForm63(){return '<div id="copy63" hidden><form onsubmit="event.preventDefault();copy63()"><label>新口径名称<input id="variant63" maxlength="35" placeholder="例如，允许短收两件" required></label><div id="err63" role="alert"></div>'+row5('<button class="primary" type="submit">创建独立草稿</button><button type="button" onclick="this.closest(&quot;#copy63&quot;).hidden=true">取消</button>')+'</form></div>'}
 
 
@@ -1519,11 +1697,12 @@ function view5(v){M.view=v;try{localStorage.setItem(key+M.family,v)}catch{}show(
 function show(t,msg=''){linkStart=null;pending=null;if(!modeB&&M.proof!==signature7()){M.checked=false;if(trial7?.sig!==signature7())trial7=null};hideTip();
  if(t!==tab)output=null;tab=t;formula();let tabs=modeB?bTabs:mTabs
  let body=(modeB?[canvas5,paths5,bind5,scene5,versions]:[define5,calc5,sample5,versions])[t]()
- $('pane').innerHTML=row5(btn('← 返回目录','quit()','link')+'<b class="headline">'+E(draft[0])+(!modeB?tag5(M.title||'默认口径'):'')+'</b>'+tag5('草稿 v'+draft[8])+tag5(M.source)+'<span id="msg" role="status">'+E(msg||(dirty?'待保存':''))+'</span><small class="push">本站模型 · 图谱未接通</small>'+btn('保存草稿','save5()','primary'))+'<div class="tabs">'+tabs.map((s,i)=>btn(s,'show('+i+')',t===i?'chosen':'')).join('')+'</div><div id="idea"></div>'+body
+ $('pane').innerHTML=row5(btn('← 返回目录','quit()','link')+'<b class="headline">'+E(draft[0])+(!modeB?tag5(M.title||'默认口径'):'')+'</b>'+tag5('草稿 v'+draft[8])+tag5(M.source)+'<span id="msg" role="status">'+E(msg||(dirty?'待保存':''))+'</span><small class="push">当前草稿 · 按配置校验</small>'+(modeB?btn('查看实例',"ModelSamples.view('model',G)"):'')+btn(modeB?'校验并保存草稿':'保存草稿','save5()','primary'))+'<div class="tabs">'+tabs.map((s,i)=>btn(s,'show('+i+')',t===i?'chosen':'')).join('')+'</div><div id="idea"></div>'+(modeB?'<model-semantics id="semanticEditor"></model-semantics>':'')+body
+ if(modeB)$('semanticEditor').setup('业务模型',M.family,()=>G,M.semantics,s=>{M.semantics=s;dirty=true;$('msg').textContent='语义待保存'})
 if($('board')){mount6(draft,modeB?tab===0:tab===1);if($('inspect')){inspector();sync9()}}
  if(proposal)preview5();if(undo5&&t!==0)$('idea').innerHTML=btn('撤销 AI 变更','revert5()')
 }
-function suggest5(){if(!modeB){menu7='ai';show(1);return}alert('未接入大模型，暂不提供自动改写建议。')}
+function suggest5(){if(!modeB){menu7='ai';show(1);return}BrainDialog.notice('未接入大模型，暂不提供自动改写建议。')}
 function preview5(){}
 
 
@@ -1539,7 +1718,7 @@ function common5(){return pair(inp('模型名称 *',draft[0],'draft[0]=this.valu
 
 
 
-function addNode(n){closed9=false;n=n||prompt('输入上方业务对象名称','');if(!n)return;if(!Object.hasOwn(attrs,n))return alert('请选择对象库中的名称');let i=G.nodes.length,k=G.nodes.filter(x=>x.name===n).length;G.nodes.push({name:n,type:k?'角色 '+(k+1):'业务对象',x:110+i%3*240,y:90+Math.floor(i/3)*155});selected=i;delete views.edit;change()}
+async function addNode(n){closed9=false;n=n||await BrainDialog.input('输入上方业务对象名称','');if(!n)return;if(!Object.hasOwn(attrs,n))return BrainDialog.notice('请选择对象库中的名称');let i=G.nodes.length,k=G.nodes.filter(x=>x.name===n).length;G.nodes.push({name:n,type:k?'角色 '+(k+1):'业务对象',x:110+i%3*240,y:90+Math.floor(i/3)*155});selected=i;delete views.edit;change()}
 
 function handle62(board,svg){
  if(!editable6||!modeB)return
@@ -1558,14 +1737,14 @@ function handle62(board,svg){
  board.insertAdjacentHTML('beforeend','<button type="button" id="plus62" title="新增连接，再点击目标对象" aria-label="新增连接" style="left:'+(p.x-r.left)+'px;top:'+(p.y-r.top)+'px" onclick="link5()"></button>')
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu62'))$('menu62')?.remove()},true)
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer.open&&($('menu62')||linkStart!==null)){e.preventDefault();e.stopImmediatePropagation();$('menu62')?.remove();linkStart=null;if($('board'))redraw()}},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.brain-dialog[open]')&&drawer.open&&($('menu62')||linkStart!==null)){e.preventDefault();e.stopImmediatePropagation();$('menu62')?.remove();linkStart=null;if($('board'))redraw()}},true)
 function link5(){open9();if(typeof selected==='number'){linkStart=selected;redraw()}}
-function remove5(){
+async function remove5(){
  $('menu62')?.remove()
  let node=typeof selected==='number',i=node?selected:+selected.slice(1),removed=G.edges.filter((e,j)=>node?e.a===i||e.b===i:i===j),q=G.edges[i]
  let name=node?G.nodes[i].name:G.nodes[q.a].name+' → '+G.nodes[q.b].name
  let route=M.route.map(j=>G.edges[j]),affected=route.some(e=>removed.includes(e))
- if(!confirm('从当前草稿删除'+(node?'对象':'关系')+'「'+name+'」？'+(node&&removed.length?'同时移除 '+removed.length+' 条相连关系。':'')+(affected?'当前取数链路受影响，需重新选择。':'')))return
+ if(!await BrainDialog.ask('从当前草稿删除'+(node?'对象':'关系')+'「'+name+'」？'+(node&&removed.length?'同时移除 '+removed.length+' 条相连关系。':'')+(affected?'当前取数链路受影响，需重新选择。':'')))return
  G.edges=G.edges.filter(e=>!removed.includes(e))
  if(node){G.nodes.splice(i,1);for(let e of G.edges){if(e.a>i)e.a--;if(e.b>i)e.b--}}
  M.route=affected?[]:route.map(e=>G.edges.indexOf(e));selected=null;delete views.edit;change()
@@ -1659,8 +1838,8 @@ function toggle6(id,on){let i=M.bindings.findIndex(x=>x.id===id)
  if(on&&i<0){M.bindings.push(binding(metric6({id})));focusB=M.bindings.length-1}else if(!on&&i>=0){M.bindings.splice(i,1);focusB=0}
  output=null;dirty=true;scope5=M.fixed!=='全部'?M.fixed:M.def;show(tab)}
 function bind5(){let all=pub7(),x=M.bindings[focusB],r=metric6(x)
- return layout(small('本站对象按来源版本和属性映射核对。业务模型绑定试算只使用本业务模型当前选定取数路径与自身定义，不借用指标草稿的试算关联路径或默认首项；未执行真实图谱查询。')+btn('从当前场景新建指标','fromBiz7()')+'<h3>引用已发布指标</h3><details open><summary>多选 · 已引用 '+M.bindings.length+' 项</summary><input placeholder="搜索指标或口径" oninput="for(let l of this.parentNode.querySelectorAll(\'label\'))l.hidden=!l.textContent.includes(this.value)">'+all.map(r=>'<label class="switch6"><input type="checkbox" '+(M.bindings.some(x=>x.id===r[15].id)?'checked':'')+' onchange="toggle6(\''+r[15].id+'\',this.checked)">'+E(r[0]+' · '+r[15].title+' v'+r[8])+'</label>').join('')+'</details>'+M.bindings.map((x,i)=>row5(btn(x.name+' · '+x.title+' v'+x.v,'focusB='+i+';output=null;show(tab)',i===focusB?'chosen':'')+tag5(x.state)+btn('移除','toggle6(M.bindings['+i+'].id,false)','link'))).join(''),'<h3>绑定预检</h3>'+hint(E(routeText()||'请先配置取数链路'))+small('检查当前链路所需的对象和属性，未通过时请核对来源版本。')+(r?'<h3>'+E(r[0])+'</h3>'+hint(E(r[5]))+scopeNoteHTML(bindingScopeInfo(r[15].cfg))+(issue(x)?warn(issue(x)):'')+btn('绑定试算','runBind()','primary')+(output?.html||''):small('可不绑定指标。')))}
-function runBind(){let x=M.bindings[focusB],m=metric6(x),err=issue(x),cfg=m?.[15].cfg,scope=cfg?bindingScopeInfo(cfg):null,r=err?{err}:evaluate6(cfg,M.fixed!=='全部'?M.fixed:M.def,null,joinCtxFor(cfg))
+ return layout(small('本站对象按来源版本和属性映射核对。业务模型绑定试算只使用本业务模型当前选定取数路径与自身定义，不借用指标草稿的试算关联路径或默认首项；元数据来源在点击试算时按已发布路径读取。')+btn('从当前场景新建指标','fromBiz7()')+'<h3>引用已发布指标</h3><details open><summary>多选 · 已引用 '+M.bindings.length+' 项</summary><input placeholder="搜索指标或口径" oninput="for(let l of this.parentNode.querySelectorAll(\'label\'))l.hidden=!l.textContent.includes(this.value)">'+all.map(r=>'<label class="switch6"><input type="checkbox" '+(M.bindings.some(x=>x.id===r[15].id)?'checked':'')+' onchange="toggle6(\''+r[15].id+'\',this.checked)">'+E(r[0]+' · '+r[15].title+' v'+r[8])+'</label>').join('')+'</details>'+M.bindings.map((x,i)=>row5(btn(x.name+' · '+x.title+' v'+x.v,'focusB='+i+';output=null;show(tab)',i===focusB?'chosen':'')+tag5(x.state)+btn('移除','toggle6(M.bindings['+i+'].id,false)','link'))).join(''),'<h3>绑定预检</h3>'+hint(E(routeText()||'请先配置取数链路'))+small('检查当前链路所需的对象和属性，未通过时请核对来源版本。')+(r?'<h3>'+E(r[0])+'</h3>'+hint(E(r[5]))+scopeNoteHTML(bindingScopeInfo(r[15].cfg))+(issue(x)?warn(issue(x)):'')+btn('绑定试算','runBind()','primary')+(output?.html||''):small('可不绑定指标。')))}
+function runBind(){if(needsSource(metric6(M.bindings[focusB])[15].cfg))return sourceTrial(true);let x=M.bindings[focusB],m=metric6(x),err=issue(x),cfg=m?.[15].cfg,scope=cfg?bindingScopeInfo(cfg):null,r=err?{err}:evaluate6(cfg,M.fixed!=='全部'?M.fixed:M.def,null,joinCtxFor(cfg))
  x.state=r.err?'未通过':'通过';output={html:(scope?scopeNoteHTML(scope):'')+(r.err?warn(r.err):r.html)};M.runs.push({title:'绑定 · '+x.name+' · '+x.state,info:routeText()+' · '+(scope?.text||''),html:output.html});dirty=true;show(tab)}
 function ranges6(){return [...new Set(['全部',...M.bindings.flatMap(x=>metric6(x)?scopes6(metric6(x)[15].cfg):[])])]}
 function range71(name,v,a,code){
@@ -1673,7 +1852,7 @@ function range71(name,v,a,code){
 function scene5(){return layout('<h3>场景范围</h3>'+txt('场景名称','scene')+range71('固定范围',M.fixed,ranges6(),'M.fixed=this.value;M.def=scope5=M.fixed;change()')+(M.fixed==='全部'?range71('默认查询范围',M.def,ranges6(),'scope5=M.def=this.value;change()'):small('固定后，查询只能使用该范围。')),'<h3>当前链路</h3>'+hint(E(routeText()))+small('选项来自已绑定指标的样本维度和取值。固定范围会锁定查询，选「全部」后可设置允许临时改动的默认范围。'))}
 function queryUI6(){let a=M.bindings.map(x=>x.name+' / '+x.title+' v'+x.v),cur=M.bindings[focusB],cm=cur?metric6(cur):null
  return '<h3>样本查询预演</h3>'+small('草稿预演 · 不代表正式图谱取数 · 只使用本业务模型当前选定取数路径')+(a.length?pick('选择绑定',a[focusB],a,'focusB=this.selectedIndex;scope5=M.def;output=null;show(tab)')+(cm?scopeNoteHTML(bindingScopeInfo(cm[15].cfg)):'')+(M.fixed==='全部'?range71('本次范围',scope5,ranges6(),'scope5=this.value;output=null;show(tab)'):hint(E(M.fixed)))+btn('绑定试算预览','query5()','primary')+(output?.html||''):small('单纯查询对象无需指标。当前原型仅预演指标计算。'))}
-function query5(){let x=M.bindings[focusB],m=metric6(x),cfg=m?.[15].cfg,err=issue(x)||(x.state!=='通过'?'请先通过绑定试算':''),scope=cfg?bindingScopeInfo(cfg):null,v=err?{err}:evaluate6(cfg,scope5,null,joinCtxFor(cfg))
+function query5(){if(needsSource(metric6(M.bindings[focusB])[15].cfg))return sourceTrial(true,true);let x=M.bindings[focusB],m=metric6(x),cfg=m?.[15].cfg,err=issue(x)||(x.state!=='通过'?'请先通过绑定试算':''),scope=cfg?bindingScopeInfo(cfg):null,v=err?{err}:evaluate6(cfg,scope5,null,joinCtxFor(cfg))
  output={html:(scope?scopeNoteHTML(scope):'')+(v.err?warn(v.err):v.html)};M.runs.push({title:'查询预演 · '+x.name,info:routeText()+' · '+scope5+' · '+(scope?.text||''),html:output.html});dirty=true;show(tab)}
 
 
@@ -1742,22 +1921,37 @@ if(modeB)a+=queryUI6()
 
 
 
-function save5(pub=false){
+async function save5(pub=false){
  if(!modeB)M.title=M.title.trim()||'默认口径';formula();let err=check5(),pool=modeB?models:metrics
- if(modeB&&G.nodes.some(n=>!n.type.trim()))return alert('请补齐对象角色');if(!draft[0].trim()||!draft[4].trim()||!modeB&&!M.title.trim()||modeB&&!M.path.trim())return alert('请补齐标星的名称和说明')
- if(pool.some(r=>r!==original&&r[0]===draft[0]&&(r[15].family!==M.family||r[8]===draft[8]&&(modeB||r[15].title===M.title))))return alert('模型或口径版本重名，请修改名称')
- if(pub&&(err||!modeB&&!M.checked))return alert(err||'请先运行当前定义的全量试算并核对')
- if(pub&&!confirm('发布当前版本？同族已发布旧版本将标记为“已替代”并保留只读历史；通过或未通过的绑定状态按实记录。'))return
+ if(modeB&&G.nodes.some(n=>!n.type.trim()))return BrainDialog.notice('请补齐对象角色');if(!draft[0].trim()||!draft[4].trim()||!modeB&&!M.title.trim()||modeB&&!M.path.trim())return BrainDialog.notice('请补齐标星的名称和说明')
+ if(pool.some(r=>r!==original&&r[0]===draft[0]&&(r[15].family!==M.family||r[8]===draft[8]&&(modeB||r[15].title===M.title))))return BrainDialog.notice('模型或口径版本重名，请修改名称')
+ if(pub&&(err||!modeB&&!M.checked))return BrainDialog.notice(err||'请先运行当前定义的全量试算并核对')
+ if(pub&&!await BrainDialog.ask('发布当前版本？同族已发布旧版本将标记为“已替代”并保留只读历史；通过或未通过的绑定状态按实记录。'))return
  if(modeB){draft[6]=M.bindings.map(x=>x.name).join('、');draft[5]=routeText()}
+ let proof,sampleWarning=''
+ if(modeB){
+   const pane=$('pane')
+   pane.inert=true
+   $('msg').textContent='正在校验实例路径…'
+   try{
+     const result=await ModelSamples.request('model',G,true)
+     proof=result.proof
+     sampleWarning=result.warning||''
+   }
+   catch(e){$('msg').textContent='实例校验未通过';BrainDialog.notice(e.message);return}
+   finally{pane.inert=false}
+ }
  // 第一步：先以草稿保存，确保发布前草稿已持久化
  draft[2]=0;if(original)M.logs=original[15].logs||M.logs
+ if(sampleWarning)M.logs.push('实例校验提醒 · '+sampleWarning)
  M.logs.push('人工 · 保存草稿 v'+draft[8]);let r=cp(draft);if(original)pool[pool.indexOf(original)]=r;else if(!pool.includes(r))pool.unshift(r);original=r
- try{persist()}catch(e){dirty=true;alert('保存草稿失败：'+e.message+'。当前修改仍在页面，请重试');return}
+ try{persist(proof)}catch(e){dirty=true;BrainDialog.notice('保存草稿失败：'+e.message+'。当前修改仍在页面，请重试');return}
  dirty=false
+ if(sampleWarning)await BrainDialog.notice('草稿已保存。'+sampleWarning)
  if(pub){
   r[2]=1;let retired=[];for(let x of pool)if(x!==r&&x[15].family===r[15].family&&x[2]===1){x[2]=3;retired.push(x[8])}
   r[15].logs.push('人工 · 发布 v'+r[8]);
-  try{let resp=persist();if(resp&&resp.state&&resp.state.metrics){metrics.splice(0,metrics.length,...resp.state.metrics);models.splice(0,models.length,...resp.state.models)}}catch(e){r[2]=0;for(let x of pool)if(retired.includes(x[8])&&x[15].family===r[15].family)x[2]=1;alert('发布失败，草稿已保存：'+e.message);show(tab,'草稿已保存 · 发布失败');return}
+  try{let resp=persist(proof);if(resp&&resp.state&&resp.state.metrics){metrics.splice(0,metrics.length,...resp.state.metrics);models.splice(0,models.length,...resp.state.models)}}catch(e){r[2]=0;for(let x of pool)if(retired.includes(x[8])&&x[15].family===r[15].family)x[2]=1;BrainDialog.notice('发布失败，草稿已保存：'+e.message);show(tab,'草稿已保存 · 发布失败');return}
   if(!modeB&&origin7){return7(r);return}
   quit();$('note').textContent='发布完成 · '+draft[0]+' v'+draft[8]+(retired.length?' · 已替代旧版本 v'+retired.join('、v'):'')+' · 历史保留可回放';if(modeB)prepare10(r);
  }else{show(tab,'已保存草稿 v'+r[8]+' · 服务端已持久化')}

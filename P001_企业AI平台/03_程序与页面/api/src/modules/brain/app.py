@@ -5,6 +5,7 @@
 - 用法：python app.py --host 127.0.0.1 --port <n> --data-dir <运行数据绝对路径>
                      --site-dir <站点绝对路径> [--build phase1-20261220-a]
 """
+import capability_runtime as runtime
 import argparse
 import json
 import logging
@@ -16,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+sys.path.append(str(Path(__file__).resolve().parent.parent))
 from engine import ApiError, Engine
 from objects_engine import ObjectsEngine
 from biz_engine import BizEngine
@@ -38,6 +40,7 @@ class Handler(BaseHTTPRequestHandler):
     objengine: ObjectsEngine = None
     bizengine: BizEngine = None
     aiengine: AiCreateEngine = None
+    knowledge: object = None
 
     # ---------------------------------------------------------- 基础
     def log_message(self, fmt, *args):
@@ -48,8 +51,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError) as exc:
+            # Only the return channel is gone. Never try to send a second response.
+            self.close_connection=True
+            LOGGER.warning("客户端在响应发送时断开，原响应状态 %s，异常 %s",status,type(exc).__name__)
 
     def send_json(self, status: int, obj: dict):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
@@ -104,7 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             parsed = urllib.parse.urlparse(self.path)
             path = urllib.parse.unquote(parsed.path)
             if path.startswith("/api/"):
-                self._route_api(method, path, parsed.query)
+                with runtime.scope(self,method+' '+'/'.join(path.split('/')[:3])):
+                    self._route_api(method, path, parsed.query)
             else:
                 self._route_static(path)
         except ApiError as e:
@@ -116,6 +125,58 @@ class Handler(BaseHTTPRequestHandler):
                                             "details": {}}})
 
     def _route_api(self, method: str, path: str, query: str):
+        if path.startswith("/api/knowledge"):
+            import knowledge
+            return self.send_json(200, knowledge.service(self, method, path, query))
+        if method == "POST" and path == "/api/brain/delete":
+            from asset_delete import execute
+            return self.send_json(200, execute(self, self._read_json()))
+        if path=='/api/brain/guided' and method=='POST':
+            import guided
+            body=self._read_json()
+            if isinstance(body,dict) and body.get('action')!='overview':
+                return self.send_json(200,runtime.governed('AI.GUIDED')(guided.handle)(self,body))
+            return self.send_json(200,guided.handle(self,body))
+        if path=='/api/brain/assist':
+            import model_assist
+            return model_assist.service(self,method)
+        if path.startswith(("/api/brain/","/api/flows","/api/automation/","/api/capabilities","/api/capability-center","/api/coordination","/api/strategy/")):
+            import coordination
+            if path in coordination.ROUTES or path.startswith("/api/capability-center/"):
+                return coordination.service(self,method,path)
+        if path == "/api/fetch-methods":
+            import fetch_methods
+            if method not in ("GET","PUT"):
+                raise ApiError(405,"METHOD_NOT_ALLOWED","仅支持 GET 或 PUT。")
+            change = self._read_json() if method=="PUT" else None
+            if method=="PUT" and change is None:
+                raise ApiError(400,"METHOD_INPUT","缺少配置。")
+            return self.send_json(200,fetch_methods.catalog(self.objengine.data_dir,change))
+        if path == "/api/sampling" and method == "POST":
+            import sampling
+            body = self._read_json()
+            if not isinstance(body,dict) or not isinstance(body.get("definition"),dict):
+                raise ApiError(400,"BAD_INPUT","请提供建模定义。")
+            kind = body.get("kind")
+            definition = body["definition"]
+            if kind == "model" and body.get("check_only"):
+                result = sampling.advisory_check(self.objengine,kind,definition)
+                result.pop("views",None)
+                result["proof"] = sampling.issue(definition)
+            else:
+                result = sampling.run(self.objengine,kind,definition,preview=not body.get("check_only"))
+            return self.send_json(200,result)
+        if path == "/api/v1/inventory/query":
+            if method != "POST":
+                raise ApiError(405, "METHOD_NOT_ALLOWED", "请使用 POST 查询库存")
+            from inventory_query import query
+            return self.send_json(200, query(self, self._read_json()))
+        if path == "/api/graph/catalog" and method == "GET":
+            from semantics import directory
+            return self.send_json(200, directory(self))
+        if path == "/api/graph/instances" and method == "POST":
+            from graph_instances import query
+            return self.send_json(200, query(self, self._read_json()))
         if path == "/api/models" or path.startswith("/api/models/"):
             from models_engine import service
             return service(self, method, path.rstrip("/") or "/api/models", query)
@@ -138,6 +199,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, self.engine.health())
         if method == "GET" and seg == ["capabilities"]:
             return self.send_json(200, self.engine.capabilities())
+        if method == "POST" and seg==["source-domains"]:
+            import source_domains
+            return self.send_json(200,source_domains.handle(self.engine,self._read_json()))
+        if method in ("POST","PUT") and len(seg)==3 and seg[:2]==["sap","connection"]:
+            import sap_source
+            return self.send_json(201 if seg[2] in ("save","import") else 200,
+                                  sap_source.handle(self.engine, seg[2], self._read_json()))
         if method == "POST" and seg == ["sources", "preview"]:
             return self.send_json(200, self.engine.preview(self._read_json()))
         if method == "POST" and seg == ["sources"]:
@@ -209,13 +277,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, oe.list_groups())
             if method == "POST":
                 return self.send_json(201, oe.create_group(self._read_json()))
+        if method=="PUT" and len(seg)==2 and seg[0]=="groups" and seg[1]:
+            return self.send_json(200,oe.create_group(self._read_json(),seg[1]))
 
         if method == "POST" and seg == ["objects", "validate"]:
             body = self._read_json()
             definition = body.get("definition")
             if definition is None:
                 raise ApiError(400, "BAD_REQUEST", "缺少 definition")
-            validation = oe.validate(definition, for_publish=bool(body.get("for_publish")))
+            publish = bool(body.get("for_publish"))
+            validation = (oe.validate_existing(body["object_id"], definition, publish)
+                          if body.get("object_id") else oe.validate(definition, for_publish=publish))
             return self.send_json(200, {"validation": validation})
 
         if method == "POST" and seg == ["objects", "preview"]:
@@ -232,7 +304,9 @@ class Handler(BaseHTTPRequestHandler):
                     pvv = oe.store.get_object_version(pvid) if pvid else None
                     if pvv:
                         pparent_def = pvv.get("definition")
-            if pparent and pparent_def:
+            if body.get("object_id"):
+                validation = oe.validate_existing(body["object_id"], definition)
+            elif pparent and pparent_def:
                 validation = oe.validate(definition, for_publish=False, mode=pmode,
                                          parent=pparent, parent_def=pparent_def, existing=None)
             else:
@@ -340,6 +414,9 @@ class Handler(BaseHTTPRequestHandler):
             # 站点静态文件按站点目录相对路径定位（/assets/x.js -> 站点/assets/x.js，/数据接入.html -> 站点/数据接入.html）
             # 负责人集成修正：原实现对 /assets/ 剥离前缀，导致去站点根找 assets 文件而 404（与契约第 1 节不符）
             rel = path.lstrip("/")
+        if rel == "metric-catalog.json":
+            from bridge8 import catalog
+            return self.send_json(200,catalog(self.objengine,self.bizengine))
         if rel == "catalog9.json":
             from bridge8 import catalog
             return self.send_json(200,catalog(self.objengine,self.bizengine))
@@ -378,10 +455,22 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, raw, ctype)
 
 
-def main():
+class DevelopmentServer(ThreadingHTTPServer):
+    # Windows 下禁止第二个开发进程绑定已有的监听端口。
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def main(on_ready=None):
     ap = argparse.ArgumentParser(description="brain-ingest-phase1 服务")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--standby", action="store_true")
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--site-dir", required=True)
     ap.add_argument("--build", default="phase2-20261220-a")
@@ -389,6 +478,8 @@ def main():
 
     data_dir = Path(args.data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
+    import service_owner
+    service_owner.acquire(data_dir,args.standby)
     log_dir = data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -398,7 +489,11 @@ def main():
                   logging.StreamHandler(sys.stdout)])
 
     store = Store(str(data_dir))
-    Handler.model_db=data_dir/"models.sqlite"
+    from contextlib import closing
+    import sqlite3, models_engine
+    Handler.model_db=data_dir.resolve()/"models.sqlite"
+    with closing(sqlite3.connect(Handler.model_db)) as models:
+        models_engine._ensure(models)
     Handler.engine = Engine(store, str(data_dir), args.site_dir, args.build)
     Handler.objengine = ObjectsEngine(store, str(data_dir), args.build)
     class NoSap:
@@ -408,15 +503,22 @@ def main():
         def get_catalog_for_source(self, key): return None
         def is_sap_source(self, key): return False
     sap_adapter = NoSap()
-    Handler.aiengine = AiCreateEngine(store, Handler.objengine, sap_adapter, str(data_dir))
+    from knowledge import KnowledgeEngine
+    Handler.knowledge = KnowledgeEngine(str(data_dir), store)
+    Handler.knowledge.handler = Handler
+    Handler.aiengine = AiCreateEngine(store, Handler.objengine, sap_adapter, str(data_dir), Handler.knowledge)
     Handler.objengine.ai_trace_provider = Handler.aiengine.trace_for_object
     Handler.bizengine = BizEngine(store, Handler.objengine, args.build)
 
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server = DevelopmentServer((args.host, args.port), Handler)
     server.daemon_threads = True
+    import coordination
+    coordination.start_clock(Handler)
     LOGGER.info("服务启动 host=%s port=%s data_dir=%s site_dir=%s build=%s",
                 args.host, args.port, args.data_dir, args.site_dir, args.build)
     try:
+        if on_ready:
+            on_ready(server.server_port)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

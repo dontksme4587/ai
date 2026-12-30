@@ -31,11 +31,11 @@ const requests={
 }
 for (const [name,body] of Object.entries(requests)) {
   const input={...common,...body}
-  await assert.rejects(workspace[name](input),{code:'NOT_CONNECTED'})
+  await assert.rejects(workspace[name](input),/服务连接中断/)
   await assert.rejects(test('ready')[name]({}),{code:'INVALID_FIELD'})
   await assert.rejects(test('invalid')[name](input),{code:'INVALID_RECEIPT'})
   assert.deepEqual(await test('ready')[name](input),{...common,executed:false,simulation:true,status:'simulated'})
 }
 await assert.rejects(test('ready').infer({...common,...requests.infer,metric_results:[]}),{code:'INVALID_METRICS'})
-assert.equal(calls,1)
+assert.equal(calls,1+Object.keys(requests).length)
 console.log('PASS service contracts, no network fallback, invalid routes')

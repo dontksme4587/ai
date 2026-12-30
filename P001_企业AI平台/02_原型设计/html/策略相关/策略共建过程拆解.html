@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>策略共建台步骤拆解 · 三泳道流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #eef2f7;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 顶部 ---------- */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 24px; flex-wrap: wrap;
+    padding: 18px 26px;
+    background: linear-gradient(120deg, #0b2a5b 0%, #1e40af 45%, #2563eb 100%);
+    color: #fff;
+    box-shadow: 0 6px 24px rgba(15, 42, 91, .25);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-mark {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px; font-weight: 800; letter-spacing: .5px;
+  }
+  .topbar h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: .3px; }
+  .topbar p { margin: 4px 0 0; font-size: 12px; color: rgba(255,255,255,.75); }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; }
+  .lg { display: inline-flex; align-items: center; gap: 6px; color: rgba(255,255,255,.9); }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .dot.blue { background: #60a5fa; }
+  .dot.purple { background: #c4b5fd; }
+  .dot.orange { background: #fdba74; }
+  .dot.green { background: #86efac; }
+  .dot.red { background: #fca5a5; }
+
+  /* ---------- 工具条 ---------- */
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 26px;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    position: sticky; top: 0; z-index: 30;
+  }
+  .toolbar button {
+    border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+    font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    transition: all .15s;
+  }
+  .toolbar button:hover { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+  .toolbar button:active { transform: translateY(1px); }
+  #zoomVal { font-size: 13px; font-weight: 700; color: #1e40af; min-width: 52px; text-align: center; }
+  .hint { font-size: 12px; color: #64748b; margin-left: 10px; }
+
+  /* ---------- 视口与舞台 ---------- */
+  .viewport {
+    position: relative;
+    overflow: auto;
+    padding: 18px;
+    height: calc(100vh - 152px);
+    background:
+      radial-gradient(circle at 20% 10%, #e8effc 0%, transparent 55%),
+      radial-gradient(circle at 80% 90%, #eae9fb 0%, transparent 55%),
+      #eef2f7;
+    scrollbar-width: thin;
+  }
+  .viewport::-webkit-scrollbar { height: 12px; width: 12px; }
+  .viewport::-webkit-scrollbar-thumb { background: #c3cfe0; border-radius: 8px; border: 3px solid #eef2f7; }
+  .viewport::-webkit-scrollbar-track { background: transparent; }
+
+  .stage-wrap { position: relative; }
+  .stage {
+    position: relative;
+    width: 4000px; height: 1200px;
+    transform-origin: 0 0;
+    background: #f8fafc;
+    border-radius: 18px;
+    box-shadow: 0 10px 40px rgba(15, 42, 91, .10);
+    overflow: hidden;
+  }
+
+  /* ---------- 泳道 ---------- */
+  .lane {
+    position: absolute; left: 0; width: 3960px;
+    border-radius: 14px;
+    border: 1px solid;
+  }
+  .lane1 { top: 40px;  height: 280px; background: #fffbf0; border-color: #f8e2b4; }
+  .lane2 { top: 400px; height: 280px; background: #faf7ff; border-color: #e4d6fb; }
+  .lane3 { top: 760px; height: 300px; background: #f2f7ff; border-color: #c9dcfb; }
+
+  .lane-label {
+    position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
+    width: 118px; font-size: 13px; font-weight: 800; line-height: 1.55;
+  }
+  .lane-label small { display: block; font-size: 10.5px; font-weight: 600; opacity: .72; margin-top: 2px; }
+  .lane1 .lane-label { color: #b45309; }
+  .lane2 .lane-label { color: #6d28d9; }
+  .lane3 .lane-label { color: #1d4ed8; }
+
+  /* ---------- SVG 连线层 ---------- */
+  #svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+  /* ---------- 主卡片 ---------- */
+  .card {
+    position: absolute;
+    width: 260px; height: 160px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid var(--c);
+    border-radius: 12px;
+    padding: 9px 12px 8px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15,23,42,.07), 0 8px 20px rgba(15,23,42,.07);
+    transition: box-shadow .18s ease, transform .18s ease, border-color .18s;
+    overflow: hidden;
+  }
+  .card:hover { box-shadow: 0 6px 22px rgba(15,23,42,.16); transform: translateY(-2px); }
+  .card.active { box-shadow: 0 0 0 3px rgba(59,130,246,.22), 0 10px 26px rgba(15,23,42,.18); }
+
+  .card.blue   { --c: #3b82f6; }
+  .card.purple { --c: #8b5cf6; }
+  .card.orange { --c: #ea580c; }
+
+  .card-head { display: flex; align-items: flex-start; gap: 7px; margin-bottom: 5px; }
+  .num {
+    font-size: 10.5px; font-weight: 800; letter-spacing: .4px;
+    color: #fff; background: var(--c);
+    padding: 2px 6px; border-radius: 6px; flex: 0 0 auto; margin-top: 1px;
+  }
+  .ctitle { font-size: 12.5px; font-weight: 800; color: #0f172a; letter-spacing: .2px; line-height: 1.3; }
+
+  .row { display: flex; gap: 6px; font-size: 10.5px; line-height: 1.55; margin-bottom: 1.5px; }
+  .row .k {
+    flex: 0 0 36px;
+    color: #94a3b8; font-weight: 700; font-size: 9.5px;
+    padding-top: 1px;
+  }
+  .row .v { flex: 1; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.done { color: #15803d; font-weight: 700; }
+  .row .v.run  { color: #1d4ed8; font-weight: 700; }
+  .row .v.wait { color: #b45309; font-weight: 700; }
+  .row .v.fail { color: #b91c1c; font-weight: 700; }
+
+  /* ---------- 分支标签 ---------- */
+  .pill {
+    position: absolute;
+    width: 220px; height: 60px;
+    border-radius: 12px;
+    border: 1.5px dashed var(--p);
+    background: var(--pb);
+    padding: 7px 11px;
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+    overflow: hidden;
+  }
+  .pill:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.14); }
+  .pill.active { box-shadow: 0 0 0 3px rgba(59,130,246,.2); }
+  .pill.red    { --p: #dc2626; --pb: #fef2f2; }
+  .pill.purple { --p: #8b5cf6; --pb: #f7f4ff; }
+  .pill.orange { --p: #ea580c; --pb: #fff7ed; }
+  .pill.warn   { --p: #d97706; --pb: #fffbeb; }
+  .pill.green  { --p: #16a34a; --pb: #f0fdf4; }
+
+  .pill-title { font-size: 11.5px; font-weight: 800; color: var(--p); margin-bottom: 2px; line-height: 1.3; }
+  .pill-sub { font-size: 9.6px; line-height: 1.35; color: #475569; }
+
+  /* ---------- 决策模型说明卡片 ---------- */
+  .dm-card {
+    position: absolute;
+    left: 1300px; top: 1070px;
+    width: 1500px; height: 110px;
+    border: 1.5px dashed #8b5cf6;
+    background: #faf7ff;
+    border-radius: 14px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+    overflow: hidden;
+  }
+  .dm-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(139,92,246,.18); }
+  .dm-card.active { box-shadow: 0 0 0 3px rgba(139,92,246,.22); }
+  .dm-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .dm-title { font-size: 13px; font-weight: 800; color: #6d28d9; }
+  .dm-sub { font-size: 10.5px; color: #64748b; }
+  .dm-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+  .dm-tag {
+    font-size: 10.5px; font-weight: 700;
+    padding: 3px 10px; border-radius: 999px;
+    background: #fff; border: 1px solid #e4d6fb; color: #5b21b6;
+    white-space: nowrap;
+  }
+
+  /* ---------- 路径文字标签 ---------- */
+  .path-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: #fff;
+    border: 1px solid #fca5a5;
+    color: #b91c1c;
+    font-size: 10.5px; font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(185,28,28,.12);
+    pointer-events: none;
+  }
+
+  /* ---------- 详情面板 ---------- */
+  .panel {
+    position: fixed;
+    right: 22px; bottom: 22px;
+    width: 430px; max-width: calc(100vw - 44px);
+    max-height: 64vh;
+    background: #fff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 18px 50px rgba(15,23,42,.25);
+    transform: translateY(140%);
+    opacity: 0;
+    transition: transform .28s cubic-bezier(.22,.9,.3,1), opacity .22s;
+    z-index: 60;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .panel.open { transform: translateY(0); opacity: 1; }
+
+  .panel-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid #eef2f7;
+    display: flex; align-items: flex-start; gap: 10px;
+    background: #fbfdff;
+  }
+  .panel-head .bar { width: 5px; border-radius: 4px; align-self: stretch; background: #3b82f6; flex: 0 0 5px; }
+  .panel-head h3 { margin: 0; font-size: 15px; font-weight: 800; color: #0f172a; }
+  .panel-head p { margin: 3px 0 0; font-size: 11.5px; color: #64748b; line-height: 1.5; }
+  .panel-close {
+    margin-left: auto; flex: 0 0 auto;
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid #e2e8f0; background: #fff; color: #64748b;
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .panel-close:hover { background: #f1f5f9; color: #0f172a; }
+
+  .panel-body { padding: 14px 16px 18px; overflow-y: auto; font-size: 12.5px; line-height: 1.75; color: #334155; }
+  .panel-body .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .panel-body .tag {
+    font-size: 10.5px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px;
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe;
+  }
+  .panel-body .tag.purple { background: #f5f3ff; color: #6d28d9; border-color: #e4d6fb; }
+  .panel-body .tag.orange { background: #fff7ed; color: #b45309; border-color: #fed7aa; }
+  .panel-body h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 800; color: #0f172a; }
+  .panel-body p { margin: 0 0 8px; }
+  .panel-body ul { margin: 0; padding-left: 18px; }
+  .panel-body li { margin-bottom: 4px; }
+
+  @media (max-width: 720px) {
+    .viewport { height: calc(100vh - 190px); padding: 10px; }
+    .panel { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
+    .topbar { padding: 14px 16px; }
+    .toolbar { padding: 8px 16px; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">S</div>
+    <div>
+      <h1>策略共建台步骤拆解图</h1>
+      <p>从一句自然语言需求，到策略定版并启用 —— 业务人员 / 策略共建台 / 企业 AI 平台 协同建设</p>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="lg"><i class="dot blue"></i>平台主流程</span>
+    <span class="lg"><i class="dot purple"></i>AI 共建台</span>
+    <span class="lg"><i class="dot orange"></i>业务人员确认</span>
+    <span class="lg"><i class="dot green"></i>完成 / 可继续</span>
+    <span class="lg"><i class="dot red"></i>失败 / 阻断</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="zoomOut" title="缩小">−</button>
+  <span id="zoomVal">100%</span>
+  <button id="zoomIn" title="放大">＋</button>
+  <button id="zoomFit">适应宽度</button>
+  <button id="zoomReset">100%</button>
+  <span class="hint">提示：点击卡片、分支标签或决策模型说明查看详情；Ctrl + 滚轮缩放；横向滚动查看完整链路</span>
+</div>
+
+<div class="viewport" id="viewport">
+  <div class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage">
+      <div class="lane lane1"><span class="lane-label">业务人员<small>提出需求 · 确认口径 · 处理失败项</small></span></div>
+      <div class="lane lane2"><span class="lane-label">策略共建台<small>需求理解 · 引导补充 · 执行编排 · 结果反馈</small></span></div>
+      <div class="lane lane3"><span class="lane-label">企业 AI 平台<small>知识库 · 业务对象 · 业务模型 · 指标模型 · 策略版本</small></span></div>
+      <svg id="svg" width="4000" height="1200" viewBox="0 0 4000 1200"></svg>
+    </div>
+  </div>
+</div>
+
+<aside class="panel" id="panel">
+  <div class="panel-head">
+    <div class="bar" id="panelBar"></div>
+    <div>
+      <h3 id="panelTitle">节点详情</h3>
+      <p id="panelSub">点击卡片查看</p>
+    </div>
+    <button class="panel-close" id="panelClose">×</button>
+  </div>
+  <div class="panel-body" id="panelBody"></div>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===================== 配色 ===================== */
+  const COLORS = {
+    blue:   { stroke: '#3b82f6', soft: '#eff6ff' },
+    purple: { stroke: '#8b5cf6', soft: '#f5f3ff' },
+    orange: { stroke: '#ea580c', soft: '#fff7ed' },
+    green:  { stroke: '#16a34a', soft: '#f0fdf4' },
+    red:    { stroke: '#dc2626', soft: '#fef2f2' },
+    warn:   { stroke: '#d97706', soft: '#fffbeb' }
+  };
+
+  /* ===================== 12 个主流程节点 ===================== */
+  const CARDS = [
+    {
+      id: 'n1', num: '01', name: '用户提出策略建设需求', color: 'orange',
+      x: 200, y: 100,
+      action: '输入“制定销售计划调整策略”',
+      role: '业务人员',
+      input: '自然语言需求',
+      output: '原始建设诉求',
+      status: '已接收', statusCls: 'done',
+      sub: '业务人员 · 需求入口',
+      detail: [
+        '业务人员在策略共建台输入一句自然语言需求，例如“制定销售计划调整策略”。共建台记录诉求原文、发起人、所属业务域与当前上下文，形成原始建设诉求。',
+        '本阶段不做意图判断，也不做策略调用，只完成接收、上下文绑定与留痕，确保后续每一步都能追溯到原始诉求。'
+      ],
+      points: [
+        '诉求原文完整保留，不做改写',
+        '绑定发起人、业务域、当前计划上下文',
+        '明确这是“建设新策略”，不是“调用已有策略”'
+      ]
+    },
+    {
+      id: 'n2', num: '02', name: 'AI 识别策略建设意图', color: 'purple',
+      x: 500, y: 460,
+      action: '判断建设目标，识别场景、角色、组织、物料范围',
+      role: '策略共建台',
+      input: '原始建设诉求',
+      output: '结构化建设意图',
+      status: '已识别', statusCls: 'done',
+      sub: '策略共建台 · 需求理解',
+      detail: [
+        'AI 判断建设目标是“销售计划调整策略”，并识别业务场景、适用角色、组织范围、物料范围以及用户已提供的信息。',
+        '不要求用户一次性说完整。输出结构化建设意图，标记已知项与待补项，供后续引导式补充与依据检索使用。'
+      ],
+      points: [
+        '识别建设目标：销售计划调整策略',
+        '识别业务场景、适用角色、组织范围、物料范围',
+        '标记已知项与待补项，不要求一次性说完整'
+      ]
+    },
+    {
+      id: 'n3', num: '03', name: '检索知识库和平台模型', color: 'blue',
+      x: 800, y: 820,
+      action: '查询术语、规则、SAP 表字段及已发布模型',
+      role: '企业 AI 平台（知识库 / 模型服务）',
+      input: '结构化建设意图',
+      output: '候选依据、来源证据、可复用模型',
+      status: '已检索', statusCls: 'done',
+      sub: '企业 AI 平台 · 依据检索',
+      detail: [
+        '查询销售相关术语、业务规则、SAP 表及字段说明；查询已发布的数据对象、业务对象、业务模型和指标模型。',
+        '知识库依据优先于大模型通用理解。没有依据时必须标记为待确认，不能自行编造。每条依据附来源与版本，便于追溯。'
+      ],
+      points: [
+        '检索范围：术语 / 业务规则 / SAP 表与字段 / 已发布模型',
+        '知识库依据优先于大模型通用理解',
+        '无依据 → 标记待人工确认，禁止编造',
+        '输出候选依据、来源证据和可复用模型'
+      ]
+    },
+    {
+      id: 'n4', num: '04', name: '引导式补充建设需求', color: 'purple',
+      x: 1100, y: 460,
+      action: '分轮提问，区分自动识别、知识库确认、人工确认项',
+      role: '策略共建台',
+      input: '建设意图 + 候选依据',
+      output: '逐步补全的建设参数',
+      status: '补全中', statusCls: 'run',
+      sub: '策略共建台 · 分轮追问',
+      detail: [
+        '策略共建台分轮向业务人员提问，每轮只询问当前建设所需的关键问题。',
+        '区分自动识别项、知识库可确认项和必须人工确认项。需求不完整时回到本阶段继续补充，补全结果写入建设参数并标注来源。'
+      ],
+      points: [
+        '每轮只问当前建设所需的关键问题',
+        '自动识别项：从上下文与历史计划恢复',
+        '知识库可确认项：按术语、规则、字段说明补齐',
+        '必须人工确认项：口径归属、权限、跨部门协同',
+        '需求不完整 → 回到本阶段继续补充'
+      ]
+    },
+    {
+      id: 'n5', num: '05', name: '生成两层建设待办清单', color: 'purple',
+      x: 1400, y: 460,
+      action: '生成环节确认 + 内容确认两层清单，含决策模型',
+      role: '策略共建台',
+      input: '建设参数 + 依据',
+      output: '两层建设待办清单',
+      status: '待确认', statusCls: 'wait',
+      sub: '策略共建台 · 清单生成',
+      detail: [
+        '第一层为建设环节确认，第二层为环节内容确认。建设环节包括数据对象、业务对象、业务模型、指标模型、决策模型、策略规则和知识图谱（可选）。',
+        '每项包含建设内容、AI 建议、用户确认值、状态和依据。AI 建议必须写清口径、粒度、主键、关联关系、阈值、计算方法和输出字段。'
+      ],
+      points: [
+        '第一层：建设环节确认',
+        '第二层：环节内容确认',
+        '环节包含：数据对象 / 业务对象 / 业务模型 / 指标模型 / 决策模型 / 策略规则 / 知识图谱（可选）',
+        '每项含：建设内容 / AI 建议 / 用户确认值 / 状态 / 依据',
+        'AI 建议写清口径、粒度、主键、关联关系、阈值、计算方法、输出字段'
+      ]
+    },
+    {
+      id: 'n6', num: '06', name: '用户确认、调整或导出待办', color: 'orange',
+      x: 1700, y: 100,
+      action: '勾选/取消环节、修改口径、高风险确认、导出 PDF',
+      role: '业务人员',
+      input: '两层建设待办清单',
+      output: '确认后的建设清单',
+      status: '人工确认', statusCls: 'wait',
+      sub: '业务人员 · 确认与调整',
+      detail: [
+        '业务人员可以勾选或取消建设环节，可以修改 AI 建议和业务口径。粒度、金额口径、唯一键、关联基数、过滤条件等高风险项必须人工确认。',
+        '支持导出 PDF，用户可以按清单人工建设。未确认的关键内容不能执行；高风险口径未确认时流程挂起。'
+      ],
+      points: [
+        '勾选 / 取消建设环节',
+        '修改 AI 建议和业务口径',
+        '高风险项必须人工确认：粒度、金额口径、唯一键、关联基数、过滤条件',
+        '支持导出 PDF，按清单人工建设',
+        '未确认的关键内容不能执行'
+      ]
+    },
+    {
+      id: 'n7', num: '07', name: '按待办清单执行建设', color: 'purple',
+      x: 2000, y: 460,
+      action: '按依赖顺序执行：数据对象→业务对象→模型→策略规则',
+      role: '策略共建台（执行编排）',
+      input: '确认后的建设清单',
+      output: '建设执行结果',
+      status: '执行中', statusCls: 'run',
+      sub: '策略共建台 · 执行编排',
+      detail: [
+        '策略共建台按依赖顺序执行：数据对象 → 业务对象 → 业务模型 → 指标模型 → 决策模型 → 策略规则。只在平台内创建或引用平台资产，不自动写入 SAP。',
+        '已存在且配置未变化的资产直接复用；每个任务项使用稳定幂等键，重试不能重复创建；不允许草稿互相引用。'
+      ],
+      points: [
+        '依赖顺序：数据对象 → 业务对象 → 业务模型 → 指标模型 → 决策模型 → 策略规则',
+        '只在平台内创建或引用平台资产，不自动写入 SAP',
+        '已存在且配置未变化的资产直接复用',
+        '每个任务项使用稳定幂等键，重试不重复创建',
+        '不允许草稿互相引用'
+      ]
+    },
+    {
+      id: 'n8', num: '08', name: '业务模型取数与关系校验', color: 'blue',
+      x: 2300, y: 820,
+      action: '生成查询计划，多数据对象关联一次性取数验证',
+      role: '企业 AI 平台（业务模型 / 指标模型）',
+      input: '建设中的业务模型与指标模型',
+      output: '校验结果与问题数据',
+      status: '校验中', statusCls: 'run',
+      sub: '企业 AI 平台 · 取数校验',
+      detail: [
+        '通过业务模型生成查询计划，按多个数据对象的关联关系一次性取数验证。校验字段映射、业务粒度、唯一键、关联关系、指标计算和数据完整性。',
+        '临时取样只读、限量、不落盘、可追溯。问题数据必须展示给用户分析，不能只显示“校验失败”。'
+      ],
+      points: [
+        '校验项：字段映射 / 业务粒度 / 唯一键 / 关联关系 / 指标计算 / 数据完整性',
+        '临时取样：只读、限量、不落盘、可追溯',
+        '问题数据必须展示给用户分析，不能只显示“校验失败”',
+        '校验失败 → 展示问题数据、校验依据和修正入口'
+      ]
+    },
+    {
+      id: 'n9', num: '09', name: '生成策略草案', color: 'purple',
+      x: 2600, y: 460,
+      action: '形成策略名称、版本、契约、规则、降级策略',
+      role: '策略共建台',
+      input: '校验通过的模型与清单',
+      output: '策略草案（AI 创建）',
+      status: '已生成', statusCls: 'done',
+      sub: '策略共建台 · 草案生成',
+      detail: [
+        '形成策略名称、编号、版本、状态和适用范围；形成输入契约、输出契约、业务模型引用、指标模型引用、决策模型引用和知识依据。',
+        '形成判断规则、计算方法、阈值、降级策略和人工确认要求。标识“AI 创建”并关联用户确认后的待办版本。'
+      ],
+      points: [
+        '策略名称、编号、版本、状态、适用范围',
+        '输入契约 / 输出契约 / 业务模型引用 / 指标模型引用 / 决策模型引用 / 知识依据',
+        '判断规则 / 计算方法 / 阈值 / 降级策略 / 人工确认要求',
+        '标识“AI 创建”，关联用户确认后的待办版本'
+      ]
+    },
+    {
+      id: 'n10', num: '10', name: '用户审核策略草案', color: 'orange',
+      x: 2900, y: 100,
+      action: '展示文本、JSON、字段、规则、依据，可返回修改',
+      role: '业务人员',
+      input: '策略草案',
+      output: '审核意见 / 确认',
+      status: '审核中', statusCls: 'wait',
+      sub: '业务人员 · 草案审核',
+      detail: [
+        '展示策略文本、结构化 JSON、输入输出字段、规则顺序、依据和限制。用户可以返回修改口径、规则或适用范围。',
+        '修改后只重算受影响的下游任务，已确认且未受影响的部分不重复执行。'
+      ],
+      points: [
+        '展示：策略文本 / 结构化 JSON / 输入输出字段 / 规则顺序 / 依据 / 限制',
+        '可返回修改口径、规则或适用范围',
+        '修改后只重算受影响的下游任务'
+      ]
+    },
+    {
+      id: 'n11', num: '11', name: '策略校验与定版', color: 'blue',
+      x: 3200, y: 820,
+      action: '校验结构、引用、字段映射、规则完整性、版本一致性',
+      role: '企业 AI 平台（策略版本服务）',
+      input: '审核确认后的策略草案',
+      output: '正式策略版本',
+      status: '已定版', statusCls: 'done',
+      sub: '企业 AI 平台 · 校验定版',
+      detail: [
+        '校验策略结构、模型引用、字段映射、规则完整性、版本一致性和可执行性。校验通过后生成正式策略版本。',
+        '记录校验结果、查询计划、模型版本和用户确认记录，保证策略可追溯、可复现。'
+      ],
+      points: [
+        '校验项：结构 / 模型引用 / 字段映射 / 规则完整性 / 版本一致性 / 可执行性',
+        '校验通过后生成正式策略版本',
+        '记录校验结果、查询计划、模型版本、用户确认记录'
+      ]
+    },
+    {
+      id: 'n12', num: '12', name: '策略启用', color: 'purple',
+      x: 3500, y: 460,
+      action: '启用策略，生成正式策略 ID 与版本号',
+      role: '策略共建台',
+      input: '正式策略版本',
+      output: '可复用正式策略',
+      status: '已启用', statusCls: 'done',
+      sub: '策略共建台 · 策略启用',
+      detail: [
+        '策略定版后启用，生成正式策略 ID 和版本号。后续策略消费可以引用该策略，但本图到“策略启用”结束。',
+        '启用后的策略进入策略库，带“AI 创建”标识与完整建设依据，供后续复用与审计。'
+      ],
+      points: [
+        '策略定版后启用',
+        '生成正式策略 ID 和版本号',
+        '进入策略库，带“AI 创建”标识与完整建设依据',
+        '本图终点：策略定版并启用'
+      ]
+    }
+  ];
+
+  /* ===================== 分支标签 ===================== */
+  const PILLS = [
+    {
+      id: 'p1', color: 'purple', x: 520, y: 325,
+      title: '需求不完整',
+      sub: '回到引导式补充（04）',
+      source: '02 识别建设意图 / 04 引导式补充',
+      detail: [
+        '用户提供的信息不足以形成可执行的建设参数时，策略共建台不强行推进，而是回到引导式补充阶段，按轮次继续追问。',
+        '每轮只问当前建设所需的关键问题，已补全的项写入建设参数并标注来源，避免重复提问。'
+      ],
+      points: [
+        '区分自动识别项、知识库可确认项、必须人工确认项',
+        '分轮追问，不要求用户一次性说完整',
+        '补全后重新进入待办清单生成'
+      ]
+    },
+    {
+      id: 'p2', color: 'red', x: 820, y: 685,
+      title: '知识库没有依据',
+      sub: '标记待人工确认，不允许大模型补猜',
+      source: '03 检索知识库和平台模型',
+      detail: [
+        '检索知识库后没有找到对应术语、业务规则或字段依据时，该条目标记为“待人工确认”，不允许大模型自行补猜或编造。',
+        '后续在建设待办清单中作为高风险项展示，必须由业务人员确认后才能继续执行。'
+      ],
+      points: [
+        '知识库依据优先于大模型通用理解',
+        '无依据项标记待人工确认',
+        '禁止大模型补猜口径、字段或关联关系'
+      ]
+    },
+    {
+      id: 'p3', color: 'orange', x: 1720, y: 325,
+      title: '用户取消建设环节',
+      sub: '标记为不建设，不执行该环节',
+      source: '06 用户确认、调整或导出待办',
+      detail: [
+        '业务人员在待办清单中勾选或取消建设环节。被取消的环节标记为“不建设”，不进入平台执行，也不占用后续校验资源。',
+        '取消操作保留记录，后续可重新勾选并恢复。'
+      ],
+      points: [
+        '取消的环节标记为不建设，不执行',
+        '保留取消记录，可重新勾选',
+        '未确认的关键内容不能执行'
+      ]
+    },
+    {
+      id: 'p4', color: 'orange', x: 1400, y: 325,
+      title: '高风险口径未确认',
+      sub: '流程挂起，等待人工确认',
+      source: '06 用户确认、调整或导出待办',
+      detail: [
+        '涉及粒度、金额口径、唯一键、关联基数、过滤条件等高风险项时，必须由业务人员人工确认。未确认前流程挂起，不自动推进。',
+        '确认动作与确认内容全部留痕，作为后续策略依据。'
+      ],
+      points: [
+        '高风险项：粒度 / 金额口径 / 唯一键 / 关联基数 / 过滤条件',
+        '未确认 → 流程挂起',
+        '确认结果留痕，写入建设清单'
+      ]
+    },
+    {
+      id: 'p5', color: 'red', x: 2320, y: 685,
+      title: '数据模型校验失败',
+      sub: '展示问题数据、校验依据和修正入口',
+      source: '08 业务模型取数与关系校验',
+      detail: [
+        '取数校验发现字段映射、业务粒度、唯一键、关联关系、指标计算或数据完整性不通过时，展示问题数据、校验依据和修正入口，允许修正后重试。',
+        '失败不影响已成功环节，失败项保持待处理，不整体伪装成功。'
+      ],
+      points: [
+        '展示问题数据、校验依据和修正入口',
+        '修正后可重试，使用同一幂等键',
+        '失败项保持待处理，不整体伪装成功'
+      ]
+    },
+    {
+      id: 'p6', color: 'warn', x: 2020, y: 685,
+      title: '部分成功',
+      sub: '成功项与失败项分别反馈，不整体伪装成功',
+      source: '07 按待办清单执行建设 / 08 校验',
+      detail: [
+        '建设执行出现部分成功时，成功项与失败项分开反馈：已完成打绿色 ✓，失败打红色 ✕ 并显示失败原因，待确认显示橙色状态，需重算显示紫色状态。',
+        '每项提供查看依据、修改和重试入口。部分成功项允许继续，失败项保持待处理。'
+      ],
+      points: [
+        '已完成：绿色 ✓',
+        '失败：红色 ✕，显示失败原因',
+        '待确认：橙色状态',
+        '需重算：紫色状态',
+        '每项提供查看依据、修改和重试入口'
+      ]
+    },
+    {
+      id: 'p7', color: 'warn', x: 2620, y: 685,
+      title: '失败项重试',
+      sub: '只重试失败项及受影响的下游项',
+      source: '07 执行建设 / 10 用户审核',
+      detail: [
+        '用户点击失败项的重试入口，策略共建台只重试失败项及其受影响的下游项；已成功且配置未变化的项目直接复用。',
+        '如果上游已变化，相关下游必须标记“需重算”后再执行。重试使用同一幂等键，避免重复创建。'
+      ],
+      points: [
+        '仅重试失败项及其受影响下游',
+        '已成功且配置未变化 → 直接复用',
+        '上游已变化 → 下游标记需重算后再执行',
+        '同一幂等键，避免重复创建'
+      ]
+    },
+    {
+      id: 'p8', color: 'purple', x: 2320, y: 325,
+      title: '上游调整 / 替换 / 取消',
+      sub: '下游已成功项标记“需重算”或自动失效',
+      source: '07 执行建设 / 09 生成策略草案',
+      detail: [
+        '上游建设项发生调整、替换或取消时，下游已成功项不能继续沿用，必须标记为“需重算”或自动失效。',
+        '重新执行时只重算受影响的下游项，未受影响的部分直接复用。'
+      ],
+      points: [
+        '上游调整 / 替换 / 取消 → 下游标记需重算或自动失效',
+        '只重算受影响的下游项',
+        '未受影响的部分直接复用'
+      ]
+    },
+    {
+      id: 'p9', color: 'green', x: 2920, y: 685,
+      title: '业务模型发布并校验通过后',
+      sub: '才允许生成正式知识图谱',
+      source: '08 业务模型取数与关系校验 / 09 生成策略草案',
+      detail: [
+        '业务模型发布并校验通过后，才允许生成正式知识图谱。校验未通过前，不生成正式知识图谱，避免错误模型进入知识体系。',
+        '已生成的知识图谱与策略版本绑定，策略升级时同步更新。'
+      ],
+      points: [
+        '业务模型发布 + 校验通过，双条件满足',
+        '未通过前不生成正式知识图谱',
+        '知识图谱与策略版本绑定'
+      ]
+    }
+  ];
+
+  /* ===================== 连线 ===================== */
+  const LINKS = [
+    { pts: [[460,180],[480,180],[480,540],[500,540]], type: 'blue' },         // 01 → 02
+    { pts: [[760,540],[780,540],[780,900],[800,900]], type: 'blue' },         // 02 → 03
+    { pts: [[1060,900],[1080,900],[1080,540],[1100,540]], type: 'blue' },     // 03 → 04
+    { pts: [[1360,540],[1400,540]], type: 'blue' },                           // 04 → 05
+    { pts: [[1660,540],[1680,540],[1680,180],[1700,180]], type: 'blue' },     // 05 → 06
+    { pts: [[1960,180],[1980,180],[1980,540],[2000,540]], type: 'blue' },     // 06 → 07
+    { pts: [[2260,540],[2280,540],[2280,900],[2300,900]], type: 'blue' },     // 07 → 08
+    { pts: [[2560,900],[2580,900],[2580,540],[2600,540]], type: 'blue' },     // 08 → 09
+    { pts: [[2860,540],[2880,540],[2880,180],[2900,180]], type: 'blue' },     // 09 → 10
+    { pts: [[3160,180],[3180,180],[3180,900],[3200,900]], type: 'blue' },     // 10 → 11
+    { pts: [[3460,900],[3480,900],[3480,540],[3500,540]], type: 'blue' }      // 11 → 12
+  ];
+
+  /* ===================== 决策模型说明 ===================== */
+  const DM = {
+    title: '决策模型（单独建设环节）',
+    sub: '业务模型负责对象与关系 · 指标模型负责计算口径 · 决策模型负责判断 · 策略规则负责可执行化',
+    tags: [
+      '决策目标',
+      '决策输入指标',
+      '判断条件与优先级',
+      '冲突处理方式',
+      '输出决策类型：维持 / 增加 / 降低 / 暂停 / 转人工',
+      '降级与人工确认规则'
+    ],
+    detail: [
+      '决策模型位于业务模型、指标模型之后，策略规则之前，是策略共建中必须单独确认的建设环节。',
+      '业务模型回答“有哪些对象、对象之间什么关系”；指标模型回答“指标怎么算”；决策模型回答“基于指标如何判断、冲突怎么处理、输出什么决策类型”；策略规则负责把决策模型落成可执行策略。'
+    ],
+    points: [
+      '决策目标：明确本次决策要解决什么业务问题',
+      '决策输入指标：引用指标模型中的计算口径与输出字段',
+      '判断条件和条件优先级：条件之间的先后与互斥关系',
+      '冲突处理方式：多条件同时命中时的裁决规则',
+      '输出决策类型：维持、增加、降低、暂停或转人工',
+      '降级和人工确认规则：异常、数据不足或高风险时的兜底'
+    ]
+  };
+
+  /* ===================== 渲染 ===================== */
+  const stage = document.getElementById('stage');
+  const svg = document.getElementById('svg');
+
+  function roundedPath(pts, r) {
+    r = r || 10;
+    if (pts.length === 2) {
+      return 'M ' + pts[0][0] + ' ' + pts[0][1] + ' L ' + pts[1][0] + ' ' + pts[1][1];
+    }
+    function norm(dx, dy) {
+      const len = Math.hypot(dx, dy) || 1;
+      return [dx / len, dy / len];
+    }
+    let d = 'M ' + pts[0][0] + ' ' + pts[0][1];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+      const v1 = norm(p0[0] - p1[0], p0[1] - p1[1]);
+      const v2 = norm(p2[0] - p1[0], p2[1] - p1[1]);
+      const r1 = Math.min(r, Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) / 2);
+      const r2 = Math.min(r, Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 2);
+      const a = [p1[0] + v1[0] * r1, p1[1] + v1[1] * r1];
+      const b = [p1[0] + v2[0] * r2, p1[1] + v2[1] * r2];
+      d += ' L ' + a[0] + ' ' + a[1] + ' Q ' + p1[0] + ' ' + p1[1] + ' ' + b[0] + ' ' + b[1];
+    }
+    const last = pts[pts.length - 1];
+    d += ' L ' + last[0] + ' ' + last[1];
+    return d;
+  }
+
+  function drawLinks() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const defs = document.createElementNS(ns, 'defs');
+
+    Object.keys(COLORS).forEach(function (key) {
+      const marker = document.createElementNS(ns, 'marker');
+      marker.setAttribute('id', 'arrow-' + key);
+      marker.setAttribute('markerWidth', '10');
+      marker.setAttribute('markerHeight', '10');
+      marker.setAttribute('refX', '9');
+      marker.setAttribute('refY', '5');
+      marker.setAttribute('orient', 'auto');
+      marker.setAttribute('markerUnits', 'userSpaceOnUse');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      p.setAttribute('fill', COLORS[key].stroke);
+      marker.appendChild(p);
+      defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+
+    LINKS.forEach(function (link) {
+      const c = COLORS[link.type] || COLORS.blue;
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', roundedPath(link.pts, 12));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', c.stroke);
+      path.setAttribute('stroke-width', '2.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('marker-end', 'url(#arrow-' + link.type + ')');
+      path.setAttribute('opacity', '0.92');
+      svg.appendChild(path);
+    });
+  }
+
+  function renderCards() {
+    CARDS.forEach(function (c) {
+      const el = document.createElement('div');
+      el.className = 'card ' + c.color;
+      el.style.left = c.x + 'px';
+      el.style.top = c.y + 'px';
+      el.dataset.id = c.id;
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.innerHTML =
+        '<div class="card-head"><span class="num">' + c.num + '</span><span class="ctitle">' + c.name + '</span></div>' +
+        '<div class="row"><span class="k">动作</span><span class="v" title="' + c.action + '">' + c.action + '</span></div>' +
+        '<div class="row"><span class="k">负责人</span><span class="v" title="' + c.role + '">' + c.role + '</span></div>' +
+        '<div class="row"><span class="k">输入</span><span class="v" title="' + c.input + '">' + c.input + '</span></div>' +
+        '<div class="row"><span class="k">输出</span><span class="v" title="' + c.output + '">' + c.output + '</span></div>' +
+        '<div class="row"><span class="k">状态</span><span class="v ' + c.statusCls + '">' + c.status + '</span></div>';
+
+      el.addEventListener('click', function () { openCard(c, el); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard(c, el); }
+      });
+
+      stage.appendChild(el);
+    });
+  }
+
+  function renderPills() {
+    PILLS.forEach(function (p) {
+      const el = document.createElement('div');
+      el.className = 'pill ' + p.color;
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
+      el.dataset.id = p.id;
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.innerHTML = '<div class="pill-title">' + p.title + '</div><div class="pill-sub">' + p.sub + '</div>';
+      el.addEventListener('click', function () { openPill(p, el); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPill(p, el); }
+      });
+      stage.appendChild(el);
+    });
+  }
+
+  function renderDM() {
+    const el = document.createElement('div');
+    el.className = 'dm-card';
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.innerHTML =
+      '<div class="dm-head"><span class="dm-title">' + DM.title + '</span><span class="dm-sub">' + DM.sub + '</span></div>' +
+      '<div class="dm-tags">' + DM.tags.map(function (t) { return '<span class="dm-tag">' + t + '</span>'; }).join('') + '</div>';
+    el.addEventListener('click', function () { openDM(el); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDM(el); }
+    });
+    stage.appendChild(el);
+  }
+
+  /* ===================== 详情面板 ===================== */
+  const panel = document.getElementById('panel');
+  const panelBar = document.getElementById('panelBar');
+  const panelTitle = document.getElementById('panelTitle');
+  const panelSub = document.getElementById('panelSub');
+  const panelBody = document.getElementById('panelBody');
+  let activeEl = null;
+
+  function clearActive() {
+    if (activeEl) activeEl.classList.remove('active');
+  }
+
+  function openCard(c, el) {
+    clearActive();
+    activeEl = el;
+    el.classList.add('active');
+
+    panelBar.style.background = COLORS[c.color] ? COLORS[c.color].stroke : '#3b82f6';
+    panelTitle.textContent = c.num + ' · ' + c.name;
+    panelSub.textContent = c.sub;
+
+    let html = '';
+    html += '<div class="meta">';
+    html += '<span class="tag">负责人：' + c.role + '</span>';
+    html += '<span class="tag">状态：' + c.status + '</span>';
+    html += '</div>';
+
+    html += '<h4>主要动作</h4><p>' + c.action + '</p>';
+    html += '<h4>输入</h4><p>' + c.input + '</p>';
+    html += '<h4>输出</h4><p>' + c.output + '</p>';
+
+    html += '<h4>流程说明</h4>';
+    c.detail.forEach(function (d) { html += '<p>' + d + '</p>'; });
+
+    if (c.points && c.points.length) {
+      html += '<h4>关键要点</h4><ul>';
+      c.points.forEach(function (p) { html += '<li>' + p + '</li>'; });
+      html += '</ul>';
+    }
+
+    panelBody.innerHTML = html;
+    panel.classList.add('open');
+  }
+
+  function openPill(p, el) {
+    clearActive();
+    activeEl = el;
+    el.classList.add('active');
+
+    const c = COLORS[p.color] || COLORS.purple;
+    panelBar.style.background = c.stroke;
+    panelTitle.textContent = p.title;
+    panelSub.textContent = '分支判断 · 来源于 ' + p.source;
+
+    let html = '';
+    html += '<div class="meta"><span class="tag" style="background:' + c.soft + ';color:' + c.stroke + ';border-color:' + c.stroke + '33">' + p.sub + '</span></div>';
+    html += '<h4>分支说明</h4>';
+    p.detail.forEach(function (d) { html += '<p>' + d + '</p>'; });
+
+    if (p.points && p.points.length) {
+      html += '<h4>处理方式</h4><ul>';
+      p.points.forEach(function (pt) { html += '<li>' + pt + '</li>'; });
+      html += '</ul>';
+    }
+
+    panelBody.innerHTML = html;
+    panel.classList.add('open');
+  }
+
+  function openDM(el) {
+    clearActive();
+    activeEl = el;
+    el.classList.add('active');
+
+    panelBar.style.background = '#8b5cf6';
+    panelTitle.textContent = DM.title;
+    panelSub.textContent = DM.sub;
+
+    let html = '<div class="meta"><span class="tag purple">建设环节 · 单独确认</span></div>';
+    html += '<h4>定位说明</h4>';
+    DM.detail.forEach(function (d) { html += '<p>' + d + '</p>'; });
+    html += '<h4>必须体现的内容</h4><ul>';
+    DM.points.forEach(function (p) { html += '<li>' + p + '</li>'; });
+    html += '</ul>';
+
+    panelBody.innerHTML = html;
+    panel.classList.add('open');
+  }
+
+  document.getElementById('panelClose').addEventListener('click', function () {
+    panel.classList.remove('open');
+    clearActive();
+  });
+
+  /* ===================== 缩放与平移 ===================== */
+  const STAGE_W = 4000;
+  const STAGE_H = 1200;
+  const viewport = document.getElementById('viewport');
+  const stageWrap = document.getElementById('stageWrap');
+  const zoomVal = document.getElementById('zoomVal');
+
+  let scale = 1;
+  const MIN_SCALE = 0.25;
+  const MAX_SCALE = 2;
+
+  function applyTransform() {
+    stage.style.transform = 'scale(' + scale + ')';
+    stageWrap.style.width = (STAGE_W * scale) + 'px';
+    stageWrap.style.height = (STAGE_H * scale) + 'px';
+    zoomVal.textContent = Math.round(scale * 100) + '%';
+  }
+
+  function setScale(next) {
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
+    applyTransform();
+  }
+
+  function fitWidth() {
+    const w = viewport.clientWidth - 36;
+    setScale(w / STAGE_W);
+  }
+
+  document.getElementById('zoomIn').addEventListener('click', function () { setScale(scale + 0.1); });
+  document.getElementById('zoomOut').addEventListener('click', function () { setScale(scale - 0.1); });
+  document.getElementById('zoomFit').addEventListener('click', fitWidth);
+  document.getElementById('zoomReset').addEventListener('click', function () { setScale(1); });
+
+  viewport.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.08 : 0.08;
+    const rect = viewport.getBoundingClientRect();
+    const mx = e.clientX - rect.left + viewport.scrollLeft;
+    const my = e.clientY - rect.top + viewport.scrollTop;
+
+    const prev = scale;
+    setScale(scale + delta);
+    const ratio = scale / prev;
+    viewport.scrollLeft = mx * ratio - (e.clientX - rect.left);
+    viewport.scrollTop = my * ratio - (e.clientY - rect.top);
+  }, { passive: false });
+
+  /* 拖拽平移 */
+  let dragging = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
+
+  viewport.addEventListener('mousedown', function (e) {
+    if (e.target.closest('.card') || e.target.closest('.pill') || e.target.closest('.dm-card')) return;
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    scrollL = viewport.scrollLeft;
+    scrollT = viewport.scrollTop;
+    viewport.style.cursor = 'grabbing';
+    viewport.style.userSelect = 'none';
+  });
+
+  window.addEventListener('mousemove', function (e) {
+    if (!dragging) return;
+    viewport.scrollLeft = scrollL - (e.clientX - startX);
+    viewport.scrollTop = scrollT - (e.clientY - startY);
+  });
+
+  window.addEventListener('mouseup', function () {
+    if (!dragging) return;
+    dragging = false;
+    viewport.style.cursor = '';
+    viewport.style.userSelect = '';
+  });
+
+  /* ===================== 初始化 ===================== */
+  drawLinks();
+  renderCards();
+  renderPills();
+  renderDM();
+
+  (function initScale() {
+    const w = viewport.clientWidth - 36;
+    const fit = w / STAGE_W;
+    scale = Math.max(0.28, Math.min(0.5, fit));
+    applyTransform();
+  })();
+
+  window.addEventListener('resize', function () {
+    applyTransform();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      panel.classList.remove('open');
+      clearActive();
+    }
+  });
+
+})();
+</script>
+
+</body>
+</html>
