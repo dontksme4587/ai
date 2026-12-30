@@ -1,5 +1,5 @@
 // 通过知识库现有请求、表单和版本入口操作资料。原文仅按需加载。
-window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,refresh,assist}) {
+window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,extractEntries,assist}) {
  const request=(action,body={})=>post('documents/'+action,body)
  const key=d=>({id:d.id,version:d.version})
  const label=d=>d.name+' · v'+d.version
@@ -64,7 +64,15 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
   $('#fileHint').textContent=files.length?'已选 '+files.length+' 份':'或将文件拖到这里'
  }
  input.onchange=()=>select(input.files)
- prior.onchange=reset
+ owners.onchange=reset
+ prior.onchange=()=>{
+  reset()
+  if(prior.value){
+   const selected=JSON.parse(prior.value)
+   const d=catalog.find(x=>x.id===selected.id&&x.version===selected.version)
+   if(d)owners.innerHTML=state.ownerChoices(d.systems)
+  }
+ }
  owners.onchange=reset
  const drop=$('#dropFiles')
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('hover')}
@@ -86,27 +94,22 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
  }
  function show(job){
   const {box,r}=job
-  const ready=r.rows.filter(x=>x.ready),certain=ready.filter(x=>x.certainty==='确定性工具生成'),uncertain=ready.filter(x=>x.certainty!=='确定性工具生成').sort((a,b)=>(b.confidence||0)-(a.confidence||0))
-  box.innerHTML='<div class="toolbar"><b>'+esc(job.file.name)+'</b><span>'+r.count+' 个片段 · 确定性 '+certain.length+' 条 · 待确认 '+uncertain.length+' 条</span><select id="certaintyFilter" aria-label="条目分类"><option value="all">全部条目</option><option value="uncertain">仅待确认</option><option value="certain">仅确定性</option></select><select id="certaintySort" aria-label="置信度排序"><option value="desc">置信度降序</option><option value="asc">置信度升序</option></select><select aria-label="处理方式">'+
-   (ready.length?opt('both','留存原文，发布时生成条目'):'')+opt('raw','仅留存原文')+opt('manual','留存后手工整理')+opt('skip','跳过',!!r.reparseVersion)+'</select></div>'
-  job.mode=box.querySelector('select')
+  const ready=r.rows.filter(x=>x.ready)
+  box.innerHTML='<div class="toolbar"><b>'+esc(job.file.name)+'</b><span>'+r.count+' 个片段 · 可生成草稿 '+ready.length+' 条</span><select aria-label="处理方式">'+
+   (ready.length?opt('both','留存原文，发布时生成草稿'):'')+opt('raw','仅留存原文')+opt('skip','跳过',!!r.reparseVersion)+'</select></div>'
+  job.mode=box.querySelector('select[aria-label="处理方式"]')
   if(r.warnings.length)row(box,esc(r.warnings.join(' '))).classList.add('docwarn')
-  if(!r.rows.length)row(box,'未匹配目录结构，留存后可选原文片段手动整理。')
+  if(!r.rows.length)row(box,'未匹配目录结构，资料发布后可用 AI 提取草稿。')
   else{
    const details=document.createElement('details')
    details.innerHTML='<summary>查看识别结果并调整 · '+r.rows.length+' 项</summary>'
-   details.open=uncertain.length>0
+   details.open=!ready.length
    box.append(details)
    const list=row(details);list.className='candidateList'
-   for(const x of [...certain,...uncertain,...r.rows.filter(x=>!x.ready)]){
-    const confidence=x.confidence==null?'':(' · 置信度 '+Math.round(x.confidence*100)+'%')
-    const line=row(list,'<label><input type="checkbox" '+(x.ready&&x.auto_selected?'checked':'')+(x.ready?'':' disabled')+'> '+esc([x.location,x.kind,x.name,x.technical,x.definition,x.status,x.certainty].filter(Boolean).join(' · '))+esc(confidence)+'</label>')
-    line.dataset.certainty=x.certainty==='确定性工具生成'?'certain':'uncertain';line.dataset.confidence=x.confidence||0
+   for(const x of r.rows){
+    const line=row(list,'<label><input type="checkbox" '+(x.ready&&x.auto_selected?'checked':'')+(x.ready?'':' disabled')+'> '+esc([x.location,x.kind,x.name,x.technical,x.definition,x.status,x.certainty].filter(Boolean).join(' · '))+'</label>')
     line.querySelector('input').candidate=x
    }
-   const filter=$('#certaintyFilter'),sort=$('#certaintySort')
-   const arrange=()=>{const rows=[...list.children].filter(x=>x.dataset.certainty);rows.forEach(x=>x.hidden=filter.value!=='all'&&x.dataset.certainty!==filter.value);rows.sort((a,b)=>(Number(a.dataset.confidence)-Number(b.dataset.confidence))*(sort.value==='asc'?1:-1));rows.forEach(x=>list.append(x))}
-   if(filter&&sort){filter.onchange=arrange;sort.onchange=arrange;arrange()}
    const toggle=button('全选可用项 / 取消',()=>{
     const boxes=[...list.querySelectorAll('input:enabled')]
     const next=boxes.some(x=>!x.checked)
@@ -132,7 +135,13 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
     const job={file,previous:prior.value?JSON.parse(prior.value):null,box:row(queue)}
     job.box.textContent=file.name+' · 预检中…'
     try{
-     const r=job.r=await request('preview',await payload(job))
+     const r=job.r=await request('preview',{...await payload(job),systemIds:ownerIds()})
+     if(r.reused&&r.added?.length&&!seen.has(r.digest)){
+      job.mode={value:'raw'}
+      job.box.replaceChildren()
+      job.progress=row(job.box,'已留存，确认后仅补充归属：'+esc(state.systems.filter(x=>r.added.includes(x.id)).map(x=>x.name).join('、')))
+      jobs.push(job);seen.add(r.digest);continue
+     }
      if(r.reused||seen.has(r.digest)){
       job.box.textContent=file.name+' · 重复，已跳过。已留存资料可在下方重新整理。';continue
      }
@@ -162,17 +171,11 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
      job.doc=await request('archive',{...await payload(job),systemIds,entryLines,confirmed:true,digest:r.digest,parser:r.parser,reparseVersion:r.reparseVersion})
      saved++
      job.done=true;job.box.inert=true
-     progress.textContent='原件已留存 · '+(entryLines.length?'发布时整理 '+entryLines.length+' 条内容':'仅留存原文')
+     progress.textContent=job.doc.reused?'已复用原件，新增归属 '+job.doc.added.length+' 个':'原件已留存 · '+(entryLines.length?'发布时整理 '+entryLines.length+' 条内容':'仅留存原文')
     }catch(e){failed++;progress.textContent=(job.doc?'原件已留存，整理失败':'导入失败')+' · '+e.message}
    }
    status('本次留存 '+saved+' 份，请在下方发布。异常 '+failed+' 份。',!!failed)
-   await library();await refresh()
-   for(const job of selected){
-    if(job.done&&job.mode.value==='manual'){
-     const detail=[...$('#library').querySelectorAll('details')].find(x=>x.dataset.doc===job.doc.id)
-     if(detail)detail.open=true
-    }
-   }
+   await library()
   }finally{panel.inert=false;$('#rawConfirm').checked=false}
  })
  const fileBoxes=()=>[...document.querySelectorAll('[data-select-file]')]
@@ -209,7 +212,7 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
    }
    output.textContent=messages.join(' / ')
    await library()
-   await refresh()
+
   }finally{section.inert=false;selection()}
  }
  for(const [id,action] of [['acceptDocs','publish'],['unpublishDocs','unpublish'],['generateDocs','generate']]){
@@ -400,7 +403,10 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
      }
     }))
     if(current(d)){
-     head.append(button('生成候选条目',()=>reviewDocument(key(d))))
+     if(published(d)){
+      head.append(button('按列生成草稿',()=>reviewDocument(key(d))))
+      head.append(button('AI 生成草稿',()=>extractEntries(d,fragmentLimit)))
+     }
      if(canPublish)head.append(button(published(d)?'取消发布':'发布',()=>publishFiles([d],published(d)?'unpublish':'publish')))
     }
     const viewer=document.createElement('div');item.append(viewer)
@@ -654,7 +660,10 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,modelBody,notice,
   })
   return body=>{
    if(model)Object.assign(body.definition,{sources:refs,source_required:required})
-   else body.evidence.push(...refs.map(source=>({source,text:label(source)+' · '+source.location})))
+   else for(const source of refs){
+    const original=e.evidence?.find(x=>x.source&&same(x.source,source))
+    body.evidence.push(original||{source,text:label(source)+' · '+source.location})
+   }
    return body
   }
  }

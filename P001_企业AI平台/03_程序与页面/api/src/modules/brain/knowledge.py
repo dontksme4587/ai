@@ -162,7 +162,12 @@ class KnowledgeEngine:
                         (entry_id, int(version_no))).fetchone()
                 if not row:
                     raise ApiError(404, "KNOWLEDGE_NOT_FOUND", "知识条目不存在")
-                return self._entry(row)
+                entry=self._entry(row)
+                refs={(x['id'],x['version']):dict(id=x['id'],name=x['name'],version=x['version'],state=x['state'])
+                      for x in ks.links(c) if x['ref'].get('asset_type')=='entry' and x['ref'].get('asset_id')==entry_id
+                      and str(x['ref'].get('version'))==str(entry['version_no'])}
+                entry['model_refs']=list(refs.values())
+                return entry
             finally:
                 c.close()
 
@@ -199,16 +204,71 @@ class KnowledgeEngine:
             "origin": str(body.get("origin") or "人工创建").strip(),
         }
 
-    def save_entry(self, body: dict, entry_id: str | None = None):
+    def _merge_drafts(self,c,items):
+        require(isinstance(items,list) and len(items)>=2 and all(isinstance(x,dict) and isinstance(x.get('id'),str) for x in items),
+                '请选择至少两条草稿。')
+        ids=[x['id'] for x in items]
+        require(len(set(ids))==len(ids),'不能重复选择同一条目。')
+        require(not any(docs.entry_blocks(c,ids).values()),'有引用的条目不能合并。')
+        entries=[]
+        for x in items:
+            rows=c.execute('SELECT * FROM knowledge_entry WHERE id=?',(x['id'],)).fetchall()
+            require(len(rows)==1 and rows[0]['state']=='草稿' and not rows[0]['published_at'] and
+                    rows[0]['version_no']==x.get('version') and rows[0]['updated_at']==x.get('revision'),
+                    '仅可合并未发布、无历史版本且未被修改的草稿，请刷新。')
+            entries.append(self._entry(rows[0]))
+        first=entries[0]
+        fields=('kind','technical_name','system_name','product_version','domain','module','valid_from','valid_to','relation_spec')
+        require(all(all(e[k]==first[k] for k in fields) for e in entries),'类型、适用范围、技术标识或关系规则不同，请先核对。')
+        merged=dict(first,revision=first['updated_at'],aliases=[],evidence=[])
+        seen=set()
+        for e in entries:
+            if e['origin']=='大模型解析':merged['origin']=e['origin']
+            for alias in [e['preferred_name'],*e['aliases']]:
+                if alias and alias!=first['preferred_name'] and alias not in merged['aliases']:merged['aliases'].append(alias)
+            for ev in e['evidence']:
+                s=ev.get('source')
+                key=(s['id'],s['version'],s['n'],docs.dump(s.get('target')),s['value']) if s else docs.dump(ev)
+                if key not in seen:
+                    merged['evidence'].append(ev)
+                    seen.add(key)
+        merged['definition']='\n'.join(dict.fromkeys(e['definition'] for e in entries if e['definition']))
+        for e in entries[1:]:
+            self._audit(c,'entry',e['id'],e['version_no'],'merge',dict(into=first['id'],before=e))
+            c.execute('DELETE FROM knowledge_entry WHERE id=? AND state=?',(e['id'],'草稿'))
+        return merged
+
+    def save_entry(self, body: dict, entry_id: str | None = None, *, merging=False):
         require(isinstance(body,dict),"请检查条目格式。")
         ks.precheck(body)
-        payload = self._entry_payload(body)
-        ks.check_entry(payload)
         with self._lock:
             c = self._conn()
             try:
                 c.execute("BEGIN IMMEDIATE")
-                docs.validate(c,[x["source"] for x in payload["evidence"] if "source" in x])
+                if merging:
+                    require(body.get('confirmed') is True,'请确认合并草稿。')
+                    items_to_merge=body.get('items')
+                    body=self._merge_drafts(c,items_to_merge)
+                    entry_id=body['id']
+                payload=self._entry_payload(body)
+                ks.check_entry(payload)
+                refs=[x['source'] for x in payload['evidence'] if 'source' in x]
+                docs.validate(c,refs)
+                ai=[s for s in refs if s.get('ai')]
+                if ai:payload['origin']='大模型解析'
+                if payload['origin']=='大模型解析':
+                    if not entry_id:
+                        require(len(ai)==1,'请逐条提交可核验的 AI 提取依据。')
+                        require(payload['preferred_name']==ai[0]['ai']['claim'],'请先按原建议生成草稿，再修改名称。')
+                        for s in ai:
+                            docs.approved(c,s['id'],s['version'])
+                            require(c.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(s['id'],)).fetchone()[0]==s['version'],'资料已更新，请重新提取。')
+                        old=c.execute("""SELECT e.id FROM knowledge_entry e,json_each(e.evidence) ev
+                            WHERE json_extract(ev.value,'$.source.id')=? AND json_extract(ev.value,'$.source.version')=?
+                            AND json_extract(ev.value,'$.source.n')=? AND json_extract(ev.value,'$.source.target')=json(?) LIMIT 1""",
+                            (ai[0]['id'],ai[0]['version'],ai[0]['n'],docs.dump(ai[0]['target']))).fetchone()
+                        if old:return dict(id=old[0],reused=True)
+                before=None
                 if entry_id:
                     current = c.execute(
                         "SELECT * FROM knowledge_entry WHERE id=? ORDER BY version_no DESC LIMIT 1",
@@ -217,7 +277,10 @@ class KnowledgeEngine:
                         raise ApiError(404, "KNOWLEDGE_NOT_FOUND", "知识条目不存在")
                     if body.get("revision"):
                         require(body["revision"]==current["updated_at"],"其他窗口已修改此版本，请刷新后核对。")
-                    if current["origin"]=="大模型解析":payload["origin"]=current["origin"]
+                    before=self._entry(current)
+                    if current["origin"]=="大模型解析":
+                        require(ai or not any(x.get('source',{}).get('ai') for x in before['evidence']),'请保留 AI 原文依据。')
+                        payload["origin"]=current["origin"]
                     require(current["kind"]==payload["kind"],"修订不能改变知识类型。")
                     version = int(current["version_no"])
                     if current["state"] != "草稿":
@@ -236,7 +299,12 @@ class KnowledgeEngine:
                      payload["module"], payload["domain"], payload["valid_from"], payload["valid_to"],
                      json.dumps(payload["evidence"], ensure_ascii=False), payload["origin"],
                      stamp, stamp, None, json.dumps(payload["relation_spec"],ensure_ascii=False)))
-                self._audit(c, "entry", entry_id, version, "save", {"origin":payload["origin"]})
+                details={"origin":payload["origin"]}
+                if merging:details['merged_from']=[x['id'] for x in items_to_merge[1:]]
+                if before:
+                    details['previous']={k:before[k] for k in payload if before.get(k)!=payload[k]}
+                    details['revision']=before['updated_at']
+                self._audit(c, "entry", entry_id, version, "save", details)
                 c.commit()
                 return self.get_entry(entry_id)
             finally:
@@ -594,6 +662,8 @@ def service(handler, method: str, path: str, query: str = ""):
         qs = parse_qs(query)
         return {"entries": engine.list_entries(qs.get("q", [""])[0], qs.get("kind", [""])[0],
                                                qs.get("state", [""])[0])}
+    if method=="POST" and seg==["entries","merge"]:
+        return engine.save_entry(handler._read_json(),merging=True)
     if method == "POST" and seg == ["entries"]:
         return engine.save_entry(handler._read_json())
     if len(seg) == 2 and seg[0] == "entries":

@@ -176,7 +176,7 @@ globalThis.knowledgeBatches.panel=async function(ctx){
   })
   host.querySelector('#batchSplit').hidden=busy||!jobs.some(j=>!j.result&&j.error&&j.body.fragments.length>1)
   start.hidden=busy||done===jobs.length
-  start.textContent=(fail?'确认重试及继续':done?'确认继续发送':'确认发送并自动建模')+'（'+(jobs.length-done)+' 批）'
+  start.textContent=(fail?'确认重试及继续':done?'确认继续发送':ctx.onExtract?'确认发送并提取':'确认发送并自动建模')+'（'+(jobs.length-done)+' 批）'
   pause.hidden=!busy
   forget.disabled=busy
   host.querySelector('#batchRecover').disabled=busy
@@ -184,9 +184,12 @@ globalThis.knowledgeBatches.panel=async function(ctx){
  }
  function finish(){
   update()
-  if(current()&&jobs.every(j=>j.result))knowledgeBatches.review(ctx,knowledgeBatches.combine(ctx))
+  if(current()&&jobs.every(j=>j.result)){
+   if(ctx.onExtract)ctx.onExtract(jobs.flatMap(j=>j.result.items))
+   else knowledgeBatches.review(ctx,knowledgeBatches.combine(ctx))
+  }
  }
- msg.textContent='建模前请核对发送范围和模型接口。不会自动保存或发布。'
+ msg.textContent='请核对发送范围和模型接口。不会自动发布。'
  forget.onclick=run(async()=>{
   if(!confirm('清除本次本地进度？再次发送会重新调用模型。'))return
   for(const j of jobs){await access('delete',j.digest);delete j.result;delete j.error}

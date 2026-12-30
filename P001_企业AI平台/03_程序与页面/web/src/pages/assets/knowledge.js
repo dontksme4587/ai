@@ -3,7 +3,12 @@
  const api=async(path,opts={})=>{const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});const b=await r.json();if(!r.ok)throw new Error([b.error?.message||'请求失败',...(b.error?.details?.errors||[]).map(x=>x.path+' '+x.message)].join(' · '));return b}
  const notice=(msg,error=false)=>{const n=$('#contentDrawer').open?$('#contentAlert'):$('#dialog').open?$('#alert'):$('#notice');n.textContent=msg;n.className='notice'+(error?' error':'');n.hidden=!msg}
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
- function evidenceLabel(e){const xs=e.evidence||[];if(!xs.length)return '依据待补充';const kinds=[...new Set(xs.map(x=>x.type||(x.source?'原文资料':'人工说明')))];return kinds.join('、')+' · '+xs.length+'条'}
+ function evidenceKind(x){
+  if(x.source?.ai)return '大模型解析 · 原文资料'
+  if(x.source)return '原文资料'
+  return x.text?.startsWith('系统字典（未核验）')?'系统字典（未核验）':'人工说明'
+ }
+ function evidenceLabel(e){const xs=e.evidence||[];if(!xs.length)return '依据待补充';const kinds=[...new Set(xs.map(x=>evidenceKind(x)))];return kinds.join('、')+' · '+xs.length+'条'}
  const entryItem=e=>({id:e.id,version:e.version_no,revision:e.updated_at,name:e.preferred_name,generation:e.generation})
  function entryCard(e){const status=['草稿','待审核','已驳回','已停用'].includes(e.state)?'待发布':e.state,certainty=e.generation;return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span>${certainty?'<span class="badge '+(certainty==='确定性工具生成'?'green':'orange')+'">'+esc(certainty)+'</span>':''}<span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(status)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${e.systems?.length?'资料归属 · '+esc(e.systems.map(s=>s.name).join('、'))+'<br>':''}适用系统 · ${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p><div class="card-foot"><span class="muted">依据：${esc(evidenceLabel(e))}</span><button type="button" class="link-button" data-entry-view="${esc(e.id)}">查看详情</button></div></article>`}
  function sourceCard(t){const fields=t.fields||[];return `<article class="source-card"><div class="row"><b>${esc(t.table_name)}</b><span class="grow"></span><span class="badge">${esc(t.source_name||t.kind||'来源')}</span><button data-source-entry="${esc(t.id)}">登记语义条目</button></div><div class="meta">${esc(t.origin)} · ${fields.length} 个字段 · ${esc(t.mapping_status||'未核验')}</div><div class="field-list">${fields.map(f=>`<div class="field"><code>${esc(f.technical_name)}</code><span>${esc([f.label||'未填写说明',f.field_type,f.source_key?'主键':''].filter(Boolean).join(' · '))}</span></div>`).join('')||'<span class="muted">暂无字段元数据</span>'}</div></article>`}
@@ -129,7 +134,7 @@ const run=fn=>async ev=>{
 }
 state.ownerChoices=(chosen=[])=>state.systems?.length?state.systems.map(s=>'<label><input type="checkbox" data-owner value="'+esc(s.id)+'" '+(chosen.some(x=>x.id===s.id)?'checked':'')+'> '+esc(s.name)+'</label>').join(''):'请先在配置管理 → 基础配置 → 归属系统中新增系统。'
 state.selectedOwners=el=>[...el.querySelectorAll('[data-owner]:checked')].map(x=>state.systems.find(s=>s.id===x.value)).filter(Boolean)
-const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,refresh:()=>listPage('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
+const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,modelBody,notice,reviewDocument,extractEntries,assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
 const system=window.knowledgeSystem({$,esc,opt,run,notice,api,post,pager,materials,state})
 const canvas=window.knowledgeCanvas({$,esc,run,api,notice,system,pager,post,linkTo:x=>linkTo(x)})
 $('#sourceLookup').onclick=run(()=>system.passages())
@@ -153,6 +158,7 @@ function catalogCount(){
  $('#catalogCount').textContent='已选 '+catalogChosen.size+' 条，已发布 '+active+' 条'
  $('#catalogOff').disabled=!active
  $('#catalogDelete').disabled=!catalogChosen.size
+ $('#catalogMerge').disabled=catalogChosen.size<2||[...catalogChosen.values()].some(x=>x.state!=='草稿'||x.version!==1)
  $('#catalogClear').disabled=!catalogChosen.size
 }
 function clearCatalog(){
@@ -213,6 +219,14 @@ function bindCatalog(result,params){
  })
 }
 $('#catalogClear').onclick=clearCatalog
+$('#catalogMerge').onclick=run(async()=>{
+ const items=[...catalogChosen.values()]
+ if(items.length<2||!confirm('合并 '+items.length+' 条未发布草稿？保留「'+items[0].name+'」为主名称，其他名称转为别名，汇集定义和原文依据。其他草稿将不再单列。'))return
+ const merged=await post('entries/merge',{items,confirmed:true})
+ await load()
+ $('#catalogStatus').textContent='已合并到「'+merged.preferred_name+'」，请核对定义和依据后再发布。'
+ edit('entries',merged)
+})
 $('#catalogDelete').onclick=run(()=>removeEntries([...catalogChosen.values()],undefined,count=>{
  clearCatalog()
  $('#catalogStatus').textContent='已删除 '+count+' 条内容条目。'
@@ -241,21 +255,20 @@ async function listPage(id,page=0){
  }
  const token=Symbol()
  versions.set(id,token)
- const params=id==='entries'?catalogParams():
-   id==='models'?{q:$('#modelSearch').value}:{publication:'pending',filters:{state:'草稿'}}
+ const params=id==='entries'?catalogParams():{q:$('#modelSearch').value}
  const el=$('#'+id)
  const result=await paged(id==='models'?'models':'entries',{...params,page})
  if(versions.get(id)!==token)return
  if(id==='entries')directoryObserver?.disconnect()
  const model=id==='models'
- const pendingCard=e=>`<div class="candidate-card">${entryCard(e)}<div class="candidate-action"><a href="/知识库.html?tab=catalog">前往知识目录处理 ↗</a></div></div>`
+
  if(model){
   el.classList.toggle('cards',modelView==='card')
   el.dataset.view=modelView
  }
  if(model&&modelView!=='card'&&result.items.length)modelDirectory(el,result.items)
  else if(id==='entries'&&catalogRelation)relationDirectory(el,result,params)
- else materials.cards(el,result.items,model?modelCard:id==='pending'?pendingCard:entryCard,model?'暂无匹配的知识模型':id==='entries'?'暂无匹配条目':'暂无'+$('#publicationTitle').textContent)
+ else materials.cards(el,result.items,model?modelCard:entryCard,model?'暂无匹配的知识模型':'暂无匹配条目')
  let bar=$('#'+id+'Pager')
  if(!bar){bar=document.createElement('div');bar.className='toolbar';bar.id=id+'Pager';el.after(bar)}
  if(id==='entries'){
@@ -314,7 +327,8 @@ async function load(){
  render()
  if(state.tab==='system')return system.load()
  if(!system.ready)await system.load()
- await listPage(state.tab==='model'?'models':state.tab==='import'?'pending':'entries')
+ if(state.tab==='import')return materials.library()
+ if(state.tab==='model'||state.tab==='catalog')await listPage(state.tab==='model'?'models':'entries')
 }
 async function assets(){
  const [b,first]=await Promise.all([api('/api/knowledge/assets?compact=1'),paged('assets')])
@@ -329,6 +343,7 @@ function impact(){
  $('#impact').innerHTML=links.map(e=>`<div class="field">${linkTo({asset_type:'knowledge',asset_id:e.id,name:e.name,version:e.version})} <span>${esc(e.state)} · ${esc(e.ref.concept)} ${esc(state.relations[e.ref.relation]||'使用')} →</span> ${linkTo(e.ref)} ${e.stale?'<b class="validation">版本已变化或停用，需复核</b>':''}</div>`).join('')||'<p class="muted">暂无引用</p>'
 }
 function render(){
+ $('#newEntry').hidden=state.tab!=='catalog'
  document.querySelectorAll('main>section').forEach(x=>x.hidden=x.id!==state.tab+'Tab')
  document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===state.tab))
  $('#sources').innerHTML=state.sources.map(sourceCard).join('')||'<div class="empty">尚未接入源表元数据</div>'
@@ -616,9 +631,9 @@ document.addEventListener('click',async e=>{
 const viewEntry=e.target.closest('[data-entry-view]')
  if(viewEntry){
   const x=await api('/api/knowledge/entries/'+encodeURIComponent(viewEntry.dataset.entry))
-  const ev=(x.evidence||[]).map(v=>`<li><strong>${esc(v.type||(v.source?'原文资料':'人工说明'))}</strong> · ${esc(v.source?.name||v.file||'未指定资料')} · ${esc(v.location||v.source?.n||'未指定位置')}<br><span class="muted">${esc(v.text||'')}</span></li>`).join('')||'<li>暂无依据</li>'
+  const ev=(x.evidence||[]).map(v=>`<li><strong>${esc(evidenceKind(v))}</strong> · ${esc(v.source?.name||v.file||'未指定资料')} · ${esc(v.source?.location||v.location||v.source?.n||'未指定位置')}<br><span class="muted">${esc(v.text||'')}</span></li>`).join('')||'<li>暂无依据</li>'
   const refs=(x.model_refs||x.modelReferences||[])
-  const models=refs.length?refs.map(m=>`<li><a href="/知识库.html?tab=model&model=${encodeURIComponent(m.id||m.model_id)}&rev=${encodeURIComponent(m.version||m.version_no||'')}">${esc(m.name||m.model_name||m.id)} · v${esc(m.version||m.version_no||'')}</a></li>`).join(''):'<li>暂无关联知识模型</li>'
+  const models=refs.length?refs.map(m=>m.state==='草稿'?`<li>${esc(m.name)} · v${esc(m.version)} · 草稿</li>`:`<li><a href="/知识库.html?tab=model&model=${encodeURIComponent(m.id||m.model_id)}&rev=${encodeURIComponent(m.version||m.version_no||'')}">${esc(m.name||m.model_name||m.id)} · v${esc(m.version||m.version_no||'')}</a></li>`).join(''):'<li>当前版本暂无草稿或生效模型直接引用</li>'
   show((x.preferred_name||'内容条目')+' · v'+x.version_no,`<div class="asset-detail"><p><b>状态：</b>${esc(x.state)}　<b>适用系统：</b>${esc(x.system_name||'未限定')}</p><h3>知识定义</h3><p>${esc(x.definition||'暂无定义')}</p><h3>来源依据</h3><ul>${ev}</ul><h3>关联知识模型</h3><ul>${models}</ul><h3>版本历史</h3><div id="entryHistory"><span class="muted">正在读取版本历史…</span></div></div>`)
   api('/api/knowledge/entries/'+encodeURIComponent(x.id)+'/versions').then(h=>{const box=$('#entryHistory');if(!box)return;box.innerHTML=(h.versions||[]).map(v=>`<button data-hist="entries/${encodeURIComponent(x.id)}/versions/${v.version_no}">v${v.version_no} · ${esc(v.state)} · ${esc(v.updated_at||v.published_at||'')}</button>`).join('')||'<span class="muted">暂无历史版本</span>'}).catch(err=>{const box=$('#entryHistory');if(box)box.textContent='版本历史暂不可用：'+err.message})
   return
@@ -634,7 +649,7 @@ const viewEntry=e.target.closest('[data-entry-view]')
   if(entry)return edit('entries',await api('/api/knowledge/entries/'+entry))
   if(model){await assets();return edit('models',await api('/api/knowledge/models/'+model))}
   const t=state.sources.find(x=>x.id===sourceEntry)
-  edit('entries',{kind:t.kind==='SAP'?'sap_table':'term',preferred_name:t.table_name,technical_name:t.table_name,system_name:t.source_name,evidence:[{text:[t.source_name,t.table_name,'映射 v'+t.version].join(' · ')}]})
+  edit('entries',{kind:t.kind==='SAP'?'sap_table':'term',preferred_name:t.table_name,technical_name:t.table_name,system_name:t.source_name,evidence:[{text:['系统字典（未核验）',t.source_name,t.table_name,'映射 v'+t.version].join(' · ')}]})
  }catch(ex){notice(ex.message,true)}
 })
 let upload
@@ -679,7 +694,7 @@ async function removeEntries(items,source,after){
    try{
     const result=await send({confirmed:true,token:preview.token})
     dialog.close()
-    $('#entryStatus').textContent='已删除 '+result.count+' 条内容条目。'
+
     if(after)after(result.count)
     await load()
    }catch(e){
@@ -696,6 +711,51 @@ $('#template').onclick=()=>{
  a.href=URL.createObjectURL(new Blob(['\ufeff'+state.columns.join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}))
  a.download='知识目录模板.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href))
 }
+async function extractEntries(doc,limit){
+ show('AI 生成条目草稿','<section id="entryExtract"><p id="createState">正在预检资料…</p><div id="createSend"></div><div id="createCandidates"></div></section>')
+ const root=$('#entryExtract'),valid=()=>root.isConnected&&$('#dialog').open
+ const parts=[]
+ let columns
+ for(let page=0;;page++){
+  const r=await post('documents/model-inputs',{id:doc.id,version:doc.version,page})
+  if(!valid())return
+  columns??=r.suggestions
+  parts.push(...r.items)
+  if(parts.length===r.total)break
+  if(!r.items.length||parts.length>r.total)throw Error('资料已变化，请刷新。')
+ }
+ const assist=body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})
+ const jobs=await knowledgeBatches.plan({doc,parts,columns,limit,assist,goal:'提取可独立检索的业务术语、概念和明确规则，理由写为简明定义。只引用原文，不补造事实。'})
+ if(!valid())return
+ await knowledgeBatches.panel({root,doc,parts,jobs,assist,valid,esc,run,onExtract(items){
+  const dest=root.querySelector('#createCandidates')
+  const candidates=items.filter(x=>['术语','概念','约束规则'].includes(x.target[1]))
+  dest.innerHTML='<p>可写入 '+candidates.length+' 条术语、概念或规则草稿。其余 '+(items.length-candidates.length)+' 条映射或关系留给知识建模。草稿不会自动发布。</p><button class="primary">生成未发布草稿</button><p role="status"></p>'
+  const save=dest.querySelector('button'),out=dest.lastChild
+  save.hidden=!candidates.length
+  save.onclick=run(async()=>{
+   let created=0,reused=0
+   const errors=[]
+   for(const source of candidates){
+    if(!valid())break
+    const {claim,reason}=source.ai
+    try{
+     const r=await post('entries',{preferred_name:claim,kind:source.target[1]==='约束规则'?'rule':'term',
+      definition:reason,origin:'大模型解析',evidence:[{source,text:source.value}]})
+     if(r.reused)reused++;else created++
+    }catch(e){errors.push(claim+' · '+e.message)}
+    out.textContent='已生成 '+created+' 条，重复跳过 '+reused+' 条，失败 '+errors.length+' 条。'
+   }
+   if(!errors.length)save.hidden=true
+   out.append(errors.join(' / '))
+   const link=document.createElement('a')
+   link.href='/知识库.html?tab=catalog'
+   link.textContent='前往知识目录核对草稿'
+   out.append(link)
+  })
+  dest.scrollIntoView({block:'nearest'})
+ }})
+}
 async function reviewDocument(material){
  clearBatch()
  $('#organize').hidden=false
@@ -703,7 +763,7 @@ async function reviewDocument(material){
  upload={document:material,batch:b.batch}
  review(b)
  if(!b.rows.length){
-  importStatus('没有识别到目录结构，请在原文片段旁点击「整理为条目」。')
+  importStatus('没有可按列整理的内容，可对已发布资料使用「AI 生成草稿」。')
   $('#organize').scrollIntoView({block:'center'})
   return
  }
@@ -725,8 +785,8 @@ $('#commit').onclick=run(async()=>{
  const result=await post('import',{...upload,selected})
  review(result)
  const saved=result.rows.filter(r=>r.id&&selected.includes(r.line)).length
- importStatus('已生成 '+saved+' 条待发布内容，选中但未保存 '+(selected.length-saved)+' 行。请在下方核对。')
- await load()
+ importStatus('已生成 '+saved+' 条待发布内容，选中但未保存 '+(selected.length-saved)+' 行。请在知识目录核对草稿。')
+ await materials.library()
 })
 $('#lookup').onclick=run(async()=>{
  $('#matches').replaceChildren()
@@ -752,7 +812,7 @@ document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=run(async()=>{state
  const importing=state.tab==='import'
  if(importing)$('#importTab').inert=true
  render()
- try{await load();if(importing)await materials.library()}
+ try{await load()}
  finally{if(importing)$('#importTab').inert=false}}))
 for(const id of ['search','kind','modelSearch',...Object.keys(filters)])$('#'+id).oninput=()=>{if(id!=='modelSearch'){clearCatalog();$('#catalogStatus').textContent=''}return listPage(id==='modelSearch'?'models':'entries').catch(e=>notice(e.message,true))}
 $('#catalogRelationView').onclick=run(async()=>{clearCatalog();catalogRelation=!catalogRelation;$('#entries').dataset.view=catalogRelation?'relation':'card';$('#catalogRelationView').textContent=catalogRelation?'卡片列表':'关系视图';await listPage('entries')})

@@ -122,7 +122,18 @@ def upload(engine,db,body,save):
     if existing:
         available(db,existing["id"])
         require(not old or (existing['id'],existing['version'])==(uid,version),'相同内容已归档在其他版本，请直接选用。')
-        return dict(**metadata(existing),reused=True)
+        uid,v=existing['id'],existing['version']
+        before=[s['id'] for s in owners(db,uid,v)]
+        ids=body.get('systemIds',[])
+        if save or ids:resolve_systems(db,ids)
+        added=[i for i in ids if i not in before]
+        if added:
+            require(db.execute('SELECT MAX(version) FROM knowledge_file WHERE id=?',(uid,)).fetchone()[0]==v,
+                    '命中历史版本，请在最新版本上调整归属。')
+            if save:
+                db.executemany('INSERT INTO knowledge_owner VALUES(?,?,?)',[(uid,v,i) for i in added])
+                engine._audit(db,'document',uid,v,'assign',dict(before=before,systemIds=before+added,added=added))
+        return dict(**metadata(existing),reused=True,added=added)
     if not old:
         same=db.execute('SELECT id FROM knowledge_file WHERE digest=? ORDER BY parser DESC',(digest,)).fetchone()
         if same:
@@ -214,7 +225,7 @@ def validate(db, refs, d=None, publishing=False):
             require(v==latest,'依据资料已有新版，请先复核后使用新版本。')
         value=r.get('value')
         require(isinstance(value,str) and value.strip() and value in row['content'],'引用内容需为原文中的连续片段。')
-        target=r.get('target') if d is not None else None
+        target=r.get('target') if d is not None or r.get('ai') is not None else None
         if d is not None:
             require(target in allowed,'模型结构已调整，请移除或重新选择原属性的资料依据。')
         key=(uid,v,n,dump(target),value)
@@ -223,7 +234,9 @@ def validate(db, refs, d=None, publishing=False):
         ai=r.get('ai')
         if ai is not None:
             from knowledge_semantic import verify
-            require(d is not None,'AI 提取依据需绑定知识模型。')
+            if d is None:
+                require(isinstance(target,list) and len(target)==3 and target[1] in ('术语','概念','约束规则','关系','映射'),
+                        '条目需要可核验的 AI 原文依据。')
             verify(db,r)
         r.clear()
         if ai is not None:r['ai']=ai
@@ -357,6 +370,19 @@ def recycle(engine,db,action,body):
     return dict(count=len(items))
 
 
+def entry_blocks(db,selected):
+    ids=dump(list(selected))
+    blocked={id:set() for id in selected}
+    for uid,name in db.execute('SELECT j.atom,m.name FROM knowledge_model m,json_tree(m.definition) j WHERE j.atom IN (SELECT value FROM json_each(?))',(ids,)):
+        blocked[uid].add('知识模型「'+name+'」引用')
+    for uid, in db.execute('SELECT asset FROM knowledge_binding WHERE ended IS NULL AND asset IN (SELECT value FROM json_each(?))',(ids,)):
+        blocked[uid].add('仍有绑定')
+    for src,dst in db.execute('SELECT src,dst FROM knowledge_content_link'):
+        for key in (src,dst):
+            if key in blocked:blocked[key].add('仍有内容关系')
+    return blocked
+
+
 def remove_entries(engine,db,body):
     db.execute('BEGIN IMMEDIATE')
     items=body.get('items')
@@ -366,27 +392,12 @@ def remove_entries(engine,db,body):
     rows=list(db.execute('SELECT * FROM knowledge_entry WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id,version_no',(ids,)))
     latest={r['id']:r for r in rows}
     require(selected.keys()==latest.keys(),'条目已变化，请刷新。')
-    blocked={id:set() for id in selected}
-    for uid,name in db.execute('SELECT j.atom,m.name FROM knowledge_model m,json_tree(m.definition) j WHERE j.atom IN (SELECT value FROM json_each(?))',(ids,)):
-        blocked[uid].add('知识模型「'+name+'」引用')
-    for uid, in db.execute('SELECT asset FROM knowledge_binding WHERE ended IS NULL AND asset IN (SELECT value FROM json_each(?))',(ids,)):
-        blocked[uid].add('仍有绑定')
-    for src,dst in db.execute('SELECT src,dst FROM knowledge_content_link'):
-        for key in (src,dst):
-            if key in blocked:blocked[key].add('仍有内容关系')
+    blocked=entry_blocks(db,selected)
     source=body.get('source')
-    if source:
-        doc=document(db,source)
-        linked={x['id'] for x in impact(db,doc) if x['kind']=='entries'}
-        require(selected.keys()<=linked,'资料引用已变化，请刷新。')
-    for r in rows:
-        uid=r['id']
+    require(not source,'请前往知识目录选择要删除的条目。')
+    for uid,r in latest.items():
         item=selected[uid]
-        if source:
-            for evidence in json.loads(r['evidence'] or '[]'):
-                if not isinstance(evidence,dict) or (evidence.get('source') or {}).get('id')!=doc['id']:
-                    blocked[uid].add('含其他依据，请在内容条目列表单独核对')
-        elif latest[uid]['version_no']!=item.get('version') or latest[uid]['updated_at']!=item.get('revision'):
+        if r['version_no']!=item.get('version') or r['updated_at']!=item.get('revision'):
             blocked[uid].add('有更新版本，请查看最新条目')
     preview=[dict(id=k,name=r['preferred_name'],state=r['state'],version=r['version_no'],reason='、'.join(sorted(blocked[k]))) for k,r in latest.items()]
     token=hashlib.sha256(dump([preview,[dict(r) for r in rows],source]).encode()).hexdigest()
