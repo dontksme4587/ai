@@ -256,7 +256,8 @@ function createWizard(){
  const d=dialog('创建自动化任务',true),p=d.body
  const steps=div(p,'wizard-steps'),body=div(p,'wizard-body'),foot=div(d,'foot')
  let step=0, mode='describe', picked=null, values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',confirmed:new Set()}
- const payload=()=>({confirmed:true,name:values.name?.value||values.name,target:{kind:picked.kind,id:picked.id,version:picked.version},...(picked.template?{template:picked.template}:{}),triggers:[{kind:values.trigger,enabled:true,...(values.when?{first:timestamp(values.when)}:{})}],status:'draft'})
+ let operationId=sessionStorage.getItem('p001.automation.create.operation')||crypto.randomUUID();sessionStorage.setItem('p001.automation.create.operation',operationId)
+ const payload=()=>({confirmed:true,operation_id:operationId,name:values.name?.value||values.name,target:{kind:picked.kind,id:picked.id,version:picked.version},...(picked.template?{template:picked.template}:{}),triggers:[{kind:values.trigger,enabled:true,...(values.when?{first:timestamp(values.when)}:{})}],status:'draft'})
  const showStep=()=>{
   steps.replaceChildren();[['做什么','目标与能力'],['何时执行','触发安排'],['检查并启用','确认结果']].forEach((x,i)=>{const n=el(steps,'span',(i+1)+' '+x[0],i===step?'current':i<step?'done':'');hint(n,x[1])})
   body.replaceChildren();foot.replaceChildren();el(foot,'p','','error')
@@ -295,7 +296,7 @@ function createWizard(){
    const summary={任务名称:values.name.value,执行目标:picked,触发方式:values.trigger,执行时间:values.when||'—',时区:values.timezone}
    detail(body,'创建摘要',summary).open=true
    const result=div(body,'validation');hint(result,'正在调用后端校验…')
-   const save=btn(foot,'保存草稿',async()=>{await api('task',payload());d.close();await u.refresh();u.notice('任务已保存为草稿，未参与调度。')},'primary'); save.disabled=true
+   const save=btn(foot,'保存草稿',async()=>{await api('task',payload());sessionStorage.removeItem('p001.automation.create.operation');d.close();await u.refresh();u.notice('任务已保存为草稿，未参与调度。')},'primary'); save.disabled=true
    btn(foot,'上一步',()=>{step=1;showStep()})
    api('validate_task',payload()).then(r=>{result.replaceChildren();(r.checks||[]).forEach(x=>{const row=div(result,'check-row');el(row,'span',x.ok?'✓':'✕',x.ok?'ok':'warn');el(row,'span',x.name+(x.reason?'：'+x.reason:''))});if(r.valid){hint(result,'校验通过。保存任务后仍需在任务管理中单独启用，启用结果以服务端返回为准。');save.disabled=false}else hint(result,'校验未通过，请返回上一步修改配置。')}).catch(e=>{result.replaceChildren();hint(result,'校验接口异常：'+e.message);save.disabled=true})
   }

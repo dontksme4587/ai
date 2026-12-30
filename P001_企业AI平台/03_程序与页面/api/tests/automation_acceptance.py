@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys,unittest,tempfile,time
 from types import SimpleNamespace
+from copy import deepcopy
 from datetime import datetime
 base=Path(__file__).resolve().parents[1]/'src/modules'
 sys.path[:0]=[str(base),str(base/'brain')]
@@ -35,6 +36,22 @@ class Auto(unittest.TestCase):
     def make(self,**kwargs):
         task=self.act('task',**dict(dict(name='核对方式',target={'kind':'catalog'},inputs={'methods':['D04.RFC','D07.FILE']},triggers=[{'kind':'manual'}]),**kwargs))
         return self.act('enable',**task)
+
+    def test_validate_task_matches_save_and_has_no_side_effect(self):
+        body=dict(name='预检一致性',target={'kind':'catalog'},inputs={'methods':['D04.RFC']},triggers=[{'kind':'manual'}])
+        checked=self.act('validate_task',**body)
+        self.assertTrue(checked['valid'],checked)
+        self.assertEqual(len(self.act('read')['tasks']),0)
+        saved=self.act('task',**body)
+        self.assertEqual(saved['status'],'draft')
+
+    def test_new_task_operation_is_idempotent(self):
+        body=dict(action='task',operation_id='create-once',confirmed=True,reason='重复提交核验',name='幂等任务',target={'kind':'catalog'},inputs={'methods':['D04.RFC']},triggers=[{'kind':'manual'}])
+        first=a.handle(self.h,deepcopy(body))
+        second=a.handle(self.h,deepcopy(body))
+        self.assertTrue(second['replayed'])
+        self.assertEqual(first['id'],second['id'])
+        self.assertEqual(len(self.act('read')['tasks']),1)
     def test_real_registry(self):
         task=self.make()
         p=dict(task,key='0',operation_id='once_id')
