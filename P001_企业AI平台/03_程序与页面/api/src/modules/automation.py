@@ -220,28 +220,26 @@ def task(db,b):
 def validate_task_config(db,b):
     """Read-only validation used by the formal creation wizard."""
     checks=[]
-    def ok(name): checks.append(dict(name=name,ok=True))
-    def fail(name,exc): checks.append(dict(name=name,ok=False,reason=getattr(exc,"message",str(exc))))
     try:
-        require(isinstance(b.get("name"),str) and b["name"].strip(),"请填写任务名称。")
-        ok("任务名称")
-        require(isinstance(b.get("target"),dict),"请选择执行目标。")
-        resolved=target(db,b["target"],b.get("inputs",{}),b.get("route",{}))
-        ok("执行目标存在且可用")
-        triggers=b.get("triggers")
-        require(isinstance(triggers,list) and triggers,"请设置触发方式。")
+        require(isinstance(b.get('name'),str) and b['name'].strip(),'请填写任务名称。')
+        checks.append(dict(name='任务名称',ok=True))
+        require(isinstance(b.get('target'),dict),'请选择执行目标。')
+        resolved=target(db,b['target'],b.get('inputs',{}),b.get('route',{}))
+        checks.append(dict(name='执行目标存在且可用',ok=True))
+        triggers=b.get('triggers')
+        require(isinstance(triggers,list) and triggers,'请设置触发方式。')
         for tr in triggers:
             cal.validate(tr)
-            if tr.get("calendar"):
-                rows=[x for x in resources(db,CAL) if x["id"]==tr["calendar"]]
-                require(rows and rows[-1]["status"]=="published","所选工作日日历不可用。")
-        ok("触发配置")
-        if any(x.get("kind") in cal.TIMED for x in triggers):
-            require(cc.cap(db,"TIME.CALENDAR",1)["state"]=="published","时间日历能力已停用。")
-        ok("调度依赖")
+            if tr.get('calendar'):
+                rows=[x for x in resources(db,CAL) if x['id']==tr['calendar']]
+                require(rows and rows[-1]['status']=='published','所选工作日日历不可用。')
+        checks.append(dict(name='触发配置',ok=True))
+        if any(x.get('kind') in cal.TIMED for x in triggers):
+            require(cc.cap(db,'TIME.CALENDAR',1)['state']=='published','时间日历能力已停用。')
+        checks.append(dict(name='调度依赖',ok=True))
         return dict(valid=True,checks=checks,normalized=dict(target=resolved,triggers=triggers))
     except Exception as exc:
-        checks.append(dict(name="任务配置",ok=False,reason=getattr(exc,"message",str(exc))))
+        checks.append(dict(name='任务配置',ok=False,reason=getattr(exc,'message',str(exc))))
         return dict(valid=False,checks=checks)
 
 def stopped(stamp):

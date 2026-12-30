@@ -292,16 +292,12 @@ function createWizard(){
    btn(foot,'上一步',()=>{step=0;showStep()});btn(foot,'下一步',()=>{if(!values.name.value?.trim())throw Error('请填写任务名称');step=2;showStep()},'primary')
   } else {
    el(body,'h3','检查并启用');
-   const summary={任务名称:values.name?.value||values.name,执行目标:picked,触发方式:values.trigger,执行时间:values.when||'—',时区:values.timezone}
+   const summary={任务名称:values.name.value,执行目标:picked,触发方式:values.trigger,执行时间:values.when||'—',时区:values.timezone}
    detail(body,'创建摘要',summary).open=true
    const result=div(body,'validation');hint(result,'正在调用后端校验…')
    const save=btn(foot,'保存草稿',async()=>{await api('task',payload());d.close();await u.refresh();u.notice('任务已保存为草稿，未参与调度。')},'primary'); save.disabled=true
    btn(foot,'上一步',()=>{step=1;showStep()})
-   api('validate_task',payload()).then(r=>{
-    result.replaceChildren();(r.checks||[]).forEach(x=>{const row=div(result,'check-row');el(row,'span',x.ok?'✓':'✕',x.ok?'ok':'warn');el(row,'span',x.name+(x.reason?'：'+x.reason:''))})
-    if(r.valid){hint(result,'校验通过。保存任务后仍需在任务管理中单独启用，启用结果以服务端返回为准。');save.disabled=false}
-    else hint(result,'校验未通过，请返回上一步修改配置。')
-   }).catch(e=>{result.replaceChildren();hint(result,'校验接口异常：'+e.message);save.disabled=true})
+   api('validate_task',payload()).then(r=>{result.replaceChildren();(r.checks||[]).forEach(x=>{const row=div(result,'check-row');el(row,'span',x.ok?'✓':'✕',x.ok?'ok':'warn');el(row,'span',x.name+(x.reason?'：'+x.reason:''))});if(r.valid){hint(result,'校验通过。保存任务后仍需在任务管理中单独启用，启用结果以服务端返回为准。');save.disabled=false}else hint(result,'校验未通过，请返回上一步修改配置。')}).catch(e=>{result.replaceChildren();hint(result,'校验接口异常：'+e.message);save.disabled=true})
   }
  }
  showStep()
@@ -643,7 +639,6 @@ export function nodes(tools,state){
   for(const j of S.jobs.filter(x=>x.task===n.id&&(!trace||x.node?.flow_run_id===trace)))btn(div(c),fmt(j.created)+' · '+label(j.state),()=>inspect(j))
  }
 }
-
 
 
 
