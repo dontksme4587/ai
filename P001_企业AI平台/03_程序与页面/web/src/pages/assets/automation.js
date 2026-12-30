@@ -261,8 +261,12 @@ function jump(k,filter='',id=''){
 function createWizard(){
  const d=dialog('创建自动化任务',true),p=d.body
  const steps=div(p,'wizard-steps'),body=div(p,'wizard-body'),foot=div(d,'foot')
- let step=0, mode='describe', picked=null, values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',confirmed:new Set()}
- let operationId=sessionStorage.getItem('p001.automation.create.operation')||crypto.randomUUID();sessionStorage.setItem('p001.automation.create.operation',operationId)
+ const draftKey='p001.automation.create.draft'
+ let saved=null;try{saved=JSON.parse(localStorage.getItem(draftKey)||'null')}catch(_){saved=null}
+ let step=Math.min(2,saved?.step||0), mode=saved?.mode||'describe', picked=saved?.picked||null, values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',event:'',weekly:'1,2,3,4,5',confirmed:new Set(),...(saved?.values||{})}
+ let operationId=saved?.operationId||sessionStorage.getItem('p001.automation.create.operation')||crypto.randomUUID();sessionStorage.setItem('p001.automation.create.operation',operationId)
+ const persist=()=>{try{localStorage.setItem(draftKey,JSON.stringify({step,mode,picked,operationId,values:{...values,name:values.name?.value||values.name}}))}catch(_){};sessionStorage.setItem('p001.automation.create.operation',operationId)}
+ const clearDraft=()=>{localStorage.removeItem(draftKey);sessionStorage.removeItem('p001.automation.create.operation')}
  const payload=()=>({confirmed:true,operation_id:operationId,name:values.name?.value||values.name,target:{kind:picked.kind,id:picked.id,version:picked.version},...(picked.template?{template:picked.template}:{}),triggers:[{kind:values.trigger,enabled:true,...(values.when?{first:timestamp(values.when)}:{})}],status:'draft'})
  const showStep=()=>{
   steps.replaceChildren();[['做什么','目标与能力'],['何时执行','触发安排'],['检查并启用','确认结果']].forEach((x,i)=>{const n=el(steps,'span',(i+1)+' '+x[0],i===step?'current':i<step?'done':'');hint(n,x[1])})
