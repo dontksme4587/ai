@@ -144,7 +144,7 @@ function incorporate(text,trace,knowledge,validation={}){
    x.reason=(basis?'知识库 '+basis.preferred_name+' · v'+basis.version_no:'模型候选，未匹配知识库')+' · 须核验源字典。'+(x.reason||'')
   }
  }
- P.knowledge=knowledge.map(({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence})=>({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence}))
+ P.knowledge=knowledge.map(({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence,origin})=>({id,version_no,kind,preferred_name,technical_name,aliases,definition,relation_spec,evidence,origin}))
  P.evidence={trace,model:currentModelName(),source:P.source,domain:P.domain,goal:P.goal,
   knowledge_versions:(validation.knowledge_versions||knowledge.map(x=>[x.id,x.version_no])).map(x=>({id:x[0],version:x[1]})),
   grounded_tables:validation.grounded_tables||[],unverified_tables:validation.unverified_tables||[],
@@ -188,7 +188,7 @@ async function analyze(){
  if(P!==owner||original!==P.goal||body.source!==P.source||kind!==source()?.kind||fixed)return
  const payload=JSON.parse(preview.payload)
  const knowledge=JSON.parse(payload.messages.at(-1).content).knowledge
- const evidenceFiles=[...new Set(knowledge.flatMap(e=>(Array.isArray(e.evidence)?e.evidence:[]).map(x=>typeof x==='string'?x:(x?.file_name||x?.filename||x?.source_file||'')).filter(Boolean)))]
+ const evidenceFiles=[...new Set(knowledge.flatMap(e=>[e.origin,...(Array.isArray(e.evidence)?e.evidence:[])].map(x=>typeof x==='string'?x:(x?.file_name||x?.filename||x?.source_file||'')).filter(Boolean)))]
  const basis=knowledge.length?knowledge.map(e=>'<li>'+esc(e.preferred_name+' · v'+e.version_no+' · '+e.technical_name+' · '+e.definition)+(evidenceFiles.length?'<br><small>来源资料：'+esc(evidenceFiles.join('、'))+'</small>':'')+(e.relation_spec?.pairs?.length?'<br><small>'+esc([e.relation_spec.join,e.relation_spec.cardinality,e.relation_spec.grain,...e.relation_spec.pairs.map(p=>p.join(' = '))].join(' · '))+'</small>':'')+'</li>').join(''):'<li>未命中已发布知识，模型建议须核对源字典。</li>'
  const step=(n,title,state,result,evidence,open=false)=>'<details class="guided-step '+state+'" '+(open?'open':'')+'><summary><span class="step-dot">'+(state==='done'?'✓':n)+'</span><b>'+esc(title)+'</b><span class="step-state">'+(state==='done'?'已完成':'待执行')+'</span></summary><div class="step-result">'+result+'<span class="evidence-tip" tabindex="0" role="button" aria-label="查看'+esc(title)+'依据">查看依据<div class="evidence-pop" role="dialog">'+evidence+'</div></span></div></details>'
  const steps=step(1,'来源与上下文识别','done','<p>来源类型：<b>'+esc(kind||'未指定')+'</b> · 数据来源：<b>'+esc(source()?.name||P.source||'未指定')+'</b> · 业务域：<b>'+esc(P.domain||'未指定')+'</b></p>'+(evidenceFiles.length?'<p>来源资料：<b>'+esc(evidenceFiles.join('、'))+'</b></p>':'<p>来源资料：<b>当前来源配置未绑定资料文件</b></p>'),'<b>证据链</b>\n当前任务选择 → 来源目录 → 来源类型判定为 '+esc(kind||'未指定')+'\n来源资料 → '+esc(evidenceFiles.join('、')||'未绑定资料文件')+'\n业务域只作为当前任务上下文，不作为知识结论发送给模型。',true)+
