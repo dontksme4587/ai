@@ -4,6 +4,7 @@
  const notice=(msg,error=false)=>{const n=$('#contentDrawer').open?$('#contentAlert'):$('#dialog').open?$('#alert'):$('#notice');n.textContent=msg;n.className='notice'+(error?' error':'');n.hidden=!msg}
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
  function evidenceLabel(e){const xs=e.evidence||[];if(!xs.length)return '依据待补充';const kinds=[...new Set(xs.map(x=>x.type||(x.source?'原文资料':'人工说明')))];return kinds.join('、')+' · '+xs.length+'条'}
+ const entryItem=e=>({id:e.id,version:e.version_no,revision:e.updated_at,name:e.preferred_name,generation:e.generation})
  function entryCard(e){const status=['草稿','待审核','已驳回','已停用'].includes(e.state)?'待发布':e.state,certainty=e.generation;return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span>${certainty?'<span class="badge '+(certainty==='确定性工具生成'?'green':'orange')+'">'+esc(certainty)+'</span>':''}<span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(status)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${e.systems?.length?'资料归属 · '+esc(e.systems.map(s=>s.name).join('、'))+'<br>':''}适用系统 · ${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p><div class="card-foot"><span class="muted">依据：${esc(evidenceLabel(e))}</span><button type="button" class="link-button" data-entry-view="${esc(e.id)}">查看详情</button></div></article>`}
  function sourceCard(t){const fields=t.fields||[];return `<article class="source-card"><div class="row"><b>${esc(t.table_name)}</b><span class="grow"></span><span class="badge">${esc(t.source_name||t.kind||'来源')}</span><button data-source-entry="${esc(t.id)}">登记语义条目</button></div><div class="meta">${esc(t.origin)} · ${fields.length} 个字段 · ${esc(t.mapping_status||'未核验')}</div><div class="field-list">${fields.map(f=>`<div class="field"><code>${esc(f.technical_name)}</code><span>${esc([f.label||'未填写说明',f.field_type,f.source_key?'主键':''].filter(Boolean).join(' · '))}</span></div>`).join('')||'<span class="muted">暂无字段元数据</span>'}</div></article>`}
  const graphLink=x=>x.published_at?`<a target="_blank" rel="noopener" href="/知识库.html?model=${encodeURIComponent(x.id)}&amp;rev=${encodeURIComponent(x.version_no)}">模型画布 ↗</a>　<a target="_blank" rel="noopener" href="/知识图谱.html?knowledge=${encodeURIComponent(x.id)}&amp;v=${encodeURIComponent(x.version_no)}#browse">查看知识图谱 ↗</a>`:''
@@ -761,11 +762,11 @@ $('#newEntry').onclick=()=>edit('entries')
 $('#createFromDoc').onclick=run(()=>window.createFromKnowledge({api,post,run,notice,show,edit,assets,esc,opt}))
 $('#newModel').onclick=run(async()=>{await assets();edit('models')})
 async function start(){
- await load()
  const q=new URLSearchParams(location.search)
- if(q.get('tab')==='model'){
-  state.tab='model';modelView=['card','list','canvas'].includes(q.get('view'))?q.get('view'):'card';selectedModel=q.get('model')||'';render();await listPage('models')
- }
+ const requestedTab=q.get('tab')
+ if(['system','catalog','import','search','model'].includes(requestedTab))state.tab=requestedTab
+ if(state.tab==='model'){modelView=['card','list','canvas'].includes(q.get('view'))?q.get('view'):'card';selectedModel=q.get('model')||''}
+ await load()
  if(q.has('file'))await system.focusFile(q.get('file'))
  if(q.has('topic'))await system.selectGroup(q.get('topic'))
  if(q.has('model')){
