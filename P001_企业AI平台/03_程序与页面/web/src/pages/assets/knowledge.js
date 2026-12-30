@@ -9,18 +9,21 @@
 let modelView='card',selectedModel='',catalogRelation=false
 function relationDirectory(el,items){
  el.dataset.view='relation';el.replaceChildren()
- const wrap=document.createElement('div');wrap.className='knowledge-relations'
+ const sources=new Map(),systems=new Map()
  for(const e of items){
-  const group=document.createElement('section');group.className='knowledge-relation-group'
-  group.innerHTML='<h3>'+esc(e.preferred_name)+'</h3><div class="knowledge-relation-link">内容条目 · v'+esc(e.version_no)+'</div>'
-  const sys=document.createElement('button');sys.type='button';sys.className='knowledge-relation-node system';sys.textContent='归属系统 · '+(e.systems||[]).map(x=>x.name).join('、')||'归属系统 · 未指定';group.append(sys)
-  for(const ev of (e.evidence||[])){
-   const b=document.createElement('button');b.type='button';b.className='knowledge-relation-node evidence';b.innerHTML=esc(ev.source?.name||ev.file||ev.title||'来源资料')+'<small>'+esc(ev.location||ev.text||'已登记依据')+'</small>';b.onclick=()=>{if(ev.source?.id)window.open('/知识库.html?file='+encodeURIComponent(ev.source.id),'_blank')}
-   group.append(b)
-  }
-  wrap.append(group)
+  for(const ev of (e.evidence||[])){const s=ev.source||{};const key=s.id||ev.file||ev.title||'未指定资料';if(!sources.has(key))sources.set(key,{key,name:s.name||ev.file||ev.title||'来源资料',location:ev.location||''})}
+  for(const s of (e.systems||[]))systems.set(s.id,s.name)
  }
- el.append(wrap)
+ const wrap=document.createElement('div');wrap.className='knowledge-network'
+ const left=document.createElement('div'),mid=document.createElement('div'),right=document.createElement('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ left.className=mid.className=right.className='knowledge-network-column';left.innerHTML='<h3>来源资料</h3>';mid.innerHTML='<h3>归属系统</h3>';right.innerHTML='<h3>内容条目</h3>'
+ const sourceNodes=new Map(),entryNodes=[]
+ for(const s of sources.values()){const n=document.createElement('button');n.className='knowledge-network-node source';n.innerHTML=esc(s.name)+'<small>'+esc(s.location||'原文依据')+'</small>';n.onclick=()=>s.key&&window.open('/知识库.html?file='+encodeURIComponent(s.key),'_blank');left.append(n);sourceNodes.set(s.key,n)}
+ for(const [id,name] of systems){const n=document.createElement('div');n.className='knowledge-network-node system';n.textContent=name;mid.append(n)}
+ for(const e of items){const n=document.createElement('button');n.className='knowledge-network-node entry';n.innerHTML=esc(e.preferred_name)+'<small>'+esc((state.kinds[e.kind]||e.kind)+' · v'+e.version_no)+'</small>';right.append(n);entryNodes.push({e,n})}
+ wrap.append(left,mid,right);el.append(wrap)
+ svg.classList.add('knowledge-network-lines');wrap.prepend(svg)
+ const draw=()=>{const r=wrap.getBoundingClientRect();svg.setAttribute('width',r.width);svg.setAttribute('height',r.height);svg.setAttribute('viewBox','0 0 '+r.width+' '+r.height);svg.replaceChildren();for(const {e,n} of entryNodes){const target=n.getBoundingClientRect(),tx=target.left-r.left,ty=target.top-r.top+target.height/2;for(const ev of (e.evidence||[])){const s=ev.source||{},source=sourceNodes.get(s.id||ev.file||ev.title||'未指定资料');if(!source)continue;const a=source.getBoundingClientRect(),x1=a.right-r.left,y1=a.top-r.top+a.height/2;const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',`M ${x1} ${y1} C ${(x1+tx)/2} ${y1}, ${(x1+tx)/2} ${ty}, ${tx} ${ty}`);line.setAttribute('class','knowledge-network-edge');svg.append(line)}}};requestAnimationFrame(draw);window.addEventListener('resize',draw,{once:true})
 }
 const modelStats=m=>Object.entries(m.sections||{}).map(([k,n])=>k+' '+n).join(' · ')+' · 属性 '+(m.counts?.properties||0)+' · 引用 '+(m.cross_refs||0)
 const draftButton=m=>m.state==='草稿'?'<button class="primary" data-open-draft="'+esc(m.id)+'">画布编辑</button>':graphLink(m)
