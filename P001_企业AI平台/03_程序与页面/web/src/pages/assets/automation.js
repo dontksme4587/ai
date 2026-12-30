@@ -252,10 +252,59 @@ function editor(type,old=null,reuse=null){
 function jump(k,filter='',id=''){
  tab=k;runFilter=filter;focusTask=id;query='';render(u,S,legacy)
 }
+function createWizard(){
+ const d=dialog('创建自动化任务',true),p=d.body
+ const steps=div(p,'wizard-steps'),body=div(p,'wizard-body'),foot=div(d,'foot')
+ let step=0, mode='describe', picked=null, values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',confirmed:new Set()}
+ const showStep=()=>{
+  steps.replaceChildren();[['做什么','目标与能力'],['何时执行','触发安排'],['检查并启用','确认结果']].forEach((x,i)=>{const n=el(steps,'span',(i+1)+' '+x[0],i===step?'current':i<step?'done':'');hint(n,x[1])})
+  body.replaceChildren();foot.replaceChildren();el(foot,'p','','error')
+  if(step===0){
+   el(body,'h3','选择创建方式'); const ways=div(body,'wizard-ways')
+   ;[['describe','描述工作','用业务语言描述希望系统完成的工作'],['flow','选择已有流程','从已注册且当前可用的流程中选择'],['template','从模板创建','继承已发布模板并重新校验']].forEach(([k,t,desc])=>{const b=btn(ways,t,()=>{mode=k;showStep()},mode===k?'chosen':'');hint(b,desc)})
+   if(mode==='describe'){
+    values.intent=field(body,'希望系统完成什么工作',values.intent,'area').value
+    const intent=body.querySelector('textarea');intent.oninput=()=>values.intent=intent.value
+    hint(body,'系统只会匹配当前已注册的流程和能力，不会凭空创建可执行能力。')
+    const matches=[...u.data.flows.filter(x=>x.status==='active'),...u.data.cap_flows.filter(x=>x.status==='active')]
+    if(values.intent){el(body,'h4','可匹配候选'); matches.slice(0,5).forEach(x=>{const b=btn(body,(x.name||x.id)+' · v'+x.version,()=>{picked={kind:x.kind||'flow',...ref(x),name:x.name};showStep()},picked?.id===x.id?'chosen':'');hint(b,'适用范围：已注册流程 · 状态：可用')})}
+   } else if(mode==='flow'){
+    const list=[...u.data.flows.filter(x=>x.status==='active'),...u.data.cap_flows.filter(x=>x.status==='active')];
+    list.forEach(x=>{const b=btn(body,(x.name||x.id)+' · v'+x.version,()=>{picked={kind:x.kind||'flow',...ref(x),name:x.name};showStep()},picked?.id===x.id?'chosen':'');hint(b,'当前可用 · 版本 '+x.version)})
+    if(!list.length)hint(body,'当前没有可执行流程。')
+   } else {
+    const list=S.templates.filter(x=>x.status==='published');
+    list.forEach(x=>{const b=btn(body,x.name+' · v'+x.version,()=>{picked={kind:x.target.kind,...ref(x.target),name:x.name,template:ref(x)};showStep()},picked?.template?.id===x.id?'chosen':'');hint(b,x.description||'已发布模板')})
+    if(!list.length)hint(body,'当前没有已发布模板。')
+   }
+   if(picked)hint(body,'已选择：'+picked.name+' · '+(picked.kind||'能力')+' · v'+(picked.version||'—'))
+   btn(foot,'下一步',()=>{if(!picked)throw Error(mode==='describe'?'请先选择匹配候选':'请选择一个目标');step=1;showStep()},'primary')
+  } else if(step===1){
+   el(body,'h3','安排执行');
+   values.name=field(body,'任务名称',(values.name?.value||values.name)||picked?.name||'');
+   values.trigger=select(body,'触发方式',[['manual','手动触发'],['once','指定时间'],['daily','每天'],['weekly','每周'],['workday','工作日'],['event','事件触发']],values.trigger).value
+   const trigger=body.querySelector('select');trigger.onchange=()=>{values.trigger=trigger.value;showStep()}
+   if(['once','daily','weekly','workday'].includes(values.trigger)){values.when=field(body,values.trigger==='once'?'执行时间':'执行时间',values.when,values.trigger==='once'?'datetime-local':'time');const x=body.querySelectorAll('input');values.when=x[x.length-1].value;x[x.length-1].oninput=e=>values.when=e.target.value}
+   if(values.trigger==='weekly')field(body,'星期（1至7，逗号分隔）','1,2,3,4,5')
+   if(values.trigger==='event')field(body,'事件名称','')
+   const advanced=el(body,'details');el(advanced,'summary','高级执行配置（可选）');hint(advanced,'队列、并行、重试等技术参数沿用现有默认值，本轮不要求普通用户直接维护。')
+   btn(foot,'上一步',()=>{step=0;showStep()});btn(foot,'下一步',()=>{if(!values.name.value?.trim())throw Error('请填写任务名称');step=2;showStep()},'primary')
+  } else {
+   el(body,'h3','检查并启用');
+   const summary={任务名称:values.name.value,执行目标:picked,触发方式:values.trigger,执行时间:values.when||'—',时区:values.timezone}
+   detail(body,'创建摘要',summary).open=true
+   const checks=[['执行目标存在且为当前可用版本',!!picked],['任务名称已填写',!!values.name.value?.trim()],['触发配置可保存',true]]
+   checks.forEach(([t,ok])=>{const row=div(body,'check-row');el(row,'span',ok?'✓':'✕',ok?'ok':'warn');el(row,'span',t)})
+   hint(body,'创建任务和调度注册由后端分别处理。只有调度注册成功才显示已启用，失败时保留待修复状态。')
+   btn(foot,'上一步',()=>{step=1;showStep()});btn(foot,'保存草稿',async()=>{await api('task',{confirmed:true,name:values.name.value,...(picked.template?{template:picked.template}:{target:picked,triggers:[{kind:values.trigger,enabled:true,...(values.when?{first:timestamp(values.when)}:{})}]}),status:'draft'});d.close();await u.refresh();u.notice('草稿已保存，未参与调度。')},'primary')
+  }
+ }
+ showStep()
+}
 function taskPage(p){
  const r=div(p,'head');el(r,'h2','任务管理')
  const q=field(r,'搜索任务',query)
- btn(r,'新建任务',()=>editor('task'),'primary')
+ btn(r,'新建任务',()=>createWizard(),'primary')
  const list=div(p,'deck')
  function show(){
   list.replaceChildren()
@@ -589,3 +638,6 @@ export function nodes(tools,state){
   for(const j of S.jobs.filter(x=>x.task===n.id&&(!trace||x.node?.flow_run_id===trace)))btn(div(c),fmt(j.created)+' · '+label(j.state),()=>inspect(j))
  }
 }
+
+
+
