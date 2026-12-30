@@ -217,6 +217,33 @@ def task(db,b):
     if cfg['dest']['kind']=='history':require(not cfg['current'],'历史能力不能使用当前数据补跑。')
     return co.save(db,TASK,cfg,'draft',key,v)
 
+def validate_task_config(db,b):
+    """Read-only validation used by the formal creation wizard."""
+    checks=[]
+    def ok(name): checks.append(dict(name=name,ok=True))
+    def fail(name,exc): checks.append(dict(name=name,ok=False,reason=getattr(exc,"message",str(exc))))
+    try:
+        require(isinstance(b.get("name"),str) and b["name"].strip(),"请填写任务名称。")
+        ok("任务名称")
+        require(isinstance(b.get("target"),dict),"请选择执行目标。")
+        resolved=target(db,b["target"],b.get("inputs",{}),b.get("route",{}))
+        ok("执行目标存在且可用")
+        triggers=b.get("triggers")
+        require(isinstance(triggers,list) and triggers,"请设置触发方式。")
+        for tr in triggers:
+            cal.validate(tr)
+            if tr.get("calendar"):
+                rows=[x for x in resources(db,CAL) if x["id"]==tr["calendar"]]
+                require(rows and rows[-1]["status"]=="published","所选工作日日历不可用。")
+        ok("触发配置")
+        if any(x.get("kind") in cal.TIMED for x in triggers):
+            require(cc.cap(db,"TIME.CALENDAR",1)["state"]=="published","时间日历能力已停用。")
+        ok("调度依赖")
+        return dict(valid=True,checks=checks,normalized=dict(target=resolved,triggers=triggers))
+    except Exception as exc:
+        checks.append(dict(name="任务配置",ok=False,reason=getattr(exc,"message",str(exc))))
+        return dict(valid=False,checks=checks)
+
 def stopped(stamp):
     return any(a<=stamp<b for a,b in CFG['stop_windows'])
 
@@ -746,6 +773,7 @@ def handle(h,b,external=False):
         if action=='plans':return schedules(db,b)
         if action=='preview':return adjust(db,b,False)
         if action=='check':return batch(db,b,False)
+        if action=='validate_task':return validate_task_config(db,b)
         if action=='forecast':
             require(b['from']<b['to']<=b['from']+366*86400,'预览不得超过一年。')
             out=[]
