@@ -165,8 +165,10 @@ function editor(type,old=null,reuse=null){
  if(task&&old){
   const currentTemplates=S.templates.filter(x=>x.id===old.template?.id).sort((a,b)=>b.version-a.version)
   if(currentTemplates.length&&currentTemplates[0].version>old.template.version)hint(p,'版本提示：存在更新的模板 v'+currentTemplates[0].version+'，当前任务仍固定使用 v'+old.template.version+'。如需升级请主动选择新版。','version-notice')
-  const currentCap=(u.center.capabilities||[]).find(x=>x.id===old.target?.id&&x.version===old.target?.version)
+  const caps=(u.center.capabilities||[]).filter(x=>x.id===old.target?.id).sort((a,b)=>b.version-a.version)
+  const currentCap=caps.find(x=>x.version===old.target?.version)
   if(old.target?.kind==='capability'&&!currentCap)hint(p,'版本提示：当前任务引用的能力版本不可用，请重新选择可用版本并重新校验。','version-warning')
+  else if(old.target?.kind==='capability'&&caps[0]?.version>old.target.version)hint(p,'版本提示：存在更新的能力 v'+caps[0].version+'，当前任务仍固定使用 v'+old.target.version+'。如需升级请主动选择新版。','version-notice')
  }
  const templates=S.templates.filter(x=>x.status==='published'||old?.template&&key(old.template)===key(x))
  const temp=task?select(r,'引用模板',[['','直接指定执行目标'],...templates.map(x=>[key(x),x.name+' v'+x.version])],reuse?key(reuse):old?.template?key(old.template):''):null
@@ -185,7 +187,7 @@ function editor(type,old=null,reuse=null){
   const box=div(host,'inner')
   function args(first){
    box.replaceChildren()
-   const dest=targets[+sel.value],v=(first&&initial&&old)||tpl||(task?reuse:null)||{}
+   const dest=targets[+sel.value],v=tpl||(task?reuse:null)||old||{}
    if(dest.kind==='catalog'){
     const list=el(box,'details')
     el(list,'summary','选择核对范围 · 留空时检查整个目录')
