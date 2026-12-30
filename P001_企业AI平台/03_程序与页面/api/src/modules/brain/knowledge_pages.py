@@ -64,7 +64,7 @@ def entries(db,body):
     if q:
         clauses.append("instr(lower(x.preferred_name||' '||x.technical_name||' '||x.aliases||' '||x.definition),lower(?))>0")
         args.append(q)
-    cols='x.id,x.preferred_name,x.technical_name,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.evidence,x.updated_at'
+    cols='x.id,x.preferred_name,x.technical_name,x.aliases,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.evidence,x.updated_at'
     result=page_rows(db,body,'SELECT '+cols+' FROM knowledge_entry x WHERE '+' AND '.join(clauses),args,
                      'x.updated_at DESC,x.id',limit('document_page'))
 
@@ -74,6 +74,8 @@ def entries(db,body):
         r['systems']=[]
         try:r['evidence']=json.loads(r.get('evidence') or '[]')
         except (TypeError,ValueError):r['evidence']=[]
+        try:r['aliases']=json.loads(r.get('aliases') or '[]')
+        except (TypeError,ValueError):r['aliases']=[]
     if entries:
         for row in db.execute("""SELECT DISTINCT e.id,e.version_no,s.id,s.name
           FROM json_each(?) k JOIN knowledge_entry e
