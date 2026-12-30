@@ -45,6 +45,20 @@ def page_rows(db,body,sql,args,order,size):
     return dict(total=count,size=size,page=page,items=[dict(r) for r in rows])
 
 
+def entry_generation(entry):
+    origin=entry.get('origin')
+    if origin in ('导入','确定性工具生成'):
+        entry['generation']='确定性工具生成'
+        aliases=entry.get('aliases') or []
+        if origin=='导入' and aliases and aliases[-1] in ('大模型解析','确定性工具生成','确定性','待确认'):
+            entry['aliases']=aliases[:-1]
+    elif origin=='大模型解析':
+        entry['generation']='大模型解析'
+    else:
+        entry['generation']=None
+    return entry
+
+
 def entries(db,body):
     q=query(body)
     filters=body.get('filters',{})
@@ -64,7 +78,7 @@ def entries(db,body):
     if q:
         clauses.append("instr(lower(x.preferred_name||' '||x.technical_name||' '||x.aliases||' '||x.definition),lower(?))>0")
         args.append(q)
-    cols='x.id,x.preferred_name,x.technical_name,x.aliases,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.evidence,x.updated_at'
+    cols='x.id,x.origin,x.preferred_name,x.technical_name,x.aliases,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.evidence,x.updated_at'
     result=page_rows(db,body,'SELECT '+cols+' FROM knowledge_entry x WHERE '+' AND '.join(clauses),args,
                      'x.updated_at DESC,x.id',limit('document_page'))
 
@@ -76,6 +90,7 @@ def entries(db,body):
         except (TypeError,ValueError):r['evidence']=[]
         try:r['aliases']=json.loads(r.get('aliases') or '[]')
         except (TypeError,ValueError):r['aliases']=[]
+        entry_generation(r)
     if entries:
         for row in db.execute("""SELECT DISTINCT e.id,e.version_no,s.id,s.name
           FROM json_each(?) k JOIN knowledge_entry e

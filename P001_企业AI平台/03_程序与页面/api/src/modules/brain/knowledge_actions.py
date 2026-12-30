@@ -162,7 +162,7 @@ def batch(engine,body,preview=None):
                         source=dict(id=uid,version=v,n=part['n'],value=part['text'],target=None,name=doc['name'],location=part['location']))]
                 require(item.get('kind') and item.get('definition') and item.get('evidence'),'缺少类型、定义或依据。')
                 item['kind']=kinds.get(item['kind'],item['kind'])
-                item['origin']='导入'
+                item['origin']='确定性工具生成'
                 item['relation_spec']={k:item.pop(k) for k in ('join','cardinality','grain','pairs') if item.get(k)}
                 p=engine._entry_payload(item)
                 ks.require_relation(p)
@@ -175,16 +175,8 @@ def batch(engine,body,preview=None):
                     result.update(status='重复，已跳过' if all(old[k]==p[k] for k in p if k!='origin') else '同标识内容不同，请核对后修订',existing=old.get('id'),previous=old['definition'])
                     continue
                 exists[key]=p
-                # 结构化表格且字段、类型、定义和证据均完整时可确定入库。
-                # 普通正文或语义边界不充分的候选仍允许人工确认，不自动勾选。
-                certain=bool(parts and part.get('cells') and p.get('kind') in ks.KINDS.values()
-                             and p.get('preferred_name') and p.get('definition') and p.get('evidence'))
-                certainty='确定性工具生成' if certain else '大模型解析'
-                p['aliases']=[x for x in p.get('aliases',[]) if x not in ('确定性','待确认','确定性工具生成','大模型解析')]+[certainty]
-                result.update(status='可导入' if certain else '待确认',ready=True,
-                              certainty=certainty,
-                              confidence=0.98 if certain else 0.62,
-                              auto_selected=certain)
+                # 此入口只读取结构化列，通过上述校验才可导入；不推断模型调用。
+                result.update(status='可导入',ready=True,certainty='确定性工具生成',auto_selected=True)
                 if n in selected:
                     saved=engine.save_entry(p)
                     result.update(status='已存草稿',ready=False,id=saved['id'],version=saved['version_no'])

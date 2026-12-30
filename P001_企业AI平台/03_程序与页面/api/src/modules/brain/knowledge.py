@@ -106,7 +106,7 @@ class KnowledgeEngine:
         d["relation_spec"] = _json(d.get("relation_spec"), {})
         d["aliases"] = _json(d.get("aliases"), [])
         d["evidence"] = _json(d.get("evidence"), [])
-        return d
+        return pages.entry_generation(d)
 
     @staticmethod
     def _model(row):
@@ -217,6 +217,7 @@ class KnowledgeEngine:
                         raise ApiError(404, "KNOWLEDGE_NOT_FOUND", "知识条目不存在")
                     if body.get("revision"):
                         require(body["revision"]==current["updated_at"],"其他窗口已修改此版本，请刷新后核对。")
+                    if current["origin"]=="大模型解析":payload["origin"]=current["origin"]
                     require(current["kind"]==payload["kind"],"修订不能改变知识类型。")
                     version = int(current["version_no"])
                     if current["state"] != "草稿":
@@ -241,7 +242,7 @@ class KnowledgeEngine:
             finally:
                 c.close()
 
-    def publish_entry(self, entry_id: str, revision=None):
+    def publish_entry(self, entry_id: str, revision=None, confirmed=False):
         with self._lock:
             c = self._conn()
             try:
@@ -253,6 +254,8 @@ class KnowledgeEngine:
                 require(not revision or revision==row["updated_at"],"此版本已被修改，请重新核对。")
                 require(row["state"] in ("草稿","已停用","已驳回","待审核"),"请刷新待发布内容条目。")
                 e=self._entry(row)
+                if e['generation']=='大模型解析':
+                    require(confirmed is True and revision==row['updated_at'],'大模型解析条目须人工核对并确认当前版本。')
                 ks.check_entry(e)
                 ks.require_relation(e)
                 docs.validate(c,[x["source"] for x in e["evidence"] if "source" in x],publishing=True)
@@ -272,7 +275,7 @@ class KnowledgeEngine:
                 c.execute("UPDATE knowledge_entry SET state='已发布并启用', published_at=? WHERE id=? AND version_no=?",
                           (now(), entry_id, row["version_no"]))
                 ks.index_entry(c,e)
-                self._audit(c, "entry", entry_id, row["version_no"], "publish")
+                self._audit(c, "entry", entry_id, row["version_no"], "publish",dict(generation=e["generation"],human_confirmed=confirmed is True,revision=revision))
                 c.commit()
                 return self.get_entry(entry_id)
             finally:
@@ -599,7 +602,8 @@ def service(handler, method: str, path: str, query: str = ""):
         if method == "PUT":
             return engine.save_entry(handler._read_json(), seg[1])
     if len(seg) == 3 and seg[0] == "entries" and seg[2] == "publish" and method == "POST":
-        return engine.publish_entry(seg[1],handler._read_json().get("revision"))
+        body=handler._read_json()
+        return engine.publish_entry(seg[1],body.get("revision"),body.get("human_confirmed"))
     if method == "GET" and seg == ["models"]:
         return {"models": engine.list_models()}
     if method == "POST" and seg == ["models"]:

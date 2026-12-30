@@ -1,5 +1,5 @@
 // 通过知识库现有请求、表单和版本入口操作资料。原文仅按需加载。
-window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,refresh,assist}) {
+window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh,assist}) {
  const request=(action,body={})=>post('documents/'+action,body)
  const key=d=>({id:d.id,version:d.version})
  const label=d=>d.name+' · v'+d.version
@@ -101,12 +101,12 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
    for(const x of [...certain,...uncertain,...r.rows.filter(x=>!x.ready)]){
     const confidence=x.confidence==null?'':(' · 置信度 '+Math.round(x.confidence*100)+'%')
     const line=row(list,'<label><input type="checkbox" '+(x.ready&&x.auto_selected?'checked':'')+(x.ready?'':' disabled')+'> '+esc([x.location,x.kind,x.name,x.technical,x.definition,x.status,x.certainty].filter(Boolean).join(' · '))+esc(confidence)+'</label>')
-    line.dataset.certainty=x.certainty==='确定性'?'certain':'uncertain';line.dataset.confidence=x.confidence||0
+    line.dataset.certainty=x.certainty==='确定性工具生成'?'certain':'uncertain';line.dataset.confidence=x.confidence||0
     line.querySelector('input').candidate=x
    }
    const filter=$('#certaintyFilter'),sort=$('#certaintySort')
    const arrange=()=>{const rows=[...list.children].filter(x=>x.dataset.certainty);rows.forEach(x=>x.hidden=filter.value!=='all'&&x.dataset.certainty!==filter.value);rows.sort((a,b)=>(Number(a.dataset.confidence)-Number(b.dataset.confidence))*(sort.value==='asc'?1:-1));rows.forEach(x=>list.append(x))}
-   filter.onchange=arrange;sort.onchange=arrange;arrange()
+   if(filter&&sort){filter.onchange=arrange;sort.onchange=arrange;arrange()}
    const toggle=button('全选可用项 / 取消',()=>{
     const boxes=[...list.querySelectorAll('input:enabled')]
     const next=boxes.some(x=>!x.checked)
@@ -218,6 +218,72 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
    try{await run(()=>publishFiles(docs,action))(ev)}finally{selection()}
   }
  }
+ async function previewTrash(dialog,docs){
+  const ticket=dialog.preview=Symbol(),effect=$('#fileEffect'),proceed=$('#fileProceed')
+  const valid=()=>dialog.open&&dialog.preview===ticket
+  proceed.disabled=true
+  effect.textContent='正在检查资料引用…'
+  const eligible=[],lines=[...$('#fileNames').children]
+  let failed=0
+  for(const [i,d] of docs.entries()){
+   if(!valid())return
+   try{
+    const result=await request('impact',key(d))
+    if(!valid())return
+    const refs=new Map(result.items.map(r=>[JSON.stringify([r.kind,r.id,r.version]),r]))
+    if(!refs.size){
+     lines[i].append(' · 未发现条目或模型引用')
+     eligible.push(d)
+     continue
+    }
+    const details=document.createElement('details'),summary=document.createElement('summary')
+    details.append(summary)
+    const counts=new Map()
+    for(const r of refs.values()){
+     const kind=({models:'知识模型',entries:'知识条目'})[r.kind]||'其他引用'
+     counts.set(kind,(counts.get(kind)||0)+1)
+     const item=document.createElement('div')
+     item.textContent=kind+' · '+(r.name||r.id)+' v'+r.version
+     details.append(item)
+    }
+    summary.textContent='无法删除 · '+[...counts].map(([k,n])=>k+' '+n+' 项').join('，')+'（查看引用）'
+    lines[i].append(details)
+    const entries=[...refs.values()].filter(r=>r.kind==='entries').map(key)
+    if(entries.length){
+     const manage=document.createElement('button')
+     manage.type='button'
+     manage.textContent='处理关联内容条目'
+     manage.onclick=()=>removeEntries(entries,key(d),()=>{
+      dialog.close()
+      confirmFiles(docs,'trash')
+     })
+     lines[i].append(manage)
+    }
+   }catch(e){
+    if(!valid())return
+    failed++
+    lines[i].append(' · 引用检查失败，请重试。'+e.message)
+   }
+  }
+  if(eligible.length===docs.length){
+   effect.textContent='全部版本将移入资料回收站，可恢复。提交时会再次检查引用和绑定。'
+   proceed.disabled=false
+   return
+  }
+  effect.textContent=(docs.length-eligible.length-failed)+' 份有引用，请先解除引用。'+(failed?failed+' 份检查失败，请重试。':'')+'本批尚未删除。'
+  if(!eligible.length)return
+  const choose=document.createElement('button')
+  choose.type='button'
+  choose.textContent='改选未引用的 '+eligible.length+' 份'
+  choose.onclick=()=>{
+   const ids=new Set(eligible.map(d=>d.id))
+   dialog.close()
+   fileBoxes().forEach(x=>x.checked=ids.has(x.doc.id))
+   selection()
+   confirmFiles(eligible,'trash')
+  }
+  effect.append(choose)
+ }
  function confirmFiles(docs,action){
   const dialog=$('#fileConfirm'),deleting=action==='trash'
   const items=docs.map(d=>({...key(d),review:d.review}))
@@ -243,6 +309,9 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
   })
   dialog.showModal()
   $('#fileCancel').focus()
+  dialog.preview=null
+  $('#fileProceed').disabled=false
+  if(deleting)previewTrash(dialog,docs)
  }
  function confirmEmptyTrash(){
   if(!trash.length||!canRecycle)return
@@ -252,6 +321,8 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
   row($('#fileNames'),'将永久删除 '+trash.length+' 份资料的原件、切片和审核记录。')
   $('#fileEffect').textContent='此操作不可恢复，若存在引用，服务会拒绝整批清空。'
   $('#fileCancel').onclick=()=>dialog.close()
+  dialog.preview=null
+  $('#fileProceed').disabled=false
   $('#fileProceed').textContent='确认清空'
   $('#fileProceed').onclick=run(async()=>{
    dialog.close()

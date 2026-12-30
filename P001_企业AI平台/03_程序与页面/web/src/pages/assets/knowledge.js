@@ -3,27 +3,98 @@
  const api=async(path,opts={})=>{const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});const b=await r.json();if(!r.ok)throw new Error([b.error?.message||'请求失败',...(b.error?.details?.errors||[]).map(x=>x.path+' '+x.message)].join(' · '));return b}
  const notice=(msg,error=false)=>{const n=$('#contentDrawer').open?$('#contentAlert'):$('#dialog').open?$('#alert'):$('#notice');n.textContent=msg;n.className='notice'+(error?' error':'');n.hidden=!msg}
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
- function entryCard(e){const status=['草稿','待审核','已驳回','已停用'].includes(e.state)?'待发布':e.state,certainty=(e.aliases||[]).find(x=>x==='确定性'||x==='待确认');return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span>${certainty?'<span class="badge '+(certainty==='确定性'?'green':'orange')+'">'+esc(certainty)+'</span>':''}<span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(status)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${e.systems?.length?'资料归属 · '+esc(e.systems.map(s=>s.name).join('、'))+'<br>':''}适用系统 · ${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p></article>`}
+ function entryCard(e){const status=['草稿','待审核','已驳回','已停用'].includes(e.state)?'待发布':e.state,certainty=e.generation;return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span>${certainty?'<span class="badge '+(certainty==='确定性工具生成'?'green':'orange')+'">'+esc(certainty)+'</span>':''}<span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(status)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${e.systems?.length?'资料归属 · '+esc(e.systems.map(s=>s.name).join('、'))+'<br>':''}适用系统 · ${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p></article>`}
  function sourceCard(t){const fields=t.fields||[];return `<article class="source-card"><div class="row"><b>${esc(t.table_name)}</b><span class="grow"></span><span class="badge">${esc(t.source_name||t.kind||'来源')}</span><button data-source-entry="${esc(t.id)}">登记语义条目</button></div><div class="meta">${esc(t.origin)} · ${fields.length} 个字段 · ${esc(t.mapping_status||'未核验')}</div><div class="field-list">${fields.map(f=>`<div class="field"><code>${esc(f.technical_name)}</code><span>${esc([f.label||'未填写说明',f.field_type,f.source_key?'主键':''].filter(Boolean).join(' · '))}</span></div>`).join('')||'<span class="muted">暂无字段元数据</span>'}</div></article>`}
  const graphLink=x=>x.published_at?`<a target="_blank" rel="noopener" href="/知识库.html?model=${encodeURIComponent(x.id)}&amp;rev=${encodeURIComponent(x.version_no)}">模型画布 ↗</a>　<a target="_blank" rel="noopener" href="/知识图谱.html?knowledge=${encodeURIComponent(x.id)}&amp;v=${encodeURIComponent(x.version_no)}#browse">查看知识图谱 ↗</a>`:''
 let modelView='card',selectedModel='',catalogRelation=false
-function relationDirectory(el,items){
+let directoryObserver
+function relationDirectory(el,result,params){
+ const items=result.items
+ const categories=['确定性工具生成','大模型解析']
+ const sourceKey=ev=>ev.source?.id||ev.file||ev.title||'未指定资料'
+ let totals
+ async function countCategories(){
+  const counts=new Map(),seen=new Set()
+  for(let page=0;page*result.size<result.total;page++){
+   if(!wrap.isConnected)return counts
+   const data=page===result.page?result:await paged('entries',{...params,page})
+   if(data.total!==result.total||page!==data.page)throw Error('目录已变化，请刷新')
+   for(const e of data.items){
+    if(seen.has(e.id))throw Error('目录已变化，请刷新')
+    seen.add(e.id)
+    for(const key of new Set((e.evidence||[]).map(sourceKey))){
+     if(!counts.has(key))counts.set(key,{total:0,by:new Map()})
+     const group=counts.get(key)
+     group.total++
+     group.by.set(e.generation,(group.by.get(e.generation)||0)+1)
+    }
+   }
+  }
+  if(seen.size!==result.total)throw Error('目录已变化，请刷新')
+  return counts
+ }
+ const percent=new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:2})
+
  el.dataset.view='relation';el.replaceChildren()
- const sources=new Map(),certaintyOf=e=>(e.aliases||[]).includes('大模型解析')|| (e.aliases||[]).includes('待确认')?'大模型解析':'确定性工具生成'
+ const sources=new Map(),certaintyOf=e=>e.generation
  for(const e of items){
   for(const ev of (e.evidence||[])){const s=ev.source||{};const key=s.id||ev.file||ev.title||'未指定资料';if(!sources.has(key))sources.set(key,{key,name:s.name||ev.file||ev.title||'来源资料',location:ev.location||''})}
  }
  const wrap=document.createElement('div');wrap.className='knowledge-network';const controls=document.createElement('div');controls.className='knowledge-network-controls';controls.innerHTML='<button type="button">−</button><button type="button">100%</button><button type="button">125%</button><button type="button">150%</button><button type="button">全屏</button>';el.append(controls)
- const setZoom=z=>{wrap.style.zoom=z;controls.querySelectorAll('button')[1].textContent=Math.round(z*100)+'%'};controls.querySelectorAll('button')[0].onclick=()=>setZoom(Math.max(.75,(parseFloat(wrap.style.zoom)||1)-.125));controls.querySelectorAll('button')[1].onclick=()=>setZoom(1);controls.querySelectorAll('button')[2].onclick=()=>setZoom(1.25);controls.querySelectorAll('button')[3].onclick=()=>setZoom(1.5);controls.querySelectorAll('button')[4].onclick=()=>wrap.requestFullscreen?.()
+ const setZoom=z=>{wrap.style.zoom=z;draw();controls.querySelectorAll('button')[1].textContent=Math.round(z*100)+'%'};controls.querySelectorAll('button')[0].onclick=()=>setZoom(Math.max(.75,(parseFloat(wrap.style.zoom)||1)-.125));controls.querySelectorAll('button')[1].onclick=()=>setZoom(1);controls.querySelectorAll('button')[2].onclick=()=>setZoom(1.25);controls.querySelectorAll('button')[3].onclick=()=>setZoom(1.5);controls.querySelectorAll('button')[4].onclick=()=>wrap.requestFullscreen?.()
  const left=document.createElement('div'),mid=document.createElement('div'),right=document.createElement('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  left.className=mid.className=right.className='knowledge-network-column';left.innerHTML='<h3>来源资料</h3>';mid.innerHTML='<h3>归属系统</h3>';right.innerHTML='<h3>内容条目</h3>'
- const sourceNodes=new Map(),entryNodes=[]
+ const entryNodes=[]
+ let sourceNode,categoryNode
  mid.innerHTML='<h3>条目分类</h3><div class="muted">先选择资料</div>'
- for(const s of sources.values()){const n=document.createElement('button');n.className='knowledge-network-node source';n.innerHTML=esc(s.name)+'<small>'+esc(s.location||'原文依据')+' · 归属系统：'+esc((items.find(e=>(e.evidence||[]).some(ev=>(ev.source||{}).id===s.key))?.systems||[]).map(x=>x.name).join('、')||'未指定')+'</small>';n.onclick=()=>{mid.replaceChildren();const h=document.createElement('h3');h.textContent='条目分类';mid.append(h);for(const certainty of ['确定性工具生成','大模型解析']){const b=document.createElement('button');b.className='knowledge-network-node system';b.textContent=certainty;b.onclick=()=>entryNodes.forEach(({e,n:x})=>x.hidden=!(certaintyOf(e)===certainty&&(e.evidence||[]).some(ev=>(ev.source||{}).id===s.key)));mid.append(b)}entryNodes.forEach(({n:x})=>x.hidden=true)};left.append(n);sourceNodes.set(s.key,n)}
- for(const e of items){const certainty=certaintyOf(e);const n=document.createElement('button');n.className='knowledge-network-node entry';n.hidden=true;n.innerHTML=esc(e.preferred_name)+'<small>'+esc((state.kinds[e.kind]||e.kind)+' · '+certainty+' · v'+e.version_no)+'</small>';right.append(n);entryNodes.push({e,n})}
+ for(const s of sources.values()){const n=document.createElement('button');n.className='knowledge-network-node source';n.innerHTML=esc(s.name)+'<small>'+esc(s.location||'原文依据')+' · 归属系统：'+esc((items.find(e=>(e.evidence||[]).some(ev=>(ev.source||{}).id===s.key))?.systems||[]).map(x=>x.name).join('、')||'未指定')+'</small>';n.onclick=()=>{sourceNode=n;categoryNode=null;mid.replaceChildren();const h=document.createElement('h3');h.textContent='条目分类';mid.append(h);for(const certainty of categories){const b=document.createElement('button');b.className='knowledge-network-node system';b.textContent=certainty
+  const ratio=document.createElement('strong')
+  ratio.style.cssText='float:right;color:#205fb3;font-variant-numeric:tabular-nums'
+  ratio.textContent='…'
+  b.append(ratio)
+  totals??=countCategories()
+  totals.then(counts=>{
+   if(!b.isConnected)return
+   const group=counts.get(s.key)
+   const count=group.by.get(certainty)||0
+   ratio.textContent=percent.format(count/group.total)
+   b.title=certainty+' '+count+' / '+group.total+' 条（当前筛选，全部页）'
+   draw()
+  }).catch(()=>{totals=null;ratio.textContent='—';b.title='统计失败，请重新选择资料'})
+  b.onclick=()=>{
+   categoryNode=b
+   entryNodes.forEach(({e,n:x})=>x.hidden=!(certaintyOf(e)===certainty&&(e.evidence||[]).some(ev=>sourceKey(ev)===s.key)))
+   draw()
+  };mid.append(b)}
+  entryNodes.forEach(({n:x})=>x.hidden=true)
+  draw()
+ };left.append(n)}
+ for(const e of items){const certainty=certaintyOf(e);const n=document.createElement('button');n.className='knowledge-network-node entry';n.hidden=true;n.innerHTML=esc(e.preferred_name)+'<small>'+esc((state.kinds[e.kind]||e.kind)+(certainty?' · '+certainty:'')+' · v'+e.version_no)+'</small>';right.append(n);entryNodes.push({e,n})}
  wrap.append(left,mid,right);el.append(wrap)
  svg.classList.add('knowledge-network-lines');wrap.prepend(svg)
- const draw=()=>{const r=wrap.getBoundingClientRect();svg.setAttribute('width',r.width);svg.setAttribute('height',r.height);svg.setAttribute('viewBox','0 0 '+r.width+' '+r.height);svg.replaceChildren();for(const {e,n} of entryNodes){if(n.hidden)continue;const target=n.getBoundingClientRect(),tx=target.left-r.left,ty=target.top-r.top+target.height/2;for(const ev of (e.evidence||[])){const s=ev.source||{},source=sourceNodes.get(s.id||ev.file||ev.title||'未指定资料');if(!source)continue;const a=source.getBoundingClientRect(),x1=a.right-r.left,y1=a.top-r.top+a.height/2;const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',`M ${x1} ${y1} C ${(x1+tx)/2} ${y1}, ${(x1+tx)/2} ${ty}, ${tx} ${ty}`);line.setAttribute('class','knowledge-network-edge');svg.append(line)}}};requestAnimationFrame(draw);window.addEventListener('resize',draw,{once:true})
+ svg.style.cssText='width:100%;height:100%'
+ svg.setAttribute('aria-hidden','true')
+ function draw(){
+  svg.replaceChildren()
+  if(!sourceNode)return
+  const bounds=svg.getBoundingClientRect()
+  if(!bounds.width||!bounds.height)return
+  svg.setAttribute('viewBox',[0,0,bounds.width,bounds.height].join(' '))
+  function connect(from,to){
+   const a=from.getBoundingClientRect(),b=to.getBoundingClientRect()
+   const x=a.right-bounds.left,y=a.top+a.height/2-bounds.top
+   const end=b.left-bounds.left,cy=b.top+b.height/2-bounds.top
+   const midX=(x+end)/2
+   const line=document.createElementNS(svg.namespaceURI,'path')
+   line.setAttribute('d',`M ${x} ${y} H ${midX} V ${cy} H ${end}`)
+   line.setAttribute('class','knowledge-network-edge')
+   svg.append(line)
+  }
+  for(const node of mid.querySelectorAll('button'))connect(sourceNode,node)
+  if(categoryNode)for(const {n} of entryNodes)if(!n.hidden)connect(categoryNode,n)
+ }
+ directoryObserver=new ResizeObserver(draw)
+ for(const node of [wrap,left,mid,right,...left.querySelectorAll('button'),...right.querySelectorAll('button')])directoryObserver.observe(node)
 }
 const modelStats=m=>Object.entries(m.sections||{}).map(([k,n])=>k+' '+n).join(' · ')+' · 属性 '+(m.counts?.properties||0)+' · 引用 '+(m.cross_refs||0)
 const draftButton=m=>m.state==='草稿'?'<button class="primary" data-open-draft="'+esc(m.id)+'">画布编辑</button>':graphLink(m)
@@ -56,7 +127,7 @@ const run=fn=>async ev=>{
 }
 state.ownerChoices=(chosen=[])=>state.systems?.length?state.systems.map(s=>'<label><input type="checkbox" data-owner value="'+esc(s.id)+'" '+(chosen.some(x=>x.id===s.id)?'checked':'')+'> '+esc(s.name)+'</label>').join(''):'请先在配置管理 → 基础配置 → 归属系统中新增系统。'
 state.selectedOwners=el=>[...el.querySelectorAll('[data-owner]:checked')].map(x=>state.systems.find(s=>s.id===x.value)).filter(Boolean)
-const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,refresh:()=>showEntries('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
+const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh:()=>showEntries('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
 const system=window.knowledgeSystem({$,esc,opt,run,notice,api,post,pager,materials,state})
 const canvas=window.knowledgeCanvas({$,esc,run,api,notice,system,pager,post,linkTo:x=>linkTo(x)})
 $('#sourceLookup').onclick=run(()=>system.passages())
@@ -73,14 +144,107 @@ const linkTo=a=>{
 }
 const paged=(kind,params={})=>post('pages/'+kind,params)
 const versions=new Map()
+const catalogParams=()=>({q:$('#search').value,filters:{kind:$('#kind').value,...Object.fromEntries(Object.entries(filters).map(([control,[key]])=>[key,$('#'+control).value]))}})
+const catalogChosen=new Map()
+function catalogCount(){
+ const active=[...catalogChosen.values()].filter(x=>x.state==='已发布并启用').length
+ $('#catalogCount').textContent='已选 '+catalogChosen.size+' 条，已发布 '+active+' 条'
+ $('#catalogOff').disabled=!active
+ $('#catalogDelete').disabled=!catalogChosen.size
+ $('#catalogClear').disabled=!catalogChosen.size
+}
+function clearCatalog(){
+ catalogChosen.clear()
+ $('#entries').querySelectorAll('[data-catalog-check]').forEach(x=>x.checked=false)
+ catalogCount()
+}
+function bindCatalog(result,params){
+ const panel=$('#catalogActions')
+ panel.hidden=catalogRelation
+ if(catalogRelation)return
+ const boxes=[]
+ for(const card of $('#entries').querySelectorAll('[data-entry]')){
+  const e=result.items.find(x=>x.id===card.dataset.entry)
+  if(!e)continue
+  const item={...entryItem(e),state:e.state}
+  const old=catalogChosen.get(e.id)
+  if(old&&(old.version!==item.version||old.revision!==item.revision||old.state!==item.state))catalogChosen.delete(e.id)
+  const box=document.createElement('input')
+  box.type='checkbox'
+  box.dataset.catalogCheck=e.id
+  box.setAttribute('aria-label','选择 '+e.preferred_name)
+  box.style.cssText='width:18px;height:18px;flex:none;cursor:pointer'
+  box.checked=catalogChosen.has(e.id)
+  box.onclick=ev=>ev.stopPropagation()
+  box.onchange=()=>{
+   if(box.checked)catalogChosen.set(e.id,item)
+   else catalogChosen.delete(e.id)
+   catalogCount()
+  }
+  card.querySelector('.row').prepend(box)
+  boxes.push(box)
+ }
+ catalogCount()
+ $('#catalogPage').disabled=!boxes.length
+ $('#catalogPage').onclick=()=>{
+  const next=boxes.some(x=>!x.checked)
+  for(const x of boxes){x.checked=next;x.onchange()}
+ }
+ $('#catalogAll').disabled=!result.total
+ $('#catalogAll').textContent='全选筛选结果（'+result.total+' 条）'
+ $('#catalogAll').onclick=run(async()=>{
+  const parent=panel.parentElement
+  parent.inert=true
+  try{
+   const all=new Map()
+   for(let page=0;page*result.size<result.total;page++){
+    const r=await paged('entries',{...params,page})
+    if(r.total!==result.total||r.page!==page)throw Error('目录已变化，请刷新后重选。')
+    for(const e of r.items)all.set(e.id,{...entryItem(e),state:e.state})
+   }
+   if(all.size!==result.total||result.items.some(e=>all.get(e.id)?.revision!==e.updated_at||all.get(e.id)?.state!==e.state))throw Error('目录已变化，请刷新后重选。')
+   clearCatalog()
+   for(const [id,item] of all)catalogChosen.set(id,item)
+   boxes.forEach(x=>x.checked=true)
+   catalogCount()
+  }finally{parent.inert=false}
+ })
+}
+$('#catalogClear').onclick=clearCatalog
+$('#catalogDelete').onclick=run(()=>removeEntries([...catalogChosen.values()],undefined,count=>{
+ clearCatalog()
+ $('#catalogStatus').textContent='已删除 '+count+' 条内容条目。'
+}))
+$('#catalogOff').onclick=run(async()=>{
+ const rows=[...catalogChosen.values()].filter(x=>x.state==='已发布并启用')
+ const skipped=catalogChosen.size-rows.length
+ if(!rows.length||!window.confirm('确认取消发布 '+rows.length+' 条？另有 '+skipped+' 条非已发布条目不处理。被模型引用的条目将保留。'))return
+ const parent=$('#catalogActions').parentElement,out=$('#catalogStatus'),failures=[]
+ parent.inert=true
+ try{
+  for(const [i,x] of rows.entries()){
+   out.textContent='正在取消发布 '+(i+1)+' / '+rows.length
+   try{await post('entries/'+x.id+'/unpublish',{revision:x.revision,version:x.version})}
+   catch(e){failures.push(x.name+' · '+e.message)}
+  }
+  out.textContent='已取消发布 '+(rows.length-failures.length)+' 条，跳过 '+skipped+' 条，失败 '+failures.length+' 条。'+failures.join(' / ')
+  clearCatalog()
+  await load()
+ }finally{parent.inert=false;catalogCount()}
+})
 async function listPage(id,page=0){
+ if(id==='entries'){
+  $('#catalogActions').hidden=true
+  $('#entries').inert=true
+ }
  const token=Symbol()
  versions.set(id,token)
- const params=id==='entries'?{q:$('#search').value,filters:{kind:$('#kind').value,...Object.fromEntries(Object.entries(filters).map(([control,[key]])=>[key,$('#'+control).value]))}}:
+ const params=id==='entries'?catalogParams():
    id==='models'?{q:$('#modelSearch').value}:{publication:$('#publicationView').value,filters:$('#publicationView').value==='pending'?{state:'草稿'}:{state:'已发布并启用'}}
  const el=$('#'+id)
  const result=await paged(id==='models'?'models':'entries',{...params,page})
  if(versions.get(id)!==token)return
+ if(id==='entries')directoryObserver?.disconnect()
  const model=id==='models'
  const pendingCard=e=>'<div><label><input type="checkbox" data-version="'+esc(e.version_no)+'" data-review-entry="'+esc(e.id)+'" data-revision="'+esc(e.updated_at)+'"> 选中</label>'+entryCard(e)+'</div>'
  if(model){
@@ -88,10 +252,15 @@ async function listPage(id,page=0){
   el.dataset.view=modelView
  }
  if(model&&modelView!=='card'&&result.items.length)modelDirectory(el,result.items)
- else if(id==='entries'&&catalogRelation)relationDirectory(el,result.items)
+ else if(id==='entries'&&catalogRelation)relationDirectory(el,result,params)
  else materials.cards(el,result.items,model?modelCard:id==='pending'?pendingCard:entryCard,model?'暂无匹配的知识模型':id==='entries'?'暂无匹配条目':'暂无'+$('#publicationTitle').textContent)
  let bar=$('#'+id+'Pager')
  if(!bar){bar=document.createElement('div');bar.className='toolbar';bar.id=id+'Pager';el.after(bar)}
+ if(id==='entries'){
+  el.inert=false
+  bindCatalog(result,params)
+ }
+ if(id==='pending')bindEntrySelection(result)
  pager(bar,result,p=>listPage(id,p))
 }
 function modelDirectory(el,models){
@@ -132,6 +301,8 @@ function pager(el,r,loadPage){
  }
 }
 async function load(){
+ clearCatalog()
+ resetEntries()
  const [c,facets]=await Promise.all([api('/api/knowledge/catalog?compact=1'),paged('facets')])
  Object.assign(state,{systems:c.systems||[],page:c.document_page,sources:c.source_catalog.tables,kinds:c.kinds,columns:c.columns,joinTypes:c.join_types,cardinalities:c.cardinalities,valueTypes:c.value_types,ruleTypes:c.rule_types})
  $('#sap').innerHTML=opt('','选择已接入系统')+c.sources.map(s=>opt(s.id,s.name)).join('')
@@ -202,7 +373,9 @@ function edit(kind,e={}){
   $('#dialog').close();await load();notice('已保存草稿，核对后可发布。')
  })
  if($('#publish'))$('#publish').onclick=run(async()=>{
-  await post(kind+'/'+e.id+'/publish',{revision:e.updated_at})
+  const ai=kind==='entries'&&e.generation==='大模型解析'
+  if(ai&&!window.confirm('此条目由大模型解析。已核对内容和原文依据，确认发布？'))return
+  await post(kind+'/'+e.id+'/publish',{revision:e.updated_at,human_confirmed:ai})
   $('#dialog').close();await load();notice(e.kind==='term'?'已发布术语资料。请在知识模型中关联概念并发布。':'已发布并启用。')
  })
  if(e.id){
@@ -468,12 +641,104 @@ function clearBatch(){
  $('#commit').disabled=true
  importStatus('')
 }
+async function removeEntries(items,source,after){
+ if(!items.length)throw Error('请选择内容条目。')
+ const dialog=document.createElement('dialog')
+ dialog.style.cssText='width:min(560px,90vw);border:1px solid #d4e0f5;border-radius:16px;color:inherit'
+ dialog.innerHTML='<h3>删除内容条目</h3><p role="status">正在检查引用…</p><div style="max-height:42vh;overflow:auto"></div><button>取消</button> <button hidden></button>'
+ document.body.append(dialog)
+ const [cancel,submit]=dialog.querySelectorAll('button'),status=dialog.querySelector('p')
+ cancel.onclick=()=>dialog.close()
+ dialog.onclose=()=>dialog.remove()
+ dialog.showModal()
+ const send=extra=>post('documents/remove-entries',{items,source,...extra})
+ try{
+  const preview=await send({})
+  const count=preview.items.filter(x=>!x.reason).length
+  for(const x of preview.items){
+   const line=document.createElement('p')
+   line.textContent=x.name+' · v'+x.version+' · '+x.state+' · '+(x.reason?'保留，'+x.reason:'将删除')
+   dialog.querySelector('div').append(line)
+  }
+  status.textContent='可删除 '+count+' 条，保留 '+(preview.items.length-count)+' 条。删除包括全部版本，不能在页面恢复。原资料保留。'
+  if(!count)return
+  submit.hidden=false
+  submit.textContent='确认删除 '+count+' 条'
+  submit.onclick=async()=>{
+   submit.disabled=cancel.disabled=true
+   dialog.oncancel=e=>e.preventDefault()
+   try{
+    const result=await send({confirmed:true,token:preview.token})
+    dialog.close()
+    $('#entryStatus').textContent='已删除 '+result.count+' 条内容条目。'
+    if(after)after(result.count)
+    await load()
+   }catch(e){
+    cancel.disabled=false
+    dialog.oncancel=null
+    status.textContent=e.message
+    notice(e.message,true)
+   }
+  }
+ }catch(e){status.textContent=e.message}
+}
+const entrySelection=new Map()
+const entryBoxes=()=>[...document.querySelectorAll('#pending input[data-review-entry]')]
+const entryItem=e=>({id:e.id,version:e.version_no,revision:e.updated_at,name:e.preferred_name,generation:e.generation})
+function selectionCount(){
+ $('#entryCount').textContent='已选 '+entrySelection.size+' 条'
+ $('#clearEntries').hidden=!entrySelection.size
+}
+function resetEntries(){
+ entrySelection.clear()
+ entryBoxes().forEach(x=>x.checked=false)
+ selectionCount()
+}
+function bindEntrySelection(result){
+ const items=new Map(result.items.map(e=>[e.id,entryItem(e)]))
+ for(const x of entryBoxes()){
+  const item=items.get(x.dataset.reviewEntry),old=entrySelection.get(item.id)
+  if(old&&(old.version!==item.version||old.revision!==item.revision))entrySelection.delete(item.id)
+  x.checked=entrySelection.has(item.id)
+  x.onchange=()=>{
+   if(x.checked)entrySelection.set(item.id,item)
+   else entrySelection.delete(item.id)
+   selectionCount()
+  }
+ }
+ $('#everyPublished').hidden=$('#publicationView').value!=='published'||!result.total
+ $('#everyPublished').textContent='跨页全选（'+result.total+' 条）'
+ selectionCount()
+}
+$('#clearEntries').onclick=resetEntries
+$('#everyPublished').onclick=run(async()=>{
+ const panel=$('#pending').parentElement
+ panel.inert=true
+ try{
+  const all=new Map()
+  let total
+  for(let page=0;;page++){
+   const r=await paged('entries',{publication:'published',page})
+   total??=r.total
+   if(r.page!==page||r.total!==total)throw Error('列表已变化，请刷新后重选。')
+   for(const e of r.items)all.set(e.id,entryItem(e))
+   if((page+1)*r.size>=total)break
+  }
+  if(all.size!==total||entryBoxes().some(x=>all.get(x.dataset.reviewEntry)?.revision!==x.dataset.revision))throw Error('条目已变化，请刷新后重选。')
+  resetEntries()
+  for(const [id,item] of all)entrySelection.set(id,item)
+  entryBoxes().forEach(x=>x.checked=true)
+  selectionCount()
+ }finally{panel.inert=false}
+})
+$('#deleteEntries').onclick=run(()=>removeEntries([...entrySelection.values()],undefined,resetEntries))
 $('#allEntries').onclick=()=>{
- const boxes=[...document.querySelectorAll('#pending input[data-review-entry]')]
- const next=boxes.some(x=>!x.checked)
- boxes.forEach(x=>x.checked=next)
+ const boxes=entryBoxes(),next=boxes.some(x=>!x.checked)
+ boxes.forEach(x=>{x.checked=next;x.onchange()})
 }
 async function showEntries(view){
+ resetEntries()
+ $('#entryStatus').textContent=''
  const active=view==='published'
  $('#publicationView').value=view
  $('#publicationTitle').textContent=active?'已发布内容条目':'待发布内容条目'
@@ -485,19 +750,22 @@ async function showEntries(view){
 $('#publicationView').onchange=run(()=>showEntries($('#publicationView').value))
 for(const [id,action] of [['acceptEntries','publish'],['unpublishEntries','unpublish']]){
  $('#'+id).onclick=run(async()=>{
-  const rows=[...document.querySelectorAll('#pending input:checked')]
+  const rows=[...entrySelection.values()]
   const output=$('#entryStatus')
   if(!rows.length)throw Error('请选择内容条目。')
+  const ai=rows.filter(x=>x.generation==='大模型解析')
+  if(action==='publish'&&ai.length&&!window.confirm('含 '+ai.length+' 条大模型解析结果。已逐条核对内容和依据，确认发布？'+String.fromCharCode(10)+ai.map(x=>x.name).join('、')))return
+  if(action==='unpublish'&&!window.confirm('确认取消发布所选 '+rows.length+' 条内容条目？已被模型引用的条目将保留。原资料不会删除。'))return
   const failures=[]
   $('#pending').parentElement.inert=true
   try{
-   for(const x of rows){
-    const name=x.parentElement.nextElementSibling.querySelector('h3').textContent
-    output.textContent='正在处理 '+name
-    if(!x.dataset.revision){failures.push(name+' · 版本缺失，请刷新');continue}
-    try{await post('entries/'+x.dataset.reviewEntry+'/'+action,{revision:x.dataset.revision,version:Number(x.dataset.version)})}
-    catch(e){failures.push(name+' · '+e.message)}
+   for(const [i,x] of rows.entries()){
+    output.textContent='正在处理 '+(i+1)+' / '+rows.length+' · '+x.name
+    if(!x.revision){failures.push(x.name+' · 版本缺失，请刷新');continue}
+    try{await post('entries/'+x.id+'/'+action,{revision:x.revision,version:x.version,human_confirmed:action==='publish'&&x.generation==='大模型解析'})}
+    catch(e){failures.push(x.name+' · '+e.message)}
    }
+   resetEntries()
    output.textContent='成功 '+(rows.length-failures.length)+' 项，失败 '+failures.length+' 项。'+failures.join(' / ')
    await load()
   }finally{$('#pending').parentElement.inert=false}
@@ -566,8 +834,8 @@ document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=run(async()=>{state
  render()
  try{await load();if(importing)await materials.library()}
  finally{if(importing)$('#importTab').inert=false}}))
-for(const id of ['search','kind','modelSearch',...Object.keys(filters)])$('#'+id).oninput=()=>listPage(id==='modelSearch'?'models':'entries').catch(e=>notice(e.message,true))
-$('#catalogRelationView').onclick=run(async()=>{catalogRelation=!catalogRelation;$('#catalogRelationView').textContent=catalogRelation?'卡片列表':'关系视图';await listPage('entries')})
+for(const id of ['search','kind','modelSearch',...Object.keys(filters)])$('#'+id).oninput=()=>{if(id!=='modelSearch'){clearCatalog();$('#catalogStatus').textContent=''}return listPage(id==='modelSearch'?'models':'entries').catch(e=>notice(e.message,true))}
+$('#catalogRelationView').onclick=run(async()=>{clearCatalog();catalogRelation=!catalogRelation;$('#entries').dataset.view=catalogRelation?'relation':'card';$('#catalogRelationView').textContent=catalogRelation?'卡片列表':'关系视图';await listPage('entries')})
 $('#byAsset').onchange=impact
 $('#closeDialog').onclick=()=>$('#dialog').close()
 $('#newEntry').onclick=()=>edit('entries')

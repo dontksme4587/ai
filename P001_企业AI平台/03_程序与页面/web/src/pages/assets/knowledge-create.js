@@ -16,7 +16,7 @@ window.createFromKnowledge=async function({api,post,run,notice,show,edit,assets,
  <details id="createConfig"><summary>模型接口设置 · 与平台共用</summary><div></div></details>
  <p class="muted" id="createState"></p>
  <div class="toolbar"><button id="createLocal">按列整理本页</button><button id="createAll">按列整理全部匹配行</button>
- <button id="createPreview" class="primary">AI 提取 · 预览发送内容</button></div>
+ <button id="createPreview">AI 提取勾选片段</button><button id="createAuto" class="primary">AI 自动建模 · 全部匹配片段</button></div>
  <div id="createSend"></div><div id="createCandidates"></div></section>`)
  const root=document.querySelector('#kmCreate'),$=s=>root.querySelector(s)
  $('#createConfig').ontoggle=async e=>{
@@ -55,7 +55,7 @@ window.createFromKnowledge=async function({api,post,run,notice,show,edit,assets,
   for(const el of [$('#createFields'),$('#createLocal'),$('#createAll')])el.hidden=!r.columns.length
   $('#createAll').hidden||=r.total<=r.items.length
   $('#createLocal').textContent='按列整理勾选行'
-  msg.textContent='按列整理仅在本机处理。AI 仅读取勾选片段，确认后才发送。重新筛选或换页将清除候选。'
+  msg.textContent='按列整理仅在本机处理。自动建模将处理全部匹配片段，单次提取只处理勾选项。确认发送前可逐批预览。'
  }
  async function switchDoc(){
   doc=docs[Number($('#createDoc').value)]
@@ -165,6 +165,31 @@ window.createFromKnowledge=async function({api,post,run,notice,show,edit,assets,
    review(r.items.map(x=>({...x,name:doc.name,location:parts.find(p=>p.n===x.n).location})),
      '已核对引文 '+r.items.length+' 项。'+(r.diagnostic||'')+' 调用号 '+r.trace)
   })
+ })
+ $('#createAuto').onclick=run(async()=>{
+  clear()
+  if(!view||!view.total)throw Error('请先选择有内容的资料。')
+  if(query!==$('#createSearch').value.trim())throw Error('请先点击查找应用筛选。')
+  if(!$('#createTitle').value.trim())throw Error('请填写模型名称。')
+  const columns=Object.fromEntries([...root.querySelectorAll('[data-col]')].map(el=>[el.dataset.col,el.value]))
+  const keys=Object.values(columns).filter(Boolean)
+  if(new Set(keys).size!==keys.length)throw Error('请为不同用途选择不同列。')
+  const id=epoch,parts=[],valid=()=>id===epoch&&root.isConnected&&document.querySelector('#dialog').open
+  const goal=$('#createGoal').value.trim()
+  msg.textContent='正在读取所有匹配片段…'
+  for(let page=0;page*view.size<view.total;page++){
+   const r=await read(page)
+   if(!valid())return
+   if(r.total!==view.total)throw Error('资料有变化，请重新读取。')
+   parts.push(...r.items)
+  }
+  if(parts.length!==view.total)throw Error('读取数量不匹配，请重试。')
+  const jobs=await knowledgeBatches.plan({doc,parts,limit,columns,goal,assist,progress:n=>{
+   if(!valid())throw Error('已取消预览。')
+   msg.textContent='正在核对发送范围 · 已预检 '+n+' 批'
+  }})
+  if(!valid())return
+  await knowledgeBatches.panel({jobs,parts,columns,doc,kinds:view.kinds,assist,valid,root,esc,run,notice,assets,edit})
  })
  await switchDoc()
 }

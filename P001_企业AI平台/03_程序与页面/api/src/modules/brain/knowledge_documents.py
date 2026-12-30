@@ -357,12 +357,61 @@ def recycle(engine,db,action,body):
     return dict(count=len(items))
 
 
+def remove_entries(engine,db,body):
+    db.execute('BEGIN IMMEDIATE')
+    items=body.get('items')
+    require(isinstance(items,list) and items and all(isinstance(i,dict) and isinstance(i.get('id'),str) for i in items),'请选择内容条目。')
+    selected={i['id']:i for i in items}
+    ids=dump(list(selected))
+    rows=list(db.execute('SELECT * FROM knowledge_entry WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id,version_no',(ids,)))
+    latest={r['id']:r for r in rows}
+    require(selected.keys()==latest.keys(),'条目已变化，请刷新。')
+    blocked={id:set() for id in selected}
+    for uid,name in db.execute('SELECT j.atom,m.name FROM knowledge_model m,json_tree(m.definition) j WHERE j.atom IN (SELECT value FROM json_each(?))',(ids,)):
+        blocked[uid].add('知识模型「'+name+'」引用')
+    for uid, in db.execute('SELECT asset FROM knowledge_binding WHERE ended IS NULL AND asset IN (SELECT value FROM json_each(?))',(ids,)):
+        blocked[uid].add('仍有绑定')
+    for src,dst in db.execute('SELECT src,dst FROM knowledge_content_link'):
+        for key in (src,dst):
+            if key in blocked:blocked[key].add('仍有内容关系')
+    source=body.get('source')
+    if source:
+        doc=document(db,source)
+        linked={x['id'] for x in impact(db,doc) if x['kind']=='entries'}
+        require(selected.keys()<=linked,'资料引用已变化，请刷新。')
+    for r in rows:
+        uid=r['id']
+        item=selected[uid]
+        if source:
+            for evidence in json.loads(r['evidence'] or '[]'):
+                if not isinstance(evidence,dict) or (evidence.get('source') or {}).get('id')!=doc['id']:
+                    blocked[uid].add('含其他依据，请在内容条目列表单独核对')
+        elif latest[uid]['version_no']!=item.get('version') or latest[uid]['updated_at']!=item.get('revision'):
+            blocked[uid].add('有更新版本，请查看最新条目')
+    preview=[dict(id=k,name=r['preferred_name'],state=r['state'],version=r['version_no'],reason='、'.join(sorted(blocked[k]))) for k,r in latest.items()]
+    token=hashlib.sha256(dump([preview,[dict(r) for r in rows],source]).encode()).hexdigest()
+    if body.get('confirmed') is not True:
+        return dict(items=preview,token=token)
+    require(body.get('token')==token,'条目或引用已变化，请重新检查。')
+    allowed={k for k in selected if not blocked[k]}
+    require(allowed,'没有可删除的条目。')
+    db.execute('CREATE TABLE IF NOT EXISTS knowledge_entry_archive(trace TEXT PRIMARY KEY, snapshot TEXT NOT NULL)')
+    for r in rows:
+        if r['id'] in allowed:
+            trace=engine._audit(db,'entry',r['id'],r['version_no'],'delete',dict(name=r['preferred_name']))
+            db.execute('INSERT INTO knowledge_entry_archive VALUES(?,?)',(trace,dump(dict(r))))
+    for table,col in [('knowledge_label','entry_id'),('knowledge_entry','id')]:
+        db.execute(f'DELETE FROM {table} WHERE {col} IN (SELECT value FROM json_each(?))',(dump(sorted(allowed)),))
+    return dict(count=len(allowed))
+
+
 def service(engine,action,body):
     require(isinstance(body,dict),'请检查资料参数。')
     if action=='preview':
         with closing(engine._conn()) as db:
             return upload(engine,db,body,False)
     with engine._lock,closing(engine._conn()) as db,db:
+        if action=='remove-entries':return remove_entries(engine,db,body)
         if action=='list':
             return dict(publication=True,systems=systems(db),documents=[dict(metadata(r),systems=owners(db,r['id'],r['version'])) for r in db.execute(f"SELECT {META},coalesce(state,'历史留存') review FROM knowledge_file LEFT JOIN knowledge_review USING(id,version) WHERE id NOT IN (SELECT id FROM knowledge_trash) ORDER BY created DESC,version DESC" )],
                         trash=[dict(r) for r in db.execute("SELECT id,version,name,coalesce(state,'历史留存') review FROM knowledge_trash JOIN knowledge_file USING(id,version) LEFT JOIN knowledge_review USING(id,version) ORDER BY name")],
