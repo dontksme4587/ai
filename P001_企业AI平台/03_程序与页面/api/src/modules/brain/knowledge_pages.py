@@ -64,13 +64,16 @@ def entries(db,body):
     if q:
         clauses.append("instr(lower(x.preferred_name||' '||x.technical_name||' '||x.aliases||' '||x.definition),lower(?))>0")
         args.append(q)
-    cols='x.id,x.preferred_name,x.technical_name,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.updated_at'
+    cols='x.id,x.preferred_name,x.technical_name,x.system_name,x.module,x.domain,x.version_no,x.state,x.kind,x.definition,x.evidence,x.updated_at'
     result=page_rows(db,body,'SELECT '+cols+' FROM knowledge_entry x WHERE '+' AND '.join(clauses),args,
                      'x.updated_at DESC,x.id',limit('document_page'))
 
     # 文件的管理归属独立于条目里的技术适用系统。按证据版本批量读取，不改已发布定义。
     entries={(r['id'],r['version_no']):r for r in result['items']}
-    for r in entries.values():r['systems']=[]
+    for r in entries.values():
+        r['systems']=[]
+        try:r['evidence']=json.loads(r.get('evidence') or '[]')
+        except (TypeError,ValueError):r['evidence']=[]
     if entries:
         for row in db.execute("""SELECT DISTINCT e.id,e.version_no,s.id,s.name
           FROM json_each(?) k JOIN knowledge_entry e

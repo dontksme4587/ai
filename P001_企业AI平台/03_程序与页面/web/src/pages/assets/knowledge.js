@@ -6,7 +6,22 @@
  function entryCard(e){const status=['草稿','待审核','已驳回','已停用'].includes(e.state)?'待发布':e.state;return `<article class="card" data-entry="${esc(e.id)}"><div class="row"><h3>${esc(e.preferred_name)}</h3><span class="grow"></span><span class="badge ${e.state==='已发布并启用'?'green':e.state==='草稿'?'orange':''}">${esc(status)}</span></div><div class="meta">${esc(state.kinds[e.kind])} · ${esc(e.technical_name||'无技术名')}<br>${e.systems?.length?'资料归属 · '+esc(e.systems.map(s=>s.name).join('、'))+'<br>':''}适用系统 · ${esc(e.system_name||'未限定系统')} · ${esc(e.module||'未分模块')} · v${e.version_no}</div><p>${esc(e.definition||'暂无定义')}</p></article>`}
  function sourceCard(t){const fields=t.fields||[];return `<article class="source-card"><div class="row"><b>${esc(t.table_name)}</b><span class="grow"></span><span class="badge">${esc(t.source_name||t.kind||'来源')}</span><button data-source-entry="${esc(t.id)}">登记语义条目</button></div><div class="meta">${esc(t.origin)} · ${fields.length} 个字段 · ${esc(t.mapping_status||'未核验')}</div><div class="field-list">${fields.map(f=>`<div class="field"><code>${esc(f.technical_name)}</code><span>${esc([f.label||'未填写说明',f.field_type,f.source_key?'主键':''].filter(Boolean).join(' · '))}</span></div>`).join('')||'<span class="muted">暂无字段元数据</span>'}</div></article>`}
  const graphLink=x=>x.published_at?`<a target="_blank" rel="noopener" href="/知识库.html?model=${encodeURIComponent(x.id)}&amp;rev=${encodeURIComponent(x.version_no)}">模型画布 ↗</a>　<a target="_blank" rel="noopener" href="/知识图谱.html?knowledge=${encodeURIComponent(x.id)}&amp;v=${encodeURIComponent(x.version_no)}#browse">查看知识图谱 ↗</a>`:''
-let modelView='card',selectedModel=''
+let modelView='card',selectedModel='',catalogRelation=false
+function relationDirectory(el,items){
+ el.dataset.view='relation';el.replaceChildren()
+ const wrap=document.createElement('div');wrap.className='knowledge-relations'
+ for(const e of items){
+  const group=document.createElement('section');group.className='knowledge-relation-group'
+  group.innerHTML='<h3>'+esc(e.preferred_name)+'</h3><div class="knowledge-relation-link">内容条目 · v'+esc(e.version_no)+'</div>'
+  const sys=document.createElement('button');sys.type='button';sys.className='knowledge-relation-node system';sys.textContent='归属系统 · '+(e.systems||[]).map(x=>x.name).join('、')||'归属系统 · 未指定';group.append(sys)
+  for(const ev of (e.evidence||[])){
+   const b=document.createElement('button');b.type='button';b.className='knowledge-relation-node evidence';b.innerHTML=esc(ev.source?.name||ev.file||ev.title||'来源资料')+'<small>'+esc(ev.location||ev.text||'已登记依据')+'</small>';b.onclick=()=>{if(ev.source?.id)window.open('/知识库.html?file='+encodeURIComponent(ev.source.id),'_blank')}
+   group.append(b)
+  }
+  wrap.append(group)
+ }
+ el.append(wrap)
+}
 const modelStats=m=>Object.entries(m.sections||{}).map(([k,n])=>k+' '+n).join(' · ')+' · 属性 '+(m.counts?.properties||0)+' · 引用 '+(m.cross_refs||0)
 const draftButton=m=>m.state==='草稿'?'<button class="primary" data-open-draft="'+esc(m.id)+'">画布编辑</button>':graphLink(m)
  function modelCard(m){return `<article class="card" data-model="${esc(m.id)}"><div class="row"><h3>${esc(m.name)}</h3><span class="grow"></span><span class="badge ${m.state==='已发布并启用'?'green':m.state==='草稿'?'orange':''}">${esc(m.state)}</span></div><div class="meta">${esc(m.domain||'未指定业务域')} · v${m.version_no}</div><p>${esc(modelStats(m))}</p>${draftButton(m)}</article>`}
@@ -70,6 +85,7 @@ async function listPage(id,page=0){
   el.dataset.view=modelView
  }
  if(model&&modelView!=='card'&&result.items.length)modelDirectory(el,result.items)
+ else if(id==='entries'&&catalogRelation)relationDirectory(el,result.items)
  else materials.cards(el,result.items,model?modelCard:id==='pending'?pendingCard:entryCard,model?'暂无匹配的知识模型':id==='entries'?'暂无匹配条目':'暂无'+$('#publicationTitle').textContent)
  let bar=$('#'+id+'Pager')
  if(!bar){bar=document.createElement('div');bar.className='toolbar';bar.id=id+'Pager';el.after(bar)}
@@ -548,6 +564,7 @@ document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=run(async()=>{state
  try{await load();if(importing)await materials.library()}
  finally{if(importing)$('#importTab').inert=false}}))
 for(const id of ['search','kind','modelSearch',...Object.keys(filters)])$('#'+id).oninput=()=>listPage(id==='modelSearch'?'models':'entries').catch(e=>notice(e.message,true))
+$('#catalogRelationView').onclick=run(async()=>{catalogRelation=!catalogRelation;$('#catalogRelationView').textContent=catalogRelation?'卡片列表':'关系视图';await listPage('entries')})
 $('#byAsset').onchange=impact
 $('#closeDialog').onclick=()=>$('#dialog').close()
 $('#newEntry').onclick=()=>edit('entries')
