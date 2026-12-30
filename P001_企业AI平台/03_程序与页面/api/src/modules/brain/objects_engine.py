@@ -11,6 +11,8 @@ rows/<table_id>/<version_label>.json 逐行计算，不凭总行数推断。
 import json
 import re
 import secrets
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -83,6 +85,9 @@ class ObjectsEngine:
             reasons.append("无可用版本")
         elif v["status"] != "usable":
             reasons.append("存在待确认结构版本：请先处理结构待确认")
+        elif t.get("file_format") == "sap_metadata":
+            if not t["mapping"] or t["mapping_status"] != "complete":
+                reasons.append("请完成字段配置")
         elif v["valid_rows"] == 0:
             reasons.append("无有效行")
         return (not reasons), reasons, v
@@ -145,7 +150,7 @@ class ObjectsEngine:
                                    "display_name": label})
                 key_fields = [{"pos": m["pos"], "label": m.get("label") or m.get("raw")}
                               for m in mapping if m.get("role") == "关联键"]
-                snap = self._load_snapshot(t, v)
+                snap = [] if t["file_format"] == "sap_metadata" else self._load_snapshot(t, v)
                 sample_rows = []
                 for r in snap[:8]:
                     sample_rows.append({"row_no": len(sample_rows) + 1,
@@ -170,7 +175,13 @@ class ObjectsEngine:
 
     # ============================================================ 分组
     def list_groups(self) -> dict:
-        groups = self.store.list_groups()
+        from models_engine import _ensure
+        with closing(sqlite3.connect(self.data_dir/'models.sqlite')) as db:
+            _ensure(db)
+            db.execute("BEGIN")
+            domains = [r[0] for r in db.execute("SELECT name FROM model_groups ORDER BY ord,id")]
+            linked = dict(db.execute("SELECT group_id,domain FROM object_group_domains"))
+            groups = self.store.list_groups()
         objs = self.store.list_objects()
         # v3.1 §2：分组计数统计全部状态对象（含已停用），与默认列表卡片数一致
         by_group = {}
@@ -180,19 +191,32 @@ class ObjectsEngine:
         out = []
         for g in groups:
             out.append({"id": g["id"], "name": g["name"], "created_at": g["created_at"],
-                        "object_count": by_group.get(g["id"], 0)})
-        return {"groups": out, "total": len(out)}
+                        "domain": linked.get(g["id"]), "object_count": by_group.get(g["id"], 0)})
+        return {"groups": out, "total": len(out), "domains": domains}
 
-    def create_group(self, body: dict) -> dict:
+    def create_group(self, body: dict, existing=None) -> dict:
         name = str(body.get("name") or "").strip()
         if not name or len(name) > 18:
             raise ApiError(400, "BAD_REQUEST", "分组名称须为 1–18 字")
-        if self.store.get_group_by_name(name):
-            raise ApiError(409, "GROUP_EXISTS", f"分组「{name}」已存在")
-        gid = new_id("g")
-        now = now_str()
-        self.store.insert_group({"id": gid, "name": name, "created_at": now})
-        return {"group": {"id": gid, "name": name, "created_at": now, "object_count": 0}}
+        from models_engine import _ensure
+        domain = body.get("domain")
+        gid = existing or new_id("g")
+        with closing(sqlite3.connect(self.data_dir/'models.sqlite',timeout=10)) as db:
+            _ensure(db)
+            db.execute("ATTACH DATABASE ? AS ingest", (str(self.data_dir/'ingest.db'),))
+            db.execute("BEGIN IMMEDIATE")
+            if not isinstance(domain,str) or not db.execute("SELECT 1 FROM model_groups WHERE name=?", (domain,)).fetchone():
+                raise ApiError(422,"DOMAIN","请选择配置管理中的一个有效业务域。")
+            if db.execute("SELECT 1 FROM ingest.do_group WHERE name=? AND id<>?",(name,gid)).fetchone():
+                raise ApiError(409,"GROUP_EXISTS","该分组名称已存在。")
+            if existing is not None:
+                if not db.execute("UPDATE ingest.do_group SET name=? WHERE id=?",(name,gid)).rowcount:
+                    raise ApiError(404,"GROUP","分组不存在。")
+            else:
+                db.execute("INSERT INTO ingest.do_group(id,name,created_at) VALUES(?,?,?)",(gid,name,now_str()))
+            db.execute("INSERT OR REPLACE INTO object_group_domains VALUES(?,?)",(gid,domain))
+            db.commit()
+        return {"group": {"id":gid,"name":name,"domain":domain}}
 
     # ============================================================ 校验（契约 §4 八步）
     def validate(self, definition: dict, *, for_publish: bool = False,
@@ -287,15 +311,33 @@ class ObjectsEngine:
                           f"关联表「{jt['table_name']}」的连接方式非法：{how}（仅 INNER / LEFT）")
             on = j.get("on") or []
             fixed = j.get("fixed") or []
-            for pair in on:
-                if not isinstance(pair, dict) or "left" not in pair or "right" not in pair:
-                    add_block("JOIN_FIELD_INVALID",
-                              f"关联表「{jt['table_name']}」的关联条件结构不合法")
-            for f in fixed:
-                if not isinstance(f, dict) or "pos" not in f or "value" not in f:
-                    add_block("JOIN_FIELD_INVALID",
-                              f"关联表「{jt['table_name']}」的固定条件结构不合法")
+            left_positions = {m["pos"] for m in self._mapping(main_t)} if main_t else set()
+            right_positions = {m["pos"] for m in self._mapping(jt)}
+            if not isinstance(on, list) or not on:
+                add_block("BAD_JOIN", f"请为关联表「{jt['table_name']}」选择关联字段。")
+            elif any(not isinstance(pair, dict) or type(pair.get("left")) is not int
+                     or type(pair.get("right")) is not int or pair["left"] not in left_positions
+                     or pair["right"] not in right_positions for pair in on):
+                add_block("JOIN_FIELD_INVALID", f"关联表「{jt['table_name']}」的关联字段无效，请重新选择。")
+            if not isinstance(fixed, list) or any(not isinstance(f, dict)
+                    or type(f.get("pos")) is not int or f["pos"] not in right_positions
+                    or "value" not in f for f in fixed):
+                add_block("JOIN_FIELD_INVALID", f"关联表「{jt['table_name']}」的固定条件无效。")
+        if any(code in ("JOIN_FIELD_INVALID", "BAD_JOIN") for code, *_ in blocks):
+            return dict(ok=False, has_warn=bool(warns), block_count=len(blocks),
+                        warn_count=len(warns), feedback=fb, checks=self._build_checks(fb, blocks, warns, mode, parent),
+                        computed={}, for_publish=for_publish)
 
+        codes = set()
+        for attr in attrs_in:
+            code = str(attr.get("code") or "").strip().upper()
+            if not code and "code" not in attr:
+                continue  # Legacy definitions may only have a name.
+            if not code or not code.isascii() or not code.replace("_","A").isalnum() or code[0].isdigit():
+                add_block("INVALID_ATTR_CODE", "属性编码请使用英文字母、数字或下划线，不能以数字开头。")
+            elif code in codes:
+                add_block("DUPLICATE_ATTR_CODE", f"属性编码「{code}」重复")
+            codes.add(code)
         # 属性名重复
         attr_names = [str(a.get("name") or "").strip() for a in attrs_in]
         dup_names = {n for n in attr_names if attr_names.count(n) > 1}
@@ -374,12 +416,12 @@ class ObjectsEngine:
             on_right = {p.get("right") for p in on if isinstance(p, dict)}
             fixed_pos = {f.get("pos") for f in fixed
                          if isinstance(f, dict) and str(f.get("value") or "").strip()}
-            if not key_pos:
+            if not key_pos and jt.get("file_format") != "sap_metadata":
                 add_block("NO_KEY_FIELDS",
-                          f"关联表「{jt['table_name']}」没有关联键字段，缺少唯一键依据，无法判断是否最多匹配一条。",
+                          f"关联表「{jt['table_name']}」未确认唯一键，同一主表记录可能匹配多行，请核对结果粒度。",
                           {"table_id": jt["id"]})
             missing = [p for p in key_pos if p not in on_right and p not in fixed_pos]
-            covered = not missing
+            covered = bool(key_pos) and not missing
             uncovered_by_join[jt["id"]] = {"missing": missing, "table": jt, "req": j,
                                            "key_pos": key_pos}
             key_fields = [{"pos": p, "label": self._column_label(jt, jv, p)} for p in key_pos]
@@ -397,9 +439,9 @@ class ObjectsEngine:
                                "matched_main": 0, "unmatched_main": 0, "unmatched_examples": [],
                                "multi_match_main": 0, "multi_match_examples": [], "extension_keys": []})
 
-        if main_t and not main_keys:
+        if main_t and not main_keys and main_t.get("file_format") != "sap_metadata":
             add_block("NO_KEY_FIELDS",
-                      f"主表「{main_t['table_name']}」没有关联键字段，缺少唯一键依据。",
+                      f"主表「{main_t['table_name']}」未确认唯一键，记录唯一性待验证。",
                       {"table_id": main_t["id"]})
 
         # 继承派生约束（§3.2/3.3/3.5）
@@ -691,7 +733,13 @@ class ObjectsEngine:
                                     "version_label": jv["version_label"] if jv else None,
                                     "row_count": len(self._load_snapshot(jt, jv))})
 
+        metadata_only = bool(main_t and main_t.get("file_format") == "sap_metadata")
+        if metadata_only:
+            for check in checks:
+                if check["key"] in ("main_unique", "row_match") and check["level"] == "pass":
+                    check.update(level="warn", message="仅校验字段配置，保存或发布时会重新取样。")
         validation = {
+            "metadata_only": metadata_only,
             "ok": not blocks, "has_warn": bool(warns),
             "block_count": len(blocks), "warn_count": len(warns),
             "for_publish": for_publish, "checked_at": now_str(),
@@ -737,7 +785,7 @@ class ObjectsEngine:
             "main_unique": ["DUPLICATE_MAIN_KEY"],
             "row_match": ["JOIN_MULTI_MATCH", "ZERO_MATCH", "RESULT_NOT_UNIQUE",
                           "CROSS_SOURCE_JOIN"],
-            "attributes": ["MAPPING_TABLE_NOT_JOINED", "MAPPING_FIELD_INVALID",
+            "attributes": ["INVALID_ATTR_CODE", "DUPLICATE_ATTR_CODE", "MAPPING_TABLE_NOT_JOINED", "MAPPING_FIELD_INVALID",
                             "MAPPING_FIELD_MISMATCH", "DUPLICATE_ATTR_NAME",
                             "UNMAPPED_ATTRIBUTE"],
             "derivation": ["PARENT_JOIN_LOCKED", "INHERIT_CONSTRAINT", "INHERIT_NO_BASE_ATTR"],
@@ -764,9 +812,11 @@ class ObjectsEngine:
         attrs = definition.get("attributes") or []
         existing_attrs = existing_attrs or {}
         out_attrs = []
+        source_fields = {}
         for a in attrs:
             name_a = str(a.get("name") or "").strip()
             existing = existing_attrs.get(name_a) or {}
+            code = str(a.get("code") or existing.get("code") or "").strip()
             aid = a.get("aid") or existing.get("aid") or new_id("a")
             fpa = a.get("from_parent_aid")
             mp = a.get("mapping")
@@ -774,9 +824,17 @@ class ObjectsEngine:
                 parent_a = next((x for x in parent_def.get("attributes", []) if x.get("aid") == fpa), None)
                 if parent_a:
                     name_a = parent_a["name"]
+                    code = parent_a.get("code") or code
                     mp = parent_a.get("mapping")
             own = not fpa
-            out_attrs.append({"aid": aid, "name": name_a, "mapping": mp,
+            if mp and mp.get("type") == "direct":
+                tid = mp["table_id"]
+                if tid not in source_fields:
+                    source_fields[tid] = {m["pos"]: m for m in self._mapping(self._table(tid))}
+                col = source_fields[tid].get(mp["pos"])
+                if col:
+                    mp = dict(mp, field=col["raw"], field_label=col.get("label"))
+            out_attrs.append({"aid": aid, "name": name_a, "unique_key": bool(a.get("unique_key")), **({"code": code} if code else {}), "mapping": mp,
                               "from_parent_aid": fpa, "origin": "own" if own else "inherit"})
         rule_auto = self._rule_auto(joins)
         return {
@@ -785,7 +843,7 @@ class ObjectsEngine:
             "source_id": definition.get("source_id"),
             "main_table_id": definition.get("main_table_id"), "grain": grain,
             "rule_text": str(definition.get("rule_text") or ""), "rule_auto": rule_auto,
-            "joins": joins, "attributes": out_attrs, "origin": origin,
+            "manual_key":bool(definition.get("manual_key")), "joins": joins, "attributes": out_attrs, "origin": origin,
         }
 
     @staticmethod
@@ -849,6 +907,8 @@ class ObjectsEngine:
                             "root_object": self._root_object_detail(validation)})
 
         norm = self._normalize(definition, mode=None, parent_def=None, origin=origin)
+        import sampling
+        sampling.check(self,"data",norm,validation)
         norm["derivation"] = None
         now = now_str()
         oid = new_id("do")
@@ -900,6 +960,8 @@ class ObjectsEngine:
             existing_attrs = {a["name"]: a for a in wv_existing["definition"].get("attributes", [])}
         norm = self._normalize(definition, mode=mode, parent_def=parent_def,
                                origin=o["origin"], existing_attrs=existing_attrs)
+        import sampling
+        sampling.check(self,"data",norm,validation)
         # 保留既有血缘
         if o["parent_object_id"]:
             pver = self.store.get_object_version(o["parent_version_id"]) if o["parent_version_id"] else None
@@ -927,6 +989,16 @@ class ObjectsEngine:
         self.store.update_object(oid, {"updated_at": now})
         return self.get_object_detail(oid)
 
+    def validate_existing(self, oid, definition, for_publish=False):
+        obj = self.store.get_object(oid)
+        if not obj:
+            raise ApiError(404, "NOT_FOUND_OBJECT", "数据对象不存在")
+        mode = obj["origin"] if obj["origin"] in ("inherit", "copy") else None
+        parent = self.store.get_object(obj["parent_object_id"]) if obj["parent_object_id"] else None
+        pv = self.store.get_object_version(parent["published_version_id"]) if parent and parent.get("published_version_id") else None
+        return self.validate(definition, for_publish=for_publish, mode=mode,
+                             parent=parent, parent_def=pv["definition"] if pv else None, existing=obj)
+
     def publish_object(self, oid: str) -> dict:
         o = self.store.get_object(oid)
         if not o:
@@ -936,22 +1008,17 @@ class ObjectsEngine:
         if not o.get("draft_version_id"):
             raise ApiError(409, "NO_DRAFT", "没有待发布的草稿（已发布版本生效中）")
         dv = self.store.get_object_version(o["draft_version_id"])
-        parent = self.store.get_object(o["parent_object_id"]) if o["parent_object_id"] else None
-        parent_def = None
-        if parent and parent.get("published_version_id"):
-            pv = self.store.get_object_version(parent["published_version_id"])
-            parent_def = pv["definition"] if pv else None
-        validation = self.validate(dv["definition"], for_publish=True,
-                                   mode="inherit" if o["origin"] == "inherit" else ("copy" if o["origin"] == "copy" else None),
-                                   parent=parent, parent_def=parent_def, existing=o)
+        validation = self.validate_existing(oid, dv["definition"], for_publish=True)
         if not validation["ok"]:
             raise ApiError(422, "PUBLISH_BLOCKED", "发布前校验未通过，请按反馈补齐",
                            {"validation": validation})
         now = now_str()
+        import sampling
+        sampling.check(self,"data",dv["definition"],validation)
         old_pub = o.get("published_version_id")
         if old_pub:
             self.store.update_object_version(old_pub, {"state": "superseded", "updated_at": now})
-        self.store.update_object_version(dv["id"], {"state": "published", "validation": validation,
+        self.store.update_object_version(dv["id"], {"state": "published", "definition":dv["definition"], "validation": validation,
                                                     "published_at": now, "updated_at": now})
         self.store.update_object(oid, {"published_version_id": dv["id"], "draft_version_id": None,
                                        "updated_at": now})
@@ -998,6 +1065,8 @@ class ObjectsEngine:
 
         origin = mode
         norm = self._normalize(definition, mode=mode, parent_def=parent_def, origin=origin)
+        import sampling
+        sampling.check(self,"data",norm,validation)
         norm["derivation"] = {"mode": mode, "parent_object_id": parent["id"],
                                "parent_version_id": parent["published_version_id"],
                                "parent_version_no": parent_def_v["version_no"],
@@ -1154,6 +1223,9 @@ class ObjectsEngine:
             parent_def = pv["definition"] if pv else None
         live_validation = self.validate(definition, for_publish=False, mode=mode, parent=parent,
                                         parent_def=parent_def, existing=o)
+        previous_check=((wv or {}).get('validation') or {}).get('sample_check')
+        if previous_check:
+            live_validation['sample_check']=previous_check
         preview = self._preview(definition, live_validation)
 
         versions_out = []
@@ -1216,6 +1288,9 @@ class ObjectsEngine:
         }
 
     def _preview(self, definition: dict, validation: dict, pinned=False) -> dict:
+        if validation.get("metadata_only") or not validation.get("ok"):
+            return {"columns": [a["name"] for a in definition.get("attributes", [])], "rows": [],
+                    "note": "仅校验字段配置，未读取业务记录。" if validation.get("metadata_only") else "请先修正配置。"}
         def locked(t):
             label=next(x["version_label"] for x in validation["computed"]["tables"] if x["table_id"]==t["id"])
             version=self.store.get_version(t["id"],label)

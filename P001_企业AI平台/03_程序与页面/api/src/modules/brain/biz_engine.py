@@ -40,8 +40,21 @@ def new_id(prefix: str) -> str:
     return f"{prefix}-{secrets.token_hex(4)}"
 
 
+from functools import wraps
+from threading import Lock
+
+
+def serialized_write(fn):
+    @wraps(fn)
+    def write(self,*args,**kwargs):
+        with self._write_lock:
+            return fn(self,*args,**kwargs)
+    return write
+
+
 class BizEngine:
     def __init__(self, store, obj_engine, build: str):
+        self._write_lock = Lock()
         self.store = store
         self.obj = obj_engine
         self.build = build
@@ -78,10 +91,10 @@ class BizEngine:
 
     @staticmethod
     def _status_of(b: dict) -> str:
-        if b.get("disabled_at"):
-            return "disabled"
         if b.get("draft_version_id"):
             return "draft"
+        if b.get("disabled_at"):
+            return "disabled"
         return "published"
 
     # ============================================================ v3.1 适用范围识别
@@ -286,7 +299,15 @@ class BizEngine:
                         sample_map[col] = vals[:6]
                 except ApiError:
                     sample_map = {}
-            attributes = [{"name": a["name"],
+            identity = {a['name'] for a in do_attrs if a.get('unique_key')}
+            if pv and not identity and not do_def.get('manual_key') and do_def.get('main_table_id'):
+                from sampling import Sampler
+                suggested = Sampler(self.obj).metadata_keys(do_def)
+                direct = {(m.get('table_id'),m.get('pos')):a['name'] for a in do_attrs
+                          for m in [a.get('mapping') or {}] if m.get('type')=='direct'}
+                if suggested and all(k in direct for k in suggested):
+                    identity = {direct[k] for k in suggested}
+            attributes = [{"name": a["name"], "unique_key": a["name"] in identity,
                            "sample_values": sample_map.get(a["name"], []),
                            "scope": self._catalog_scope(do_obj, pv, a["name"])}
                           for a in do_attrs]
@@ -610,7 +631,7 @@ class BizEngine:
                                  "none": "未映射"}[mapping_status]
         key_attr_names = [a["name"] for a in attrs if a["key"]]
         pub_no = None
-        if b.get("published_version_id"):
+        if b.get("published_version_id") and not b.get("disabled_at"):
             pv = self.store.get_biz_object_version(b["published_version_id"])
             pub_no = pv["version_no"] if pv else None
         draft_no = None
@@ -624,7 +645,7 @@ class BizEngine:
             "group_name": group["name"] if group else "未分组",
             "origin": b["origin"], "origin_label": ORIGIN_LABEL.get(b["origin"], b["origin"]),
             "status": status, "status_label": STATUS_LABEL.get(status, status),
-            "based_on_published": bool(b.get("draft_version_id") and b.get("published_version_id")),
+            "based_on_published": bool(draft_no and pub_no),
             "published_version_no": pub_no, "draft_version_no": draft_no,
             "latest_version_no": latest,
             "description": definition.get("description", ""), "rule_text": "",
@@ -713,6 +734,9 @@ class BizEngine:
         wv = self._working_version(b)
         definition = wv["definition"] if wv else {}
         live_validation = self.validate(definition, for_publish=False)
+        previous_check=((wv or {}).get('validation') or {}).get('sample_check')
+        if previous_check:
+            live_validation['sample_check']=previous_check
         preview = self._preview(definition)
         versions = self._versions_out(bid)
 
@@ -763,8 +787,16 @@ class BizEngine:
             return body["definition"]
         return body
 
+    def _check_name(self, definition, bid=None):
+        name = str(definition.get("name") or "").strip()
+        if name and any(row["id"] != bid and row["name"].strip().casefold() == name.casefold()
+                        for row in self.store.list_biz_objects()):
+            raise ApiError(409, "BIZ_NAME_EXISTS", f"业务对象「{name}」已存在，请更换名称。")
+
+    @serialized_write
     def create_object(self, body: dict) -> dict:
         definition = self._extract_definition(body)
+        self._check_name(definition)
         if definition.get("group_id") and not self.store.get_biz_group(definition["group_id"]):
             raise ApiError(400, "BAD_REQUEST", "所选分组不存在")
         validation = self.validate(definition, for_publish=False)
@@ -772,6 +804,8 @@ class BizEngine:
             raise ApiError(422, "DEFINITION_BLOCKED", "定义未通过校验，请按反馈补齐",
                            {"validation": validation})
         norm = self._normalize(definition)
+        import sampling
+        sampling.check(self.obj,"business",norm,validation)
         origin = norm["origin"] if norm["origin"] in ("manual", "ai") else "manual"
         now = now_str()
         bid = new_id("bo")
@@ -786,13 +820,15 @@ class BizEngine:
             "created_at": now, "updated_at": now, "published_at": None})
         return self.get_object_detail(bid)
 
+    @serialized_write
     def update_object(self, bid: str, body: dict) -> dict:
         b = self.store.get_biz_object(bid)
         if not b:
             raise ApiError(404, "NOT_FOUND_OBJECT", "业务对象不存在")
-        if b.get("disabled_at"):
-            raise ApiError(409, "OBJECT_DISABLED", "对象已停用，不可编辑/发布")
+        if b.get("published_version_id") and not b.get("disabled_at") and not b.get("draft_version_id"):
+            raise ApiError(409, "OBJECT_ACTIVE", "业务对象启用中，请先停用再编辑。")
         definition = self._extract_definition(body)
+        self._check_name(definition, bid)
         validation = self.validate(definition, for_publish=False)
         if not validation["ok"]:
             raise ApiError(422, "DEFINITION_BLOCKED", "定义未通过校验，请按反馈补齐",
@@ -800,6 +836,8 @@ class BizEngine:
         existing = self._working_version(b)
         existing_attrs = existing["definition"].get("attrs", []) if existing else []
         norm = self._normalize(definition, existing_attrs=existing_attrs)
+        import sampling
+        sampling.check(self.obj,"business",norm,validation)
         now = now_str()
 
         if b.get("draft_version_id"):
@@ -819,20 +857,22 @@ class BizEngine:
                                            "updated_at": now})
         return self.get_object_detail(bid)
 
+    @serialized_write
     def publish_object(self, bid: str) -> dict:
         b = self.store.get_biz_object(bid)
         if not b:
             raise ApiError(404, "NOT_FOUND_OBJECT", "业务对象不存在")
-        if b.get("disabled_at"):
-            raise ApiError(409, "OBJECT_DISABLED", "对象已停用，不可发布")
         if not b.get("draft_version_id"):
             raise ApiError(409, "NO_DRAFT", "当前没有可发布的草稿版本")
         dv = self.store.get_biz_object_version(b["draft_version_id"])
+        self._check_name(dv["definition"], bid)
         validation = self.validate(dv["definition"], for_publish=True)
         if not validation["ok"]:
             raise ApiError(422, "PUBLISH_BLOCKED", "发布校验未通过，请按反馈补齐",
                            {"validation": validation})
         now = now_str()
+        import sampling
+        sampling.check(self.obj,"business",dv["definition"],validation)
         # 旧发布版本置 retired
         if b.get("published_version_id"):
             self.store.update_biz_object_version(b["published_version_id"],
@@ -841,9 +881,10 @@ class BizEngine:
             "state": "published", "validation": validation,
             "updated_at": now, "published_at": now})
         self.store.update_biz_object(bid, {
-            "published_version_id": dv["id"], "draft_version_id": None, "updated_at": now})
+            "published_version_id": dv["id"], "disabled_at": None, "draft_version_id": None, "updated_at": now})
         return self.get_object_detail(bid)
 
+    @serialized_write
     def disable_object(self, bid: str) -> dict:
         b = self.store.get_biz_object(bid)
         if not b:
@@ -868,7 +909,7 @@ class BizEngine:
             raise ApiError(404, "NOT_FOUND_OBJECT", "业务对象不存在")
         wv = self._working_version(b)
         pub_no = None
-        if b.get("published_version_id"):
+        if b.get("published_version_id") and not b.get("disabled_at"):
             pv = self.store.get_biz_object_version(b["published_version_id"])
             pub_no = pv["version_no"] if pv else None
         return {

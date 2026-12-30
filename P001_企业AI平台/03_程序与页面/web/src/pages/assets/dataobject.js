@@ -13,7 +13,7 @@
 
   /* ---------- 全局状态 ---------- */
   let meta = null;
-  let groups = [];
+  let groups = [], domains = [];
   let objects = [];
   let catalog = { sources: [] };
   let groupFilter = -1;          // -1 全部；否则 group_id
@@ -71,11 +71,14 @@
   function fieldOf(t, pos) {
     return (t.fields || []).find((f) => f.pos === pos);
   }
+  function sourceText(f) {
+    return [f.raw, f.label !== f.raw && f.label].filter(Boolean).join(' · ');
+  }
   function fieldLabel(t, pos) {
-    const f = fieldOf(t, pos);
+    const f = t && fieldOf(t, pos);
     if (!f) return '#' + pos;
     const dup = (t.fields || []).filter((x) => x.label === f.label).length > 1;
-    return f.label + (dup ? ' #' + pos : '');
+    return sourceText(f) + (dup && !f.raw ? ' #' + pos : '');
   }
   function keyFieldsOf(t) { return t.key_fields || []; }
   function usableTablesOfSource(sid) {
@@ -129,7 +132,7 @@
         const [m, ob, gp, cat] = await Promise.all([
           api('/meta'), api('/objects'), api('/groups'), api('/catalog')
         ]);
-        meta = m; objects = ob.objects || []; groups = gp.groups || []; catalog = cat || { sources: [] };
+        meta = m; objects = ob.objects || []; groups = gp.groups || []; domains = gp.domains || []; catalog = cat || { sources: [] };
       } catch (e) {
         showAlert(e);
         objects = []; groups = []; catalog = { sources: [] };
@@ -152,7 +155,7 @@
       const sel = groupFilter === g.id;
       const cnt = objects.filter((o) => o.group_id === g.id).length;
       html += '<button class="source ' + (sel ? 'sel' : '') + '" data-g="' + esc(g.id) + '" title="' + esc(g.name) + '">' +
-        '<span class="info"><b>' + esc(g.name) + '</b></span>' +
+        '<span class="info"><b>' + esc(g.name) + '</b><small>' + esc(g.domain || '待关联业务域') + '</small></span>' +
         '<small>' + cnt + ' 个对象</small></button>';
     });
     html += '</nav>';
@@ -163,14 +166,18 @@
         renderSide(); renderMain();
       });
     });
-    $('addGroupBtn').addEventListener('click', openCreateGroupPanel);
+    $('addGroupBtn').addEventListener('click', () => openCreateGroupPanel());
   }
 
-  function openCreateGroupPanel() {
-    panel('新建分组',
+  function openCreateGroupPanel(current) {
+    panel(current?'编辑分组':'新建分组',
       '<form id="ng"><label>分组名称<input id="gn" maxlength="18" required placeholder="1–18 字"></label>' +
-      '<div class="bar" style="margin-top:12px"><button class="primary" type="submit">创建</button>' +
+      '<label>业务域<select id="groupDomain" required><option value="">请选择业务域</option></select></label>' +
+      '<div class="bar" style="margin-top:12px"><button class="primary" type="submit">保存</button>' +
       '<button type="button" class="link" id="ngCancel">取消</button></div></form><div id="ngProblem" role="status"></div>');
+    for(const name of domains)$('groupDomain').add(new Option(name,name))
+    $('gn').value=current?.name||''
+    $('groupDomain').value=current?.domain||''
     $('ngCancel').onclick = closeDrawer;
     $('ng').onsubmit = async (e) => {
       e.preventDefault();
@@ -178,11 +185,12 @@
       const problem = $('ngProblem');
       if (!name) { problem.innerHTML = '<div class="check">请填写分组名称。</div>'; return; }
       try {
-        const res = await api('/groups', { method: 'POST', body: { name: name } });
+        const res = await api(current?'/groups/'+encodeURIComponent(current.id):'/groups',
+          {method:current?'PUT':'POST',body:{name,domain:$('groupDomain').value}});
         groupFilter = (res.group && res.group.id) || -1;
         await loadAll();
         closeDrawer();
-        showNotice('已创建分组 · ' + name);
+        showNotice('已保存分组 · ' + name);
       } catch (err) {
         problem.innerHTML = '<div class="check">' + esc(err.message) + (err.code ? '（' + esc(err.code) + '）' : '') + '</div>';
       }
@@ -218,6 +226,12 @@
     const groupsEl = $('side');
     const g = groupFilter === -1 ? null : groups.find((x) => x.id === groupFilter);
     $('heading').textContent = g ? g.name : '全部对象';
+    if(g){
+      const btn=document.createElement('button')
+      btn.type='button';btn.className='link';btn.textContent='编辑分组'
+      btn.onclick=()=>openCreateGroupPanel(g)
+      $('heading').append(' ',btn)
+    }
     const published = list.filter((o) => o.status === 'published').length;
     $('counts').textContent = list.length + ' 个对象 · 已发布 ' + published;
 
@@ -249,19 +263,24 @@
         const id = el.dataset.action;
         if (el.dataset.act === 'edit') openEditor(id);
         else if (el.dataset.act === 'derive') openDerive(id);
+        else if (el.dataset.act === 'delete') deleteAsset('data', id);
       };
     });
   }
 
+  function objectActions(o) {
+    const del = '<a class="link" target="_blank" rel="noopener" onclick="event.stopPropagation()" href="/知识库.html?type=data&asset=' + encodeURIComponent(o.id) + '">知识引用</a>' + '<button type="button" class="link danger" data-act="delete" data-action="' + esc(o.id) + '">删除</button>';
+    if (o.status === 'disabled') return del;
+    return del + '<button type="button" class="push" data-act="edit" data-action="' + esc(o.id) + '">编辑</button>' +
+      (o.status === 'published' ? '<button type="button" data-act="derive" data-action="' + esc(o.id) + '">派生</button>' : '');
+  }
+
   function cardHTML(o) {
-    const act = o.status === 'disabled' ? '' :
-      o.status === 'published'
-        ? '<button type="button" class="push" data-act="derive" data-action="' + esc(o.id) + '">派生</button>'
-        : '<button type="button" class="push" data-act="edit" data-action="' + esc(o.id) + '">编辑</button>';
+    const act = objectActions(o);
     const blueTag = o.origin === 'ai' ? ' blue' : '';
     let originLine = derivationDesc(o);
     if (o.based_on_published) originLine += ' · 修改草稿（已发布 v' + (o.published_version_no || '') + ' 仍生效）';
-    return '<article>' +
+    return '<article data-open="' + esc(o.id) + '">' +
       '<div class="row"><small>' + esc(o.source_name || '') + '</small>' +
       '<span class="push tag ' + statusTagCls(o) + '">' + esc(o.status_label) + '</span></div>' +
       '<h2><button type="button" data-open="' + esc(o.id) + '" data-tab="0">' + esc(o.name) + '</button></h2>' +
@@ -285,7 +304,7 @@
       parentNode +
       '<button type="button" class="node" data-open="' + esc(o.id) + '" data-tab="0"><small>数据对象 · v' + (o.latest_version_no || 1) + '</small>' + esc(o.name) + '</button>' +
       '<div><small>下游引用</small>' + esc(childNames) + '</div>' +
-      '</div></div>';
+      '</div><div class="bar">' + objectActions(o) + '</div></div>';
   }
 
   /* ---------- 抽屉通用 ---------- */
@@ -317,6 +336,9 @@
   function renderValidation(v) {
     if (!v) return '<p class="muted-list">暂无校验结果。</p>';
     let html = '<div class="vfeedback">';
+    if(v.sample_check?.warning)html+='<p class="warn">⚠ '+esc(v.sample_check.warning)+'</p>';
+    else if(v.sample_check?.passed)html+='<p>样本校验通过 · '+esc(v.sample_check.checked_at)+'</p>' +
+      v.sample_check.notes.map(line=>'<small>'+esc(line)+'</small>').join('<br>');
     (v.checks || []).forEach((c) => {
       html += '<div class="vcheck ' + c.level + '"><span class="vico">' + levelIcon(c.level) + '</span>' +
         '<div class="vbody"><div class="vtitle">' + esc(c.label) + '</div>' +
@@ -332,7 +354,7 @@
       html += '</details>';
     }
     const st = (v.computed && v.computed.join_stats) || [];
-    if (st.length) {
+    if (st.length && !v.metadata_only) {
       html += '<details open><summary><span class="tag">匹配统计</span></summary>';
       st.forEach((j) => {
         html += '<p>· ' + esc(j.table_name) + '（' + esc(j.how || '') + '）：匹配 ' + (j.matched_main || 0) +
@@ -373,7 +395,7 @@
       '<span class="push muted-list">来源：' + esc(o.source_name || '') + '　主表：' + esc(o.main_table_name || '') + '</span></div>';
     const tabsHtml = '<section class="bar tabs">' + tabs.map((x, k) =>
       '<button type="button" class="' + (k === detailTab ? 'sel' : '') + '" data-tab="' + k + '">' + x + '</button>').join('') + '</section>';
-    const body = head + tabsHtml + '<div id="paneBody"></div>' + detailActionBar(o);
+    const body = head + '<a class="link" target="_blank" rel="noopener" href="/知识库.html?type=data&asset='+encodeURIComponent(o.id)+'">知识引用</a>' + tabsHtml + '<div id="paneBody"></div>' + detailActionBar(o);
     panel(o.name, body);
     $('paneBody').dataset.oid = o.id;
     $('pane').querySelectorAll('[data-tab]').forEach((b) => {
@@ -407,6 +429,10 @@
     else if (detailTab === 3) renderVersionsTab(d, body);
     else renderPreviewTab(d, body);
 
+    if(detailTab===4){
+      const b=document.createElement('button');b.textContent='查看实例';b.className='primary';
+      b.onclick=()=>ModelSamples.view('data',d.definition);body.prepend(b);
+    }
     const edit = $('actEdit');
     if (edit) edit.onclick = () => openEditor(d.object.id);
     const pub = $('actPublish');
@@ -424,7 +450,7 @@
     const t = tableById(m.table_id);
     return {
       table: t ? t.table_name : '—',
-      field: m.field || fieldLabel(t, m.pos) || '—',
+      field: t ? fieldLabel(t, m.pos) : (m.field || '—'),
       cls: 'ok', label: '直接映射'
     };
   }
@@ -454,11 +480,11 @@
     const tr = d.ai_create || (d.object && d.object.ai_create) || null;
     let html = aiTraceBox(tr);
     html += '<div class="bar"><h3 style="margin:0">字段映射</h3><small>每行代表 ' + esc(d.object.grain || '') + ' · ' + attrs.length + ' 个属性</small></div>';
-    html += '<div class="table"><table><tr><th>对象属性</th><th>来源表</th><th>原字段 / 公式</th><th>取值方式</th></tr>';
+    html += '<div class="table"><table><tr><th>属性编码</th><th>属性描述</th><th>来源表</th><th>原字段 / 公式</th><th>取值方式</th></tr>';
     attrs.forEach((a) => {
       const info = attrMappingInfo(a);
       const inheritTag = (a.origin === 'inherit' || a.from_parent_aid) ? ' <span class="tag blue">继承自父对象</span>' : '';
-      html += '<tr><td><b>' + esc(a.name) + '</b></td><td>' + esc(info.table) + '</td><td>' + esc(info.field) + '</td>' +
+      html += '<tr><td>' + esc(a.code || '—') + '</td><td><b>' + esc(a.name) + '</b></td><td>' + esc(info.table) + '</td><td>' + esc(info.field) + '</td>' +
         '<td><span class="tag ' + info.cls + '">' + esc(info.label) + '</span>' + inheritTag + '</td></tr>';
     });
     html += '</table></div>';
@@ -482,7 +508,7 @@
         j.on.forEach((p) => { if (!arr.includes(p.right)) arr.push(p.right); });
         j.fixed.forEach((f) => { if (!arr.includes(f.pos)) arr.push(f.pos); });
       } else {
-        j = null;
+        joins.forEach((join) => join.on.forEach((p) => arr.push(p.left)));
       }
       if (full) return (t.fields || []).map((f) => f.pos);
       return [...new Set(arr)];
@@ -520,8 +546,8 @@
         }
         svg += '<g transform="translate(0 ' + (42 + 30 * k) + ')">' +
           '<rect width="275" height="29" fill="transparent"/>' +
-          '<text x="12" y="20" font-size="11" fill="#987116">' + (isKey ? 'PK' : '') + '</text>' +
-          '<text x="40" y="20" fill="#2258b9">' + esc(f ? f.label : '#' + pos) + '</text>' +
+          '<text x="12" y="20" font-size="11" fill="#987116">' + (isKey ? '关联' : '') + '</text>' +
+          '<text x="40" y="20" fill="#2258b9">' + esc(f ? sourceText(f) : '#' + pos) + '</text>' +
           (fixedVal ? '<text x="260" y="20" text-anchor="end" font-size="13" fill="#5a708e">' + esc(fixedVal) + '</text>' : '') +
           '</g>';
       });
@@ -557,14 +583,14 @@
   function renderSourceRelTab(d, body) {
     const def = d.definition || {};
     let html = '<div class="bar"><b>' + esc(d.object.source_name || '') + '</b>' +
-      '<small>PK 主键 · 未执行实体化，数据核验来自真实版本快照</small>' +
+      '<small>关联键仅用于关联配置，源表主键以数据字典为准</small>' +
       '<button type="button" class="link push" id="expandKeys">' + (graphFull ? '只看关键字段' : '展开全部字段') + '</button></div>';
     html += buildGraph(def, { full: graphFull });
     const lines = joinSummaryLines(def);
     if (lines.length) html += lines.map((x) => '<p class="sub">' + esc(x) + '</p>').join('');
     if (def.rule_text) html += '<p class="sub">关联条件：' + esc(def.rule_text) + '</p>';
     html += '<section class="box"><h3 style="margin:0 0 8px">校验与匹配情况</h3>' + renderValidation(d.validation) +
-      '<p class="muted-list">蓝线由主表指向关联表；未执行实体化，数据核验来自真实版本快照。</p></section>';
+      '<p class="muted-list">蓝线由主表指向关联表。</p></section>';
     body.innerHTML = html;
     $('expandKeys').onclick = () => { graphFull = !graphFull; renderSourceRelTab(d, body); };
   }
@@ -649,6 +675,10 @@
   }
 
   function renderPreviewTab(d, body) {
+    if(d.validation?.metadata_only || (!d.preview?.rows?.length && d.preview?.note?.includes('未读取业务记录'))){
+      body.innerHTML='<p>按已配置的字段与关联条件临时取样，仅用于核对当前定义。</p>';
+      return;
+    }
     const pv = d.preview || {};
     const cols = pv.columns || [];
     const rows = pv.rows || [];
@@ -1800,6 +1830,8 @@
     const def = d.definition || {};
     editor = emptyEditor(d.object.origin === 'ai' ? 'ai' : 'manual');
     editor.objectId = id;
+    editor.manualKey = !!def.manual_key;
+    editor.published = d.object.status === 'published';
     editor.name = def.name || d.object.name;
     editor.groupId = def.group_id || null;
     editor.sourceId = def.source_id || d.object.source_id;
@@ -1808,13 +1840,13 @@
     editor.ruleText = def.rule_text || '';
     editor.description = def.description || '';
     editor.joins = (def.joins || []).map((j) => ({
-      table_id: j.table_id, how: j.how,
+      table_id: j.table_id, how: j.how, card: j.card || "auto",
       on: (j.on || []).map((p) => ({ left: p.left, right: p.right })),
       fixed: (j.fixed || []).map((f) => ({ pos: f.pos, value: f.value })),
       locked: false
     }));
     editor.attrs = (def.attributes || []).map((a) => ({
-      aid: a.aid || null, name: a.name,
+      aid: a.aid || null, unique_key: !!a.unique_key, code: a.code, name: a.name,
       mapping: a.mapping ? Object.assign({}, a.mapping) : null,
       from_parent_aid: a.from_parent_aid || null,
       origin: a.origin || (a.from_parent_aid ? 'inherit' : 'own')
@@ -1840,18 +1872,18 @@
     editor.grain = def.grain || '';
     editor.ruleText = def.rule_text || '';
     editor.joins = (def.joins || []).map((j) => ({
-      table_id: j.table_id, how: j.how,
+      table_id: j.table_id, how: j.how, card: j.card || "auto",
       on: (j.on || []).map((p) => ({ left: p.left, right: p.right })),
       fixed: (j.fixed || []).map((f) => ({ pos: f.pos, value: f.value })),
       locked: true
     }));
     editor.parentAttrs = (def.attributes || []).map((a) => ({
-      aid: a.aid, name: a.name,
+      aid: a.aid, unique_key: !!a.unique_key, code: a.code, name: a.name,
       mapping: a.mapping ? Object.assign({}, a.mapping) : null,
       from_parent_aid: a.aid
     }));
     editor.attrs = editor.parentAttrs.map((a) => ({
-      aid: a.aid, name: a.name,
+      aid: a.aid, unique_key: !!a.unique_key, code: a.code, name: a.name,
       mapping: a.mapping ? Object.assign({}, a.mapping) : null,
       from_parent_aid: a.aid, origin: 'inherit'
     }));
@@ -1880,7 +1912,7 @@
   function groupOptions() {
     let html = '<option value="">未分组</option>';
     groups.forEach((g) => {
-      html += '<option value="' + esc(g.id) + '"' + (editor.groupId === g.id ? ' selected' : '') + '>' + esc(g.name) + '</option>';
+      html += '<option value="' + esc(g.id) + '"' + (editor.groupId === g.id ? ' selected' : '') + '>' + esc(g.name+(g.domain?' · '+g.domain:'')) + '</option>';
     });
     return html;
   }
@@ -1893,7 +1925,8 @@
   }
   function mainTableOptions() {
     const tables = usableTablesOfSource(editor.sourceId);
-    return tables.map((t) => '<option value="' + esc(t.id) + '"' + (editor.mainTableId === t.id ? ' selected' : '') + '>' + esc(t.table_name) + '</option>').join('');
+    if (!tables.length) return '<option value="">'+(!editor.sourceId?'请先选择来源':sourceById(editor.sourceId)?.tables?.length?'请在数据接入中确认并启用源表':'请先在数据接入中保存源表字段配置')+'</option>';
+    return '<option value="">请选择主表</option>' + tables.map((t) => '<option value="' + esc(t.id) + '"' + (editor.mainTableId === t.id ? ' selected' : '') + '>' + esc(t.table_name) + '</option>').join('');
   }
   function addTableOptions() {
     const tables = usableTablesOfSource(editor.sourceId).filter((t) =>
@@ -1935,14 +1968,16 @@
       html += '</div></div>';
     }
 
-    html += '<label>新增属性<input id="extra" placeholder="空格分隔追加属性名，仅追加不覆盖已有"></label>' +
-      '<h3>字段映射</h3><small>按属性检查「来源表.字段」或填写派生表达式</small>' +
+    html += '<div class="bar"><h3 style="margin:0">属性映射</h3>' +
+      '<button type="button" id="autoMap" class="primary"' + (!e.mainTableId ? ' disabled' : '') + '>自动映射</button>' +
+      '<button type="button" id="manualMap">人工维护</button><small id="mapNote" role="status">自动映射按主键倒序取 100 条，补齐有值字段。人工维护不限。</small></div>' +
+      '<div class="attr-row sample-head"><b>唯一键</b><b>属性编码</b><b>属性描述</b><b>来源表.字段 · 字段描述</b><b>操作</b></div>' +
       '<div id="attrRows"></div>' +
       '<div id="problem" role="status"></div>' +
-      '<div class="foot"><button type="button" id="validateBtn">校验</button>' +
-      '<button type="button" class="primary" id="saveBtn">保存草稿</button></div></form>';
+      '<div class="foot"><button type="button" id="keysBtn">建议唯一键</button><button type="button" id="sampleBtn">查看实例</button><button type="button" id="validateBtn">配置检查</button>' +
+      '<button type="button" class="primary" id="saveBtn">校验并保存草稿</button></div></form>';
 
-    const title = derived ? '派生对象' : (e.objectId ? '编辑草稿' : '新建草稿');
+    const title = derived ? '派生对象' : (e.objectId ? (e.published ? '编辑新版 · 保存为草稿，已发布版本仍生效' : '编辑草稿') : '新建草稿');
     panel(title + (e.createdVia === 'ai' ? ' · AI 创建' : ''), html);
     bindEditor();
   }
@@ -1952,13 +1987,36 @@
     return ids.map((id) => tableById(id)).filter(Boolean);
   }
 
+  function nextCode(t, f, attrs) {
+    const used = new Set(attrs.map(a => (a.code || '').toUpperCase()));
+    const clean = v => (v || '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^([0-9])/, '_$1');
+    const raw = clean(f.raw);
+    const base = /[A-Za-z0-9]/.test(raw) ? raw : 'FIELD_' + (f.pos + 1);
+    const qualified = clean(t.table_name) + '_' + base;
+    let code = base, i = 1;
+    while (used.has(code.toUpperCase())) code = qualified + (i++ === 1 ? '' : '_' + (i - 1));
+    return code;
+  }
+
+  function bindSource(a, t, f, attrs) {
+    a.mapping = {type:'direct', table_id:t.id, pos:f.pos, field:f.raw, field_label:f.label};
+    if (!a.code) a.code = nextCode(t, f, attrs);
+    if (!a.name) {
+      const label = f.label || f.raw;
+      const used = new Set(attrs.map(x => x.name));
+      a.name = label;
+      let i = 1;
+      while (used.has(a.name)) a.name = label + '（' + a.code + (i++ === 1 ? '' : '_' + (i - 1)) + '）';
+    }
+  }
+
   function mappingOptions(attr) {
     let html = '<option value="">待映射</option>';
     joinedTables().forEach((t) => {
       (t.fields || []).forEach((f) => {
         const val = t.id + ':' + f.pos;
         const sel = attr.mapping && attr.mapping.type === 'direct' && attr.mapping.table_id === t.id && attr.mapping.pos === f.pos ? ' selected' : '';
-        html += '<option value="' + esc(val) + '"' + sel + '>' + esc(t.table_name + '.' + f.label) + '</option>';
+        html += '<option value="' + esc(val) + '"' + sel + '>' + esc(t.table_name + '.' + sourceText(f)) + '</option>';
       });
     });
     html += '<option value="expr"' + (attr.mapping && attr.mapping.type === 'expression' ? ' selected' : '') + '>派生表达式…</option>';
@@ -1974,15 +2032,22 @@
       const inherit = a.origin === 'inherit' || a.from_parent_aid;
       const expr = a.mapping && a.mapping.type === 'expression';
       html += '<div class="attr-row' + (inherit ? ' inherit' : '') + '" data-idx="' + idx + '">' +
-        '<input class="attr-name" value="' + esc(a.name) + '" maxlength="50" ' + (inherit ? 'readonly' : '') + ' placeholder="属性名">' +
-        '<select class="map-sel">' + mappingOptions(a) + '</select>' +
-        (expr ? '<input class="expr" value="' + esc(a.mapping.expr || '') + '" maxlength="200" placeholder="派生表达式（仅登记不求值）">' : '<span></span>') +
+        '<input type="checkbox" aria-label="唯一键" data-unique="' + idx + '" ' + (a.unique_key ? 'checked' : '') + '>' +
+        '<input class="attr-code" aria-label="属性编码" placeholder="英文编码" value="' + esc(a.code || '') + '" ' + (inherit && a.code ? 'readonly' : '') + '>' +
+        '<input class="attr-name" value="' + esc(a.name) + '" maxlength="50" ' + (inherit ? 'readonly' : '') + ' placeholder="属性描述" aria-label="属性描述">' +
+        '<div><select class="map-sel" aria-label="来源字段">' + mappingOptions(a) + '</select>' +
+        (expr ? '<input class="expr" value="' + esc(a.mapping.expr || '') + '" maxlength="200" placeholder="派生表达式（仅登记不求值）">' : '') + '</div>' +
         (inherit ? '<span></span>' : '<button type="button" class="link" data-del="' + idx + '">删除</button>') +
         '</div>';
     });
     if (!e.attrs.length) html = '<p class="muted-list">填写属性后，在这里核对每个属性的取值来源。</p>';
     box.innerHTML = html;
 
+    box.querySelectorAll('[data-unique]').forEach(el => el.onchange = () => {
+      e.attrs[+el.dataset.unique].unique_key = el.checked;
+      e.manualKey = true;
+      $('mapNote').textContent='人工指定唯一键 · 已选 '+e.attrs.filter(a=>a.unique_key).length+' 项';
+    });
     box.querySelectorAll('.map-sel').forEach((sel) => {
       sel.onchange = () => {
         const row = sel.closest('.attr-row');
@@ -1996,7 +2061,7 @@
           const [tid, pos] = sel.value.split(':');
           const t = tableById(tid);
           const f = fieldOf(t, Number(pos));
-          a.mapping = { type: 'direct', table_id: tid, pos: Number(pos), field: f ? f.label : null };
+          bindSource(a, t, f, e.attrs);
         }
         renderAttrRows();
       };
@@ -2007,6 +2072,9 @@
         const a = e.attrs[Number(row.dataset.idx)];
         if (a.mapping) a.mapping.expr = inp.value;
       };
+    });
+    box.querySelectorAll('.attr-code').forEach(inp => {
+      inp.oninput = () => { e.attrs[Number(inp.closest('.attr-row').dataset.idx)].code = inp.value.trim(); };
     });
     box.querySelectorAll('.attr-name').forEach((inp) => {
       inp.oninput = () => {
@@ -2034,13 +2102,16 @@
     $('nm').oninput = (ev) => { e.name = ev.target.value; };
     $('gp').onchange = (ev) => { e.groupId = ev.target.value || null; };
     $('ss').onchange = (ev) => {
-      e.sourceId = ev.target.value || null;
+      e.manualKey=false; e.sourceId = ev.target.value || null;
       e.mainTableId = null; e.joins = []; e.attrs = e.attrs.filter((a) => a.from_parent_aid);
       renderEditor();
     };
     $('mt').onchange = (ev) => {
       e.mainTableId = ev.target.value || null;
       e.joins = [];
+      e.attrs = []; e.manualKey=false;
+      e.ruleText = '';
+      e.validation = e.preview = null;
       renderEditor();
     };
     $('addTable').onchange = (ev) => {
@@ -2052,14 +2123,44 @@
     };
     $('rr').oninput = (ev) => { e.ruleText = ev.target.value; };
     $('gg').oninput = (ev) => { e.grain = ev.target.value; };
-    $('extra').oninput = (ev) => {
-      const names = ev.target.value.trim().split(/[,，\s]+/).filter(Boolean);
-      names.forEach((n) => {
-        if (!e.attrs.some((a) => a.name === n)) {
-          e.attrs.push({ aid: null, name: n, mapping: null, from_parent_aid: null, origin: 'own' });
+    $('sampleBtn').onclick = () => ModelSamples.view('data',assembleDefinition());
+    async function suggest(only) {
+      if (!e.mainTableId) return BrainDialog.notice('请先选择主表。');
+      if (only && e.manualKey && !await BrainDialog.ask('是否用系统建议替换人工指定的唯一键？')) return;
+      const form=$('definition'), note=$('mapNote');
+      form.inert=true;
+      note.textContent=only?'正在读取主键定义…':'正在按主表与关联条件取样…';
+      try {
+        const data=await ModelSamples.request(only?'keys':'profile',assembleDefinition());
+        if(!form.isConnected)return;
+        const before=e.attrs.length;
+        const mapped=new Set(e.attrs.filter(a=>a.mapping?.type==='direct').map(a=>a.mapping.table_id+':'+a.mapping.pos));
+        let empty=0;
+        if(!only)joinedTables().forEach(t=>t.fields.forEach(f=>{
+          if(!data.warning && !data.tables[t.id].counts[f.pos]){empty++;return;}
+          if(mapped.has(t.id+':'+f.pos))return;
+          const a={origin:'own'};
+          bindSource(a,t,f,e.attrs);e.attrs.push(a);
+        }));
+        const choices=data.suggest.map(([id,pos])=>e.attrs.find(a=>a.mapping?.table_id===id && a.mapping.pos===pos));
+        let hint='保留人工指定的唯一键';
+        if(only || !e.manualKey){
+          if(choices.length && choices.every(Boolean)){
+            e.attrs.forEach(a=>a.unique_key=choices.includes(a));e.manualKey=false;
+            hint='建议唯一键 · '+choices.map(a=>a.code || a.name).join(' + ');
+          }else hint='未能映射完整主键，请人工勾选唯一键';
         }
-      });
+        renderAttrRows();
+        note.textContent=(only?'':(data.notes.length?data.notes.join('；')+'。':'')+'新增 '+(e.attrs.length-before)+' 项，样本全空 '+empty+' 项。')+hint;
+      } catch(err){note.textContent=err.message;BrainDialog.notice(err.message);}
+      finally {form.inert=false;}
+    }
+    $('autoMap').onclick = () => suggest(false);
+    $('keysBtn').onclick = () => suggest(true);
+    $('manualMap').onclick = () => {
+      e.attrs.push({code:'', name:'', mapping:null, origin:'own'});
       renderAttrRows();
+      $('attrRows').lastElementChild.querySelector('.attr-code').focus();
     };
 
     const addTableSel = $('addTable');
@@ -2088,7 +2189,10 @@
     renderAttrRows();
 
     $('validateBtn').onclick = runValidate;
-    $('saveBtn').onclick = saveDraft;
+    $('saveBtn').onclick = async () => {
+      const form=$('definition');form.inert=true;$('problem').textContent='正在读取实例并校验…';
+      try {await saveDraft();} finally {form.inert=false;}
+    };
   }
 
   function restoreParentJoins() {
@@ -2097,7 +2201,7 @@
     const parentDef = (editor.parentDef);
     if (!parentDef) return;
     editor.joins = (parentDef.joins || []).map((j) => ({
-      table_id: j.table_id, how: j.how,
+      table_id: j.table_id, how: j.how, card: j.card || "auto",
       on: (j.on || []).map((p) => ({ left: p.left, right: p.right })),
       fixed: (j.fixed || []).map((f) => ({ pos: f.pos, value: f.value })),
       locked: true
@@ -2108,7 +2212,7 @@
     const e = editor;
     const checked = [...document.querySelectorAll('[data-base]:checked')].map((x) => x.dataset.base);
     e.attrs = e.parentAttrs.filter((a) => checked.includes(a.aid)).map((a) => ({
-      aid: a.aid, name: a.name,
+      aid: a.aid, unique_key: !!a.unique_key, code: a.code, name: a.name,
       mapping: a.mapping ? Object.assign({}, a.mapping) : null,
       from_parent_aid: a.aid, origin: 'inherit'
     }));
@@ -2123,7 +2227,7 @@
     // 仅当右表主键字段名同时出现在主表列中时才自动配 = 关联；
     // 其余右表主键留空，由用户补“关联字段”或“固定筛选条件”，不按索引硬配。
     keyFieldsOf(t).forEach((kf) => {
-      const mainF = main.fields.find((f) => f.label === kf.label);
+      const mainF = main.fields.find((f) => f.raw === fieldOf(t, kf.pos)?.raw);
       if (mainF) on.push({ left: mainF.pos, right: kf.pos });
     });
     editor.joins.push({ table_id: tid, how: 'INNER', on, fixed: [], locked: false });
@@ -2153,13 +2257,13 @@
         (locked ? '<span class="tag blue">继承自父对象</span>' :
           '<select data-how="' + k + '">' +
           ['INNER', 'LEFT'].map((h) => '<option' + (j.how === h ? ' selected' : '') + '>' + h + '</option>').join('') +
-          '</select><button type="button" class="link push" data-remove="' + k + '">移除表</button>') +
+          '</select><select aria-label="匹配行数" data-card="'+k+'"><option value="auto">按结果唯一键检查</option><option value="N:1" '+(j.card==='N:1'?'selected':'')+'>每行至多匹配一条</option></select><button type="button" class="link push" data-remove="' + k + '">移除表</button>') +
         '</div>';
       j.on.forEach((p, n) => {
         html += '<div class="keyline">' +
-          '<select data-left="' + k + ',' + n + '">' + (main ? main.fields.map((f) => '<option value="' + f.pos + '"' + (p.left === f.pos ? ' selected' : '') + '>' + esc(f.label) + '</option>').join('') : '') + '</select>' +
+          '<select data-left="' + k + ',' + n + '">' + (main ? main.fields.map((f) => '<option value="' + f.pos + '"' + (p.left === f.pos ? ' selected' : '') + '>' + esc(sourceText(f)) + '</option>').join('') : '') + '</select>' +
           '<span>=</span>' +
-          '<select data-right="' + k + ',' + n + '">' + t.fields.map((f) => '<option value="' + f.pos + '"' + (p.right === f.pos ? ' selected' : '') + '>' + esc(f.label) + '</option>').join('') + '</select>' +
+          '<select data-right="' + k + ',' + n + '">' + t.fields.map((f) => '<option value="' + f.pos + '"' + (p.right === f.pos ? ' selected' : '') + '>' + esc(sourceText(f)) + '</option>').join('') + '</select>' +
           (locked ? '<span></span>' : '<button type="button" class="link" data-cut="' + k + ',' + n + '">移除</button>') +
           '</div>';
       });
@@ -2169,10 +2273,11 @@
         html += '<label class="cond">固定 ' + esc(kf.label) +
           ' <input data-cond="' + k + ',' + kf.pos + '" placeholder="固定条件，如 ZH" value="' + esc(fx ? fx.value : '') + '"' + (locked ? ' disabled' : '') + '></label>';
       });
-      html += '<small>' + (missing.length ? '可能出现多行 · 未覆盖键 ' + missing.map((m) => esc(m.label)).join('、') + '（填关联字段或固定条件）' : '根据关联键，最多匹配一条') + '</small></div>';
+      html += '<small>' + (!keyFieldsOf(t).length ? '按关联条件回查，保存时检查匹配行数与结果唯一键' : missing.length ? '可能出现多行 · 未覆盖键 ' + missing.map((m) => esc(m.label)).join('、') + '（填关联字段或固定条件）' : '根据关联键，最多匹配一条') + '</small></div>';
     });
     box.insertAdjacentHTML('beforeend', html);
 
+    box.querySelectorAll('[data-card]').forEach(el=>el.onchange=()=>e.joins[+el.dataset.card].card=el.value);
     box.querySelectorAll('[data-how]').forEach((sel) => {
       sel.onchange = () => { e.joins[Number(sel.dataset.how)].how = sel.value; };
     });
@@ -2192,7 +2297,7 @@
         const main = tableById(e.mainTableId);
         const b = t.fields.find((f) => !j.on.some((p) => p.right === f.pos));
         if (b && main) {
-          const mf = main.fields.find((f) => f.label === b.label) || main.fields[0];
+          const mf = main.fields.find((f) => f.raw === b.raw) || main.fields[0];
           j.on.push({ left: mf ? mf.pos : 0, right: b.pos });
           j.fixed = j.fixed.filter((f) => f.pos !== b.pos);
           renderEditor();
@@ -2236,16 +2341,17 @@
       description: e.description || '',
       source_id: e.sourceId,
       main_table_id: e.mainTableId,
+      manual_key: !!e.manualKey,
       grain: e.grain.trim(),
       rule_text: e.ruleText,
       joins: e.joins.map((j) => ({
-        table_id: j.table_id, how: j.how,
+        table_id: j.table_id, how: j.how, card: j.card || "auto",
         on: j.on.map((p) => ({ left: p.left, right: p.right })),
         fixed: j.fixed.filter((f) => String(f.value || '').trim())
           .map((f) => ({ pos: f.pos, value: String(f.value).trim() }))
       })),
       attributes: e.attrs.map((a) => ({
-        aid: a.aid || null, name: a.name,
+        aid: a.aid || null, unique_key: !!a.unique_key, code: a.code, name: a.name,
         mapping: a.mapping ? Object.assign({}, a.mapping) : null,
         from_parent_aid: a.from_parent_aid || null
       })),
@@ -2257,7 +2363,7 @@
     const problem = $('problem');
     if (!problem) return;
     try {
-      const body = { definition: assembleDefinition() };
+      const body = { object_id: editor.objectId, definition: assembleDefinition() };
       if (editor.parent) {
         body.mode = editor.mode || 'inherit';
         body.parent_object_id = editor.parent.object_id;
@@ -2311,11 +2417,12 @@
       }
     } catch (err) {
       renderProblem(err);
+      $('problem')?.scrollIntoView({block:'nearest'});
       return;
     }
     await loadAll();
     closeDrawer();
-    showNotice('已保存草稿 · ' + def.name);
+    showNotice('已保存草稿 · ' + def.name + (res.validation?.sample_check?.warning ? ' · ⚠ '+res.validation.sample_check.warning : ''));
     openDetail(res.object.id);
   }
 
@@ -2325,10 +2432,11 @@
     try {
       [impact, v] = await Promise.all([
         api('/objects/' + encodeURIComponent(id) + '/impact?action=publish'),
-        api('/objects/validate', { method: 'POST', body: { definition: detailData.definition, for_publish: true } })
+        api('/objects/validate', { method: 'POST', body: { object_id: id, definition: detailData.definition, for_publish: true } })
       ]);
     } catch (e) { showAlert(e); return; }
-    const blocked = v && v.block_count > 0;
+    v = v.validation;
+    const blocked = !v.ok;
     const children = impact.children || [];
     let html = '<div id="confirmPath"></div>';
     html += '<section class="box"><h3 style="margin:0 0 8px">发布前校验</h3>' + renderValidation(v) + '</section>';
@@ -2343,18 +2451,19 @@
     html += '<p class="muted-list">' + esc((impact.downstream && impact.downstream.message) || '未接引用服务：业务对象尚未接入（阶段三），无法判断下游业务引用影响。') + '</p>';
     (impact.notes || []).forEach((n) => { html += '<p class="muted-list">· ' + esc(n) + '</p>'; });
     html += '</section>';
-    html += '<div class="bar"><button type="button" id="pubCancel">取消</button>' +
+    html += '<div class="bar"><button type="button" id="pubCancel">取消</button><button type="button" id="pubEdit">编辑</button>' +
       '<button type="button" class="primary" id="pubConfirm" ' + (blocked ? 'disabled' : '') + '>确认发布</button></div>' +
       '<div id="pubProblem" role="status"></div>';
     panel('确认发布 · ' + detailData.object.name, html);
     $('confirmPath').innerHTML = lineagePathHtml(detailData);
     $('pubCancel').onclick = closeDrawer;
+    $('pubEdit').onclick = () => openEditor(id);
     $('pubConfirm').onclick = async () => {
       try {
         const res = await api('/objects/' + encodeURIComponent(id) + '/publish', { method: 'POST', body: {} });
         await loadAll();
         closeDrawer();
-        showNotice('已发布 · ' + res.object.name);
+        showNotice('已发布 · ' + res.object.name + (res.validation?.sample_check?.warning ? ' · ⚠ '+res.validation.sample_check.warning : ''));
         openDetail(res.object.id);
       } catch (err) {
         const pb = $('pubProblem');
@@ -2654,6 +2763,14 @@
   const target9=new URLSearchParams(location.search).get('maintain')
   window.changed9=()=>!!editor && $('drawer').open
   if(target9&&window!==top)document.body.classList.add('embedded9')
-  loadAll().then(()=>{if(target9)openDetail(target9,0)})
- 
+  loadAll().then(async()=>{
+    if(!target9)return
+    const version=new URLSearchParams(location.search).get('knowledgeVersion')
+    if(!version||!/^\d+$/.test(version))return openDetail(target9,0)
+    await openDetail(target9,3)
+    const button=document.querySelector('[data-replay="'+version+'"]')
+    if(button){button.closest('details').open=true;button.click()}
+    else BrainDialog.notice('未找到锁定版本，请在知识库核对引用。')
+  })
+
 })();

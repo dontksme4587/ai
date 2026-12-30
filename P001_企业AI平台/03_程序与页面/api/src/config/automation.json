@@ -1,0 +1,83 @@
+{
+  "timezone": "Asia/Shanghai",
+  "tick_seconds": 10,
+  "workers": 4,
+  "grace_seconds": 120,
+  "queue_limit": 100,
+  "queue_timeout": 1800,
+  "batch": 20,
+  "write_limit": 100,
+  "event_poll_seconds": 60,
+  "standby_seconds": 5,
+  "recovery_seconds": 604800,
+  "max_attempts": 3,
+  "retry_seconds": 60,
+  "retryable": ["BUSY", "RATE_LIMIT", "TEMP_UNAVAILABLE", "CONNECT_REFUSED"],
+  "preview_count": 5,
+  "window_days": 31,
+  "scan_limit": 2048,
+  "rate_per_minute": 30,
+  "recovery_parallel": 1,
+  "stop_windows": [],
+  "calendar_default": "",
+  "priorities": [
+    "high",
+    "normal",
+    "low"
+  ],
+  "triggers": [
+    "manual",
+    "once",
+    "interval",
+    "daily",
+    "weekly",
+    "monthly",
+    "workday",
+    "cron",
+    "event",
+    "condition",
+    "api"
+  ],
+  "policies": [
+    "queue",
+    "skip",
+    "latest",
+    "merge",
+    "parallel"
+  ],
+  "recoveries": [
+    "review",
+    "skip",
+    "latest",
+    "each"
+  ],
+  "delays": [
+    "fixed",
+    "linear",
+    "exponential"
+  ],
+  "说明": {
+    "timezone": "默认业务时区，建议按企业所在地区",
+    "tick_seconds": "巡检频率，建议10秒",
+    "workers": "本机同时运行上限，建议4",
+    "grace_seconds": "迟到宽限，建议120秒",
+    "queue_limit": "单任务排队上限，建议100",
+    "queue_timeout": "排队超时秒数，建议1800",
+    "write_limit": "单批业务引用上限，建议100条",
+    "event_poll_seconds": "事件源轮询间隔，建议60秒",
+    "standby_seconds": "本机备用进程等待间隔，建议5秒",
+    "batch": "单批操作上限，建议20",
+    "recovery_seconds": "补跑期限，建议7天",
+    "max_attempts": "含首次的尝试上限，建议3",
+    "retry_seconds": "基础重试间隔，建议60秒",
+    "retryable": "可安全重试的只读错误码，建议只允许繁忙、限流、临时不可用和连接被拒绝",
+    "preview_count": "预览次数，建议5",
+    "window_days": "单次预览天数，建议31",
+    "scan_limit": "每次巡检每触发器最多处理期数，建议2048",
+    "rate_per_minute": "每任务每分钟接口请求与补跑上限，建议30",
+    "recovery_parallel": "同时补跑数量，建议1",
+    "stop_windows": "平台停机起止时间戳数组，平时留空",
+    "calendar_default": "新任务默认日历编号，不自动限定工作日",
+    "字典": "优先级、触发类型、冲突、补跑及重试选项与执行器对应，不单独改名"
+  }
+}

@@ -74,15 +74,16 @@ class Engine:
 
     def capabilities(self) -> dict:
         return {"phase": "阶段二", "api_version": "api-v2", "ingest_api": "api-v1",
-                "available": ["本机文件接入", "多工作表 XLSX", "独立 CSV", "工作表与标题行选择",
+                "available": ["SAP 连接保存、来源业务域、源表引入与手动同步", "本机文件接入", "多工作表 XLSX", "独立 CSV", "工作表与标题行选择",
                                "自动解析与字段映射", "人工修正字段", "单表/批量启用与停用",
                                "手动同步/重新选取文件", "新旧版本保留与历史回放", "新会话从服务端回读",
-                               "数据对象管理（同源多表、草稿/发布/停用、继承/复制派生、版本历史）"],
-                "not_implemented": ["业务对象管理（阶段三）",
-                                    "其他五类来源（数据库与数据仓库/企业业务系统/API 与消息流/协同文档与知识库/网页与其他）",
+                               "数据对象管理（同源多表、草稿/发布/停用、继承/复制派生、版本历史）",
+                              "业务对象管理（映射、发布、停用）", "指标与业务模型管理",
+                              "图谱浏览与管理", "已发布图谱库存查询（本地规则、直接求和）"],
+                "not_implemented": ["其他来源（数据库与数据仓库/除 SAP 外的企业业务系统/API 与消息流/协同文档与知识库/网页与其他）",
                                     "定时调度（仅手动同步）", "AI 大模型建议（仅规则交互）",
-                                    "读取范围筛选（仅全量）", "引用影响分析（未接引用服务）",
-                                    "正式发布与下游业务消费", "删除来源/对象"]}
+                                    "本机文件范围筛选", "引用影响分析（未接引用服务）",
+                                    "跨模块下游业务消费", "删除来源/对象"]}
 
     # ------------------------------------------------------------ 预览
     def preview(self, body: dict) -> dict:
@@ -143,13 +144,13 @@ class Engine:
                 "data_rows": len(body_rows), "valid_rows_estimate": estimate, "warnings": []}
 
     # ------------------------------------------------------------ 创建来源
-    def create_source(self, body: dict) -> dict:
+    def create_source(self, body: dict, *, sap_scope=None, sap_config=None, sap_source_id=None, sap_selection=None) -> dict:
         name = str(body.get("name") or "").strip()
         if not name:
             raise ApiError(400, "BAD_REQUEST", "来源名称不能为空")
         kind = body.get("kind")
-        if kind != "本机文件":
-            raise ApiError(400, "KIND_NOT_SUPPORTED", "本批仅支持「本机文件」来源")
+        if kind != ("SAP" if sap_scope else "本机文件"):
+            raise ApiError(400, "KIND_NOT_SUPPORTED", "请使用来源对应的接入入口")
         tables = body.get("tables") or []
         if not isinstance(tables, list) or not tables:
             raise ApiError(400, "BAD_REQUEST", "至少选择一张源表")
@@ -195,9 +196,10 @@ class Engine:
             parsed.append({"table_req": t, "pr": pr, "header": header, "body": body_rows,
                            "mapping": mapping, "res": res, "counts": counts, "header_row": hr})
 
-        sid = new_id("s")
+        sid = sap_source_id or new_id("s")
         now = now_str()
-        self.store.insert_source({"id": sid, "name": name, "kind": kind,
+        if not sap_source_id:
+            self.store.insert_source({"id": sid, "name": name, "kind": kind,
                                   "description": str(body.get("description") or ""),
                                   "created_at": now, "updated_at": now})
 
@@ -227,14 +229,17 @@ class Engine:
             req = p["table_req"]
             table_name = req.get("table_name") or p["pr"]["sheet_name"] or Path(up["file_name"]).stem
             origin = f"{up['file_name']} / {p['pr']['sheet_name'] or Path(up['file_name']).stem}"
+            if sap_scope:
+                origin = (f"SAP {sap_config['sid']} / {sap_config['client']} / {table_name}"
+                          f" · {sap_config['ashost']} · 实例 {sap_config['sysnr']}")
             self.store.insert_table({
                 "id": tid, "source_id": sid, "table_name": table_name, "origin": origin,
                 "file_name": up["file_name"], "file_format": up["fmt"],
                 "sheet_name": p["pr"]["sheet_name"], "sheet_index": v["sheet_index"],
-                "header_row": p["header_row"], "enabled": 0, "mapping": p["mapping"],
+                "sap_selection": sap_selection, "header_row": p["header_row"], "enabled": 0, "mapping": p["mapping"],
                 "mapping_version": "m1", "mapping_status": mapping_status_of(p["mapping"]),
                 "current_version": label, "pending_version": None,
-                "range_mode": "全量", "sync_mode": "手动", "created_at": now,
+                "range_mode": sap_scope or "全量", "sync_mode": "手动", "created_at": now,
                 "updated_at": now, "last_sync_at": None})
             self._save_blob(up)
             self._save_rows(tid, label, header, p["mapping"], p["res"])
@@ -325,7 +330,7 @@ class Engine:
         size = 0
         if version:
             f = blob / f"{version['raw_sha256']}{Path(version['file_name']).suffix.lower()}"
-            if f.exists():
+            if f.is_file():
                 size = f.stat().st_size
         detail = {"table": self._summary(t, src["name"] if src else ""),
                    "source": {"id": t["source_id"], "name": src["name"] if src else "",
@@ -410,6 +415,13 @@ class Engine:
             {"key": "output", "title": "输出解析结果", "status": "warn" if warn else "done",
              "basis": out_basis},
         ]
+        if self.store.get_source(t['source_id'])['kind'] == 'SAP':
+            steps[0]['basis'] = t['origin'] + ' · RFC 字段定义'
+            steps[1]['basis'] = t['origin']
+            steps[2]['basis'] = f"已选 {len(cols)} 列：" + ", ".join(cols)
+            steps[3]['basis'] = t['range_mode']
+            if t['file_format']=='sap_metadata':
+                steps[-1]['basis']='仅保存字段配置，不读取业务记录。'
         return {"steps": steps,
                 "truth_note": "以上依据来自服务端真实解析与 SQLite 记录；未接模型、未接引用服务。"}
 
@@ -417,7 +429,7 @@ class Engine:
         if not version:
             return 0
         f = self.data_dir / "blobs" / f"{version['raw_sha256']}{Path(version['file_name']).suffix.lower()}"
-        return f.stat().st_size if f.exists() else 0
+        return f.stat().st_size if f.is_file() else 0
 
     # ------------------------------------------------------------ 映射保存
     def put_mapping(self, tid: str, body: dict) -> dict:
@@ -463,7 +475,7 @@ class Engine:
         if not t.get("pending_version") and cur and cur["status"] == "usable":
             suffix = Path(cur["file_name"]).suffix.lower()
             blob = self.data_dir / "blobs" / f"{cur['raw_sha256']}{suffix}"
-            if blob.exists():
+            if blob.is_file():
                 raw = blob.read_bytes()
                 up0 = {"raw": raw, "ext": suffix, "fmt": "xlsx" if suffix == ".xlsx" else "csv"}
                 try:
@@ -602,6 +614,9 @@ class Engine:
         if t["mapping_status"] != "complete":
             raise ApiError(409, "MAPPING_PENDING", "映射有待确认字段，请先确认字段")
 
+        src = self.store.get_source(t['source_id'])
+        if src['kind'] == 'SAP':
+            raise ApiError(409,'SAP_METADATA','SAP 仅配置字段，不同步业务记录。')
         up = self._parse_upload(body)
         header_row = body.get("header_row") or t["header_row"]
         if up["fmt"] == "xlsx":
@@ -858,3 +873,4 @@ class Engine:
     def _first_alerts() -> dict:
         return {"added": [], "removed": [], "renamed": [], "order_change": False,
                 "header_row_change": None, "blocking": False}
+

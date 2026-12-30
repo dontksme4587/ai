@@ -1,0 +1,13 @@
+{
+  "schema": "engine.v1",
+  "engineOrder": ["data", "metric", "graph", "analysis", "strategy"],
+  "timeoutMs": 60000,
+  "maxTimeoutMs": 300000,
+  "maxAttempts": 3,
+  "description": {
+    "engineOrder": "五引擎的标准依赖顺序",
+    "timeoutMs": "单次任务默认时限，建议 60000 毫秒",
+    "maxTimeoutMs": "允许的最长等待，建议 300000 毫秒",
+    "maxAttempts": "包含首次执行的最多尝试次数，建议 3 次"
+  }
+}

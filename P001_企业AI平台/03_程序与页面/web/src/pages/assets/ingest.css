@@ -107,6 +107,10 @@ details p{padding:8px 0 0 24px;color:#60718c}
 #side .primary:hover{color:white;background:#174bbb}
 #side nav{display:grid;gap:7px;min-width:0}
 #side .source{display:flex;align-items:center;gap:9px;padding:11px 9px;margin:0;min-width:0;border-radius:13px;transition:transform .16s,box-shadow .16s,background .16s}
+#side .source-row{position:relative;display:flex;align-items:center;gap:6px;min-width:0}
+#side .source-row>.source{flex:1;min-width:0;padding-right:72px}
+#side .source-edit{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:auto;padding:4px 8px;margin:0;background:#fff;color:#245fd3;border:1px solid #cbdcf5;border-radius:7px;z-index:2;white-space:nowrap}
+#side .source-edit:hover{background:#eef5ff;border-color:#8db3ed}
 #side .source:hover{background:#f6f9fe;border-color:#e7edf6;box-shadow:0 3px 7px #183f770c;transform:translateY(-1px)}
 #side .source.sel{background:linear-gradient(115deg,#e7f0ff,#f3f8ff);border-color:#abc8ff;box-shadow:inset 0 1px #ffffffaa,0 2px 5px #1843800e}
 #side .icon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--bg);color:var(--ink)}
@@ -226,3 +230,12 @@ details p{padding:8px 0 0 24px;color:#60718c}
   .site-header{gap:6px}
   .platform-menu{grid-template-columns:1fr}
 }
+/* 源表删除与配置表辅助样式 */
+.danger{color:#b42318!important;border-color:#f2b8b5!important}
+button.danger{background:#fff5f4!important}
+.nav-title{font-size:13px;color:#7b8aa3;margin:12px 12px 6px;font-weight:600}
+.config-table73{border:1px solid #e1e8f2;border-radius:10px;overflow:hidden}
+.config-head73,.config-table73 .item72{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(280px,1.5fr) minmax(220px,1fr);gap:16px;align-items:center;padding:12px 16px}
+.config-head73{background:#f4f7fb;color:#65758d;font-size:13px}
+.config-table73 .item72{border-top:1px solid #edf1f6}
+.config-table73 .item72 span{color:#5b6f89}

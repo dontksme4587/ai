@@ -1,0 +1,114 @@
+"""知识库的批次导入、反馈、适用性核对及显式 SAP 字典核验。"""
+import base64
+import io
+import csv
+import json
+import zipfile
+import xml.etree.ElementTree as ET
+from contextlib import closing
+from datetime import date
+import brain_config
+from engine import ApiError
+from reuse import file_reader
+import knowledge_support as ks
+from knowledge_support import require
+
+COLUMNS={'知识类型':'kind','标准名称':'preferred_name','技术名称':'technical_name','系统':'system_name','模块':'module','业务域':'domain','别名':'aliases','定义':'definition','依据':'evidence','产品版本':'product_version','生效日期':'valid_from','失效日期':'valid_to'}
+
+def grid(body):
+    try:
+        raw=base64.b64decode(body.get('file',''),validate=True)
+        if raw.startswith(b'PK'):
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                require(sum(i.file_size for i in z.infolist())<=brain_config.number('knowledge','max_unpacked_bytes'),'工作簿解压后超限，请拆分。')
+                require(len(file_reader.list_xlsx_sheets(raw))==1,'请仅保留一个可见的目录页签。')
+                for path in z.namelist():
+                    require(not path.endswith('vbaProject.bin'),'不支持含宏的文件。')
+                    if path=='xl/workbook.xml' or path.startswith('xl/worksheets/') and path.endswith('.xml'):
+                        for el in ET.fromstring(z.read(path)).iter():
+                            require(el.get('hidden','0') not in ('1','true') and el.get('state','visible') not in ('hidden','veryHidden') and el.tag.split('}')[-1]!='f','检测到隐藏内容或公式，请移除后再导入。')
+                            if el.tag.endswith('}c'):
+                                require(file_reader._col_index(el.get('r','A1'))<len(COLUMNS),'请仅保留模板列。')
+            rows=file_reader.read_xlsx_grid(raw,0)['grid']
+        else:
+            text,_=file_reader.detect_decode(raw)
+            rows=list(csv.reader(io.StringIO(text)))
+        require(len(rows)>1,'请按模板填写至少一条知识。')
+        header=[str(s).strip().lstrip('\ufeff') for s in rows[0]]
+        require(set(header)<=COLUMNS.keys() and len(set(header))==len(header) and {'知识类型','标准名称','定义','依据'}<=set(header),'请使用模板列名，不能添加交易字段、重复列或空列。')
+        return header,rows[1:]
+    except ApiError:raise
+    except (ValueError,TypeError,KeyError,IndexError,ET.ParseError,csv.Error,zipfile.BadZipFile,file_reader.FileReadError) as exc:
+        raise ApiError(422,'IMPORT_FORMAT','请使用有效的 CSV 或单页 XLSX 目录模板。') from exc
+
+def identity(p):
+    return tuple(p[k].casefold() for k in ('kind','system_name','product_version','domain'))+((p['technical_name'] or p['preferred_name']).casefold(),)
+
+def batch(engine,body):
+    from guided import digest
+    header,rows=grid(body)
+    require(len(rows)<=brain_config.number('knowledge','max_import_rows'),'导入行数超限，请拆分。')
+    batch_id=digest([header,rows])
+    selected=body.get('selected',[])
+    require(isinstance(selected,list) and (not selected or body.get('batch')==batch_id),'文件已变化，请重新预检。')
+    kinds={v:k for k,v in ks.KINDS.items()}
+    output=[]
+    with engine._lock:
+        exists={identity(e):e for e in engine.list_entries()+ks.published_entries(engine)}
+        for n,row in enumerate(rows,2):
+            if not any(row):continue
+            result=dict(line=n)
+            output.append(result)
+            try:
+                require(len(row)<=len(header),'存在未声明的列。')
+                item={COLUMNS[h]:str(x or '').strip() for h,x in zip(header,row)}
+                require(not any(x.startswith(('=','@','+','-')) for x in item.values()),'疑似公式，请移除后重新导入。')
+                require(item.get('kind') and item.get('definition') and item.get('evidence'),'缺少类型、定义或依据。')
+                item['kind']=kinds.get(item['kind'],item['kind'])
+                item['origin']='导入'
+                p=engine._entry_payload(item)
+                ks.check_entry(p)
+                if p['kind'] in ('sap_table','sap_field'): require(p['technical_name'] and p['system_name'],'请补全技术名和适用系统。')
+                key=identity(p)
+                old=exists.get(key)
+                result.update(name=p['preferred_name'],technical=p['technical_name'],definition=p['definition'],evidence=p['evidence'][0]['text'])
+                if old:
+                    result.update(status='重复，已跳过' if all(old[k]==p[k] for k in p if k!='origin') else '同标识内容不同，请核对后修订',existing=old.get('id'),previous=old['definition'])
+                    continue
+                exists[key]=p
+                result.update(status='可导入',ready=True)
+                if n in selected:
+                    saved=engine.save_entry(p)
+                    result.update(status='已存草稿',ready=False,id=saved['id'],version=saved['version_no'])
+            except ApiError as e:result['status']=e.message
+        if selected:
+            with closing(engine._conn()) as db,db:
+                engine._audit(db,'batch',batch_id,0,'import',[[x['line'],x.get('id'),x.get('version'),x['status']] for x in output])
+    return dict(batch=batch_id,rows=output)
+
+def run(h,action,body):
+    engine=h.knowledge
+    require(isinstance(body,dict),'请检查提交内容。')
+    if action=='import':return batch(engine,body)
+    if action=='verify':
+        import guided
+        require(body.get('confirmed') is True and body.get('source') and body.get('name'),'请确认目标系统与技术表名。')
+        info=guided.metadata(h,body)
+        with closing(engine._conn()) as db,db:
+            info['trace']=engine._audit(db,'source',body['source'],0,'verify',dict(table=body['name'],fields=len(info['fields']),keys=info['keys']))
+        return info
+    e=engine.get_entry(body.get('id',''))
+    version=str(body.get('version',''))
+    require(version.isdigit(),'请指定知识版本。')
+    e=engine.get_entry(e['id'],version)
+    if action=='feedback':
+        note=str(body.get('note','')).strip()
+        ks.precheck(note)
+        require(note,'请填写反馈。')
+        with closing(engine._conn()) as db,db:
+            return dict(trace=engine._audit(db,'entry',e['id'],version,'feedback',dict(note=note)))
+    require(e['state']==ks.ACTIVE and ks.valid(e,date.today().isoformat()),'该版本当前未生效。')
+    for k in ('system_name','product_version'):
+        require(not e[k] or body.get(k)==e[k],'请核对适用系统和产品版本。')
+    return dict(entry=e,verified=False,status='适用范围匹配，源字典待核验' if e['kind'].startswith('sap_') else '适用范围匹配')
+

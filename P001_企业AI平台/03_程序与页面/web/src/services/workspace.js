@@ -1,13 +1,13 @@
-// Contract v1. Pending operations stay closed even if a legacy server is running.
+// Workspace reads and versioned coordination requests.
 // name: [method, path, response collection, live]
 export const operations = {
   home: ['GET', '/_ui/services/home.json', null, true],
   definitions: ['GET', '/_ui/services/standard-flows.v1.json', null, true],
   sources: ['GET', '/api/v1/sources', 'sources', true],
-  strategies: ['GET', '/api/strategy/versions', 'items', false],
-  flows: ['GET', '/api/flows', 'items', false],
-  tasks: ['GET', '/api/automation/tasks', 'items', false],
-  capabilities: ['GET', '/api/capabilities', 'items', false]
+  strategies: ['GET', '/api/strategy/versions', 'items', true],
+  flows: ['GET', '/api/flows', 'items', true],
+  tasks: ['GET', '/api/automation/tasks', 'items', true],
+  capabilities: ['GET', '/api/capabilities', 'items', true]
 }
 const fields = {
   home: ['id','title','hint'], definitions: ['title','description'],
@@ -15,7 +15,7 @@ const fields = {
   flows: ['flow_id','status'], tasks: ['task_id','status'],
   capabilities: ['capability_id','status']
 }
-// Commands only validate request/receipt contracts. No live writes in this stage.
+// Live requests keep the server receipt. Mock handlers remain isolated.
 export const commands = {
   infer: ['/api/strategy/runs', ['strategy_id','revision_no','metric_results']],
   trial: ['/api/flows/trials', ['flow_id','version']],
@@ -63,6 +63,10 @@ export function createWorkspace({mock=false,handler}={}) {
   async function load(name, input) {
     const command = Object.hasOwn(commands,name)
     const [method,path,key,live] = command ? ['POST',commands[name][0],null,false] : operations[name]
+    if(!mock && command){
+      if(name!=='infer'||input?.strategy_id)validateCommand(name,input)
+      return coordination(path,input)
+    }
     if (!mock && !live) fail(501,'NOT_CONNECTED')
     if (command) validateCommand(name,input)
     let response
@@ -84,3 +88,19 @@ export function createWorkspace({mock=false,handler}={}) {
   return Object.freeze({mock,...Object.fromEntries(Object.keys({...operations,...commands}).map(k=>[k,input=>load(k,input)]))})
 }
 export const workspace = createWorkspace()
+
+
+export async function coordination(path,input,signal){
+ const opts={cache:'no-store',signal}
+ if(input){
+  opts.method='POST'
+  opts.headers={'Content-Type':'application/json'}
+  opts.body=JSON.stringify({operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID(),...input})
+ }
+ let response
+ try{response=await fetch(path,opts)}
+ catch{throw Error('服务连接中断，请先刷新核对回执，避免重复执行。')}
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error?.message||'请求失败')
+ return result
+}

@@ -1,0 +1,199 @@
+from pathlib import Path
+import sys,unittest,tempfile,time
+from types import SimpleNamespace
+from datetime import datetime
+base=Path(__file__).resolve().parents[1]/'src/modules'
+sys.path[:0]=[str(base),str(base/'brain')]
+from engine import ApiError
+import time_calendar as cal
+import automation as a
+import coordination as co
+
+def ts(s):
+    return int(datetime.fromisoformat(s+'+08:00').timestamp())
+
+class Auto(unittest.TestCase):
+    def setUp(self):
+        d=tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.h=SimpleNamespace(engine=SimpleNamespace(data_dir=Path(d.name)))
+        a.init(self.h)
+        self.n=0
+    def act(self,action,**b):
+        self.n+=1
+        return a.handle(self.h,dict(dict(action=action,operation_id='req'+str(self.n),confirmed=True,reason='核对目录'),**b))
+    def test_calendar(self):
+        c=dict(id='work',name='工作日',zone='Asia/Shanghai',start='2026-01-01',end='2027-01-01',weekdays=[1,2,3,4,5],exceptions={'2026-01-31':True})
+        self.act('calendar',calendar=c)
+        with self.assertRaises(ApiError): self.act('calendar',calendar=c)
+        trigger=dict(kind='monthly',at='09:00',month_day='-1w',calendar='work')
+        days=list(cal.series(trigger,ts('2026-01-01'),ts('2026-02-01'),self.act('read')['calendars']))
+        self.assertEqual([x['at'] for x in days if not x.get('problem')],[ts('2026-01-31T09:00')])
+        self.assertTrue(cal.evaluate(trigger,ts('2027-01-01'),[])['problem'])
+
+
+    def make(self,**kwargs):
+        task=self.act('task',**dict(dict(name='核对方式',target={'kind':'catalog'},inputs={'methods':['D04.RFC','D07.FILE']},triggers=[{'kind':'manual'}]),**kwargs))
+        return self.act('enable',**task)
+    def test_real_registry(self):
+        task=self.make()
+        p=dict(task,key='0',operation_id='once_id')
+        j=self.act('run',**p)
+        self.assertTrue(self.act('run',**p)['replayed'])
+        with self.assertRaises(ApiError):self.act('run',force=True,**p)
+        a.tick(self.h)
+        x=self.act('read')['jobs'][0]
+        self.assertEqual(x['state'],'completed',x)
+        self.assertEqual(len(x['items']),2)
+        self.assertFalse(self.act('batch',command='retry',ids=[j['id']])['results'][0]['allowed'])
+    def test_adjust_and_pause(self):
+        first=int(time.time())+900
+        t=self.make(triggers=[dict(kind='once',first=first)])
+        body=dict(t,key='0',origin=first,at=first+60)
+        p=self.act('preview',**body)
+        self.act('adjust',signature=p['signature'],**body)
+        with self.assertRaises(ApiError):self.act('adjust',signature=p['signature'],**body)
+        with co.ledger(self.h) as db:
+            a.scan(db,first)
+            self.assertEqual(len(a.jobs(db)),1)
+            self.assertEqual(a.jobs(db)[0]['state'],'waiting')
+        self.act('pause',**t)
+        with co.ledger(self.h) as db:
+            a.refresh_queue(db,first+60)
+            self.assertIsNone(a.claim(db,first+60))
+    def test_node(self):
+        p=self.act('template',name='目录核对',public=True,target=dict(kind='catalog'),inputs=dict(methods=['D04.RFC']))
+        f=self.act('node',name='目录检查流程',template=p)
+        args=dict(f,flow_run_id='r1',step_id='s1',shard_id='1',round_no='1')
+        self.act('node_run',**args)
+        self.act('node_run',**args)
+        a.tick(self.h)
+        r=self.act('read')
+        self.assertEqual(len(r['jobs']),1)
+        self.assertEqual(r['jobs'][0]['state'],'completed',r['jobs'][0])
+        self.assertFalse(r['tasks'])
+        with co.ledger(self.h) as db:
+            receipt=co.receipts(db)[0]
+            self.assertEqual((receipt['trace_id'],receipt['job_id'],receipt['status']),('r1',r['jobs'][0]['id'],'completed'))
+        with self.assertRaises(ApiError):self.act('archive',**p)
+
+    def test_pause_recovery(self):
+        stamp=a.now()
+        s=stamp-600
+        t=self.make(start=s,triggers=[dict(kind='once',first=s+30)],current=True)
+        self.act('pause',**t)
+        with co.ledger(self.h) as db:
+            a.put(db,'pause_info',t['id'],dict(at=s))
+            a.put(db,'time_cursor',t['id']+'.1.0',dict(next=s,resume=0))
+        gaps=self.act('resume_preview',**t)['gaps']
+        self.assertEqual(len(gaps),1)
+        self.act('enable',recover_ids=[gaps[0]['id']],**t)
+        a.tick(self.h)
+        j=self.act('read')['jobs'][0]
+        self.assertTrue(j['recovery'])
+        self.assertEqual(j['state'],'completed')
+    def test_resource_fifo(self):
+        low=self.make(resource='catalog',priority='low')
+        high=self.make(resource='catalog',priority='high')
+        self.act('run',key='0',**low)
+        self.act('run',key='0',**high)
+        with co.ledger(self.h) as db:
+            first=a.claim(db,a.now())
+            self.assertEqual(first[1]['id'],low['id'])
+            self.assertIsNone(a.claim(db,a.now()))
+    def test_bound_capability(self):
+        cc=a.cc
+        fields=dict(id='READ.METHODS',version=1)
+        cc._write(self.h,'capability.register',dict(name='取数目录读取',adapter='catalog',contract=cc.CATALOG,**fields))
+        for action in ('binding.create','capability.test'):
+            cc._write(self.h,action,dict(**fields,instance_id='platform'))
+        cc._write(self.h,'capability.publish',dict(**fields,confirmed=True))
+        t=self.make(target=dict(**fields,kind='capability',instance_id='platform'),inputs={})
+        self.act('run',key='0',**t)
+        a.tick(self.h)
+        j=self.act('read')['jobs'][0]
+        self.assertEqual(j['state'],'completed',j)
+        with co.ledger(self.h) as db:
+            call=cc.get(db,'call',j['attempts'][0]['operation_id'])
+            self.assertEqual(call['task_id'],t['id'])
+            self.assertTrue(call['snapshot']['output_digest'])
+        p=co.capability_flow(self.h,dict(action='derive',capability_id=fields['id'],name='读取目录流程',version=1,instance_id='platform'))
+        for action in ('validate','publish','enable'):co.capability_flow(self.h,dict(p,action=action))
+        t=self.make(target=dict(kind='cap_flow',id=p['id'],version=p['version']),inputs={})
+        self.act('run',key='0',**t)
+        a.tick(self.h)
+        job=self.act('read')['jobs'][0]
+        self.assertEqual((job['state'],job['business']),('accepted','completed'))
+        self.assertFalse(self.act('check',command='retry',ids=[job['id']])['results'][0]['allowed'])
+    def test_condition_and_unknown(self):
+        t=self.make(triggers=[dict(kind='condition',event='catalog',field='revision',op='ge',value=0)])
+        b=dict(t,key='0',event='catalog',fields={'revision':a.catalog(self.h.engine.data_dir)['revision']},action='trigger',operation_id='evt01')
+        with self.assertRaises(ApiError):a.handle(self.h,b)
+        a.handle(self.h,b,True)
+        self.assertTrue(a.handle(self.h,b,True)['replayed'])
+        with co.ledger(self.h) as db:
+            j,_=a.claim(db,a.now())
+            j['session']='previous'
+            a.move(db,j,'running')
+        a.init(self.h)
+        self.assertEqual(self.act('read')['jobs'][0]['state'],'unknown')
+        self.assertFalse(self.act('check',command='retry',ids=[j['id']])['results'][0]['allowed'])
+        self.act('batch',command='review',ids=[j['id']],evidence='平台本地无调用回执，隔离巡检在派发前停止',decision='cancelled')
+        self.assertEqual(self.act('read')['jobs'][0]['state'],'cancelled')
+    def test_merge_force_cancel(self):
+        t=self.make(policy='merge',allow_loss=True)
+        j=self.act('run',key='0',**t)
+        self.assertEqual(self.act('run',key='0',**t)['state'],'merged')
+        force=self.act('run',key='0',force=True,original=j['id'],**t)
+        self.assertEqual(force['state'],'queued')
+        with co.ledger(self.h) as db:
+            job,task=a.claim(db,a.now())
+            self.assertIsNone(a.claim(db,a.now()))
+        self.act('batch',command='cancel',ids=[job['id']])
+        self.assertIn('stopping',[x['state'] for x in self.act('read')['jobs']])
+        a.perform(self.h,job,task)
+        a.tick(self.h)
+        self.assertEqual({x['state'] for x in self.act('read')['jobs']},{'merged','completed','cancelled'})
+    def test_cron_and_recovery(self):
+        start=a.now()+60
+        rule=dict(kind='cron',cron='0 9 * * 1-5')
+        self.assertTrue(list(cal.series(rule,start,start+7*86400,[])))
+        t=self.make(triggers=[dict(kind='interval',seconds=300,first=start)],current=False)
+        with co.ledger(self.h) as db:
+            a.scan(db,start+600)
+            a.scan(db,start+600)
+            rows=a.jobs(db)
+            self.assertEqual(len(rows),3)
+            self.assertEqual([x['state'] for x in rows],['queued','missed','missed'])
+        result=self.act('batch',command='recover',ids=[rows[-1]['id']],use_current=True)
+        self.assertFalse(result['results'][0]['allowed'])
+    def test_task_versions_and_priorities(self):
+        low=self.make(priority='low')
+        self.act('run',key='0',**low)
+        high=self.make(priority='high')
+        self.act('run',key='0',**high)
+        with co.ledger(self.h) as db:
+            j,t=a.claim(db,a.now())
+            self.assertEqual(t['id'],high['id'])
+        self.act('pause',**low)
+        task=next(x for x in self.act('read')['tasks'] if x['id']==low['id'])
+        self.act('task',**dict(task,name='复查方式'))
+        read=self.act('read')
+        self.assertEqual(len(read['templates']),2)
+        self.assertEqual(len(read['versions']),3)
+        self.assertIn('cancelled',[x['state'] for x in read['jobs']])
+    def test_template_test(self):
+        p=self.act('template',name='目录核对',public=True,target=dict(kind='catalog'),inputs=dict(methods=['D04.RFC']))
+        self.act('template_test',**p)
+        a.tick(self.h)
+        result=self.act('read')
+        self.assertFalse(result['tasks'])
+        self.assertEqual(result['jobs'][0]['state'],'completed')
+    def test_schedule_shift(self):
+        for year in [2026,2027]:
+            self.act('calendar',calendar=dict(id='days',name='日历',zone='Asia/Shanghai',start=f'{year}-01-01',end=f'{year+1}-01-01',weekdays=[1,2,3,4,5],exceptions={'2026-12-31':False} if year==2026 else {}))
+        res=cal.evaluate(dict(kind='daily',calendar='days',work_only=True,shift=True),ts('2026-12-31T10:00'),self.act('read')['calendars'])
+        self.assertEqual(res['at'],ts('2027-01-01T10:00'))
+        self.assertEqual([x['version'] for x in res['basis']],[1,2])
+        
+if __name__=='__main__':unittest.main()

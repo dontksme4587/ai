@@ -1,0 +1,17 @@
+{
+  "mode": "interactive",
+  "planning": {
+    "commit_docs": false
+  },
+  "workflow": {
+    "auto_advance": false
+  },
+  "parallelization": {
+    "enabled": false
+  },
+  "git": {
+    "create_tag": false
+  },
+  "runtime": "codex",
+  "resolve_model_ids": "omit"
+}

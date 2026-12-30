@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS source(
   id TEXT PK, name TEXT, kind TEXT, description TEXT,
   created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS sap_selections(table_id TEXT PRIMARY KEY, selection TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS source_table(
   id TEXT PK, source_id TEXT, table_name TEXT, origin TEXT,
   file_name TEXT, file_format TEXT, sheet_name TEXT, sheet_index INTEGER,
@@ -109,6 +110,11 @@ class Store:
                     d[f] = json.loads(d[f])
                 except (json.JSONDecodeError, TypeError):
                     d[f] = None
+        if table == "source_table" and d.get("file_format") == "sap_metadata":
+            # Ignore legacy join-key guesses based on translated SAP descriptions.
+            for field in d.get("mapping") or []:
+                if not field.get("manual") and field.get("role") == "关联键":
+                    field["role"] = "普通属性"
         return d
 
     # ---------------------------------------------------------- source
@@ -143,25 +149,77 @@ class Store:
             finally:
                 c.close()
 
+    def update_source(self, sid, fields):
+        allowed = {'name','kind','description','updated_at'}
+        values = {k:v for k,v in fields.items() if k in allowed}
+        if not values:
+            return self.get_source(sid)
+        values['updated_at'] = fields.get('updated_at') or values.get('updated_at')
+        with self._lock:
+            c=self._conn()
+            try:
+                if not c.execute("SELECT 1 FROM source WHERE id=?",(sid,)).fetchone():
+                    return None
+                c.execute("UPDATE source SET "+','.join(f"{k}=?" for k in values)+" WHERE id=?",tuple(values.values())+(sid,))
+                c.commit()
+            finally: c.close()
+        return self.get_source(sid)
+
     # ---------------------------------------------------------- table
     def insert_table(self, t: dict):
-        mapping = json.dumps(t["mapping"], ensure_ascii=False)
         with self._lock:
             c = self._conn()
             try:
-                c.execute(
-                    "INSERT INTO source_table(id,source_id,table_name,origin,file_name,"
-                    "file_format,sheet_name,sheet_index,header_row,enabled,mapping,"
-                    "mapping_version,mapping_status,current_version,pending_version,"
-                    "range_mode,sync_mode,created_at,updated_at,last_sync_at) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (t["id"], t["source_id"], t["table_name"], t["origin"], t["file_name"],
-                     t["file_format"], t["sheet_name"], t["sheet_index"], t["header_row"],
-                     int(t["enabled"]), mapping, t["mapping_version"], t["mapping_status"],
-                     t.get("current_version"), t.get("pending_version"),
-                     t.get("range_mode", "全量"), t.get("sync_mode", "手动"),
-                     t["created_at"], t["updated_at"], t.get("last_sync_at")))
+                self._insert_table(c, t)
                 c.commit()
+            finally:
+                c.close()
+
+    def _insert_table(self, c, t):
+        mapping = json.dumps(t["mapping"], ensure_ascii=False)
+        c.execute(
+            "INSERT INTO source_table(id,source_id,table_name,origin,file_name,"
+            "file_format,sheet_name,sheet_index,header_row,enabled,mapping,"
+            "mapping_version,mapping_status,current_version,pending_version,"
+            "range_mode,sync_mode,created_at,updated_at,last_sync_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (t["id"], t["source_id"], t["table_name"], t["origin"], t["file_name"],
+             t["file_format"], t["sheet_name"], t["sheet_index"], t["header_row"],
+             int(t["enabled"]), mapping, t["mapping_version"], t["mapping_status"],
+             t.get("current_version"), t.get("pending_version"),
+             t.get("range_mode", "全量"), t.get("sync_mode", "手动"),
+             t["created_at"], t["updated_at"], t.get("last_sync_at")))
+        if t.get('sap_selection'):
+            c.execute("INSERT INTO sap_selections VALUES(?,?)",(t["id"],json.dumps(t["sap_selection"])))
+
+    def register_metadata(self, table, version):
+        with self._lock:
+            c = self._conn()
+            try:
+                c.execute("BEGIN IMMEDIATE")
+                self._insert_table(c, table)
+                self._insert_version(c, version)
+                c.commit()
+            finally:
+                c.close()
+
+    def update_sap_selections(self, source_id, connection):
+        with self._lock:
+            c=self._conn()
+            try:
+                rows=c.execute("SELECT t.id,s.selection FROM source_table t JOIN sap_selections s ON s.table_id=t.id WHERE t.source_id=?",(source_id,)).fetchall()
+                for row in rows:
+                    value=json.loads(row[1]);value['connection']=connection
+                    c.execute("UPDATE sap_selections SET selection=? WHERE table_id=?",(json.dumps(value,ensure_ascii=False),row[0]))
+                c.commit()
+            finally:c.close()
+
+    def sap_selection(self, tid):
+        with self._lock:
+            c = self._conn()
+            try:
+                row = c.execute("SELECT selection FROM sap_selections WHERE table_id=?",(tid,)).fetchone()
+                return json.loads(row[0]) if row else None
             finally:
                 c.close()
 
@@ -206,27 +264,30 @@ class Store:
 
     # ---------------------------------------------------------- version
     def insert_version(self, v: dict):
-        cols = json.dumps(v["columns"], ensure_ascii=False)
-        snapshot = json.dumps(v["mapping_snapshot"], ensure_ascii=False)
-        alerts = json.dumps(v["alerts"], ensure_ascii=False)
         with self._lock:
             c = self._conn()
             try:
-                c.execute(
-                    "INSERT INTO table_version(id,table_id,version_no,version_label,status,"
-                    "raw_sha256,structure_sha256,content_sha256,file_name,sheet_name,"
-                    "sheet_index,header_row,columns,mapping_version,mapping_snapshot,"
-                    "total_rows,valid_rows,bad_rows,duplicate_rows,conflict_rows,"
-                    "alerts,rows_path,created_at,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (v["id"], v["table_id"], v["version_no"], v["version_label"], v["status"],
-                     v["raw_sha256"], v["structure_sha256"], v["content_sha256"],
-                     v["file_name"], v["sheet_name"], v["sheet_index"], v["header_row"],
-                     cols, v["mapping_version"], snapshot, v["total_rows"], v["valid_rows"],
-                     v["bad_rows"], v["duplicate_rows"], v["conflict_rows"], alerts,
-                     v["rows_path"], v["created_at"], v.get("note", "")))
+                self._insert_version(c, v)
                 c.commit()
             finally:
                 c.close()
+
+    def _insert_version(self, c, v):
+        cols = json.dumps(v["columns"], ensure_ascii=False)
+        snapshot = json.dumps(v["mapping_snapshot"], ensure_ascii=False)
+        alerts = json.dumps(v["alerts"], ensure_ascii=False)
+        c.execute(
+            "INSERT INTO table_version(id,table_id,version_no,version_label,status,"
+            "raw_sha256,structure_sha256,content_sha256,file_name,sheet_name,"
+            "sheet_index,header_row,columns,mapping_version,mapping_snapshot,"
+            "total_rows,valid_rows,bad_rows,duplicate_rows,conflict_rows,"
+            "alerts,rows_path,created_at,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (v["id"], v["table_id"], v["version_no"], v["version_label"], v["status"],
+             v["raw_sha256"], v["structure_sha256"], v["content_sha256"],
+             v["file_name"], v["sheet_name"], v["sheet_index"], v["header_row"],
+             cols, v["mapping_version"], snapshot, v["total_rows"], v["valid_rows"],
+             v["bad_rows"], v["duplicate_rows"], v["conflict_rows"], alerts,
+             v["rows_path"], v["created_at"], v.get("note", "")))
 
     def get_version(self, table_id: str, version_label: str):
         with self._lock:
@@ -572,3 +633,4 @@ class Store:
                 c.commit()
             finally:
                 c.close()
+

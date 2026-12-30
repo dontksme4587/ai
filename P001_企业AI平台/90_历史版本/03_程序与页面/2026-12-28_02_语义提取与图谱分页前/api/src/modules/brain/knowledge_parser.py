@@ -1,0 +1,158 @@
+"""受控知识资料解析。只输出可定位纯文本和列值，不执行脚本、公式或模型指令。"""
+import csv
+import io
+import re
+import zipfile
+from pathlib import Path
+import brain_config
+import knowledge_support as ks
+from knowledge_support import require
+from engine import ApiError
+from reuse.file_reader import detect_decode
+
+EXTENSIONS = ('.xlsx', '.csv', '.docx', '.pdf', '.txt', '.md')
+
+
+def limit(key):
+    return brain_config.number('knowledge', key)
+
+
+def clean(value):
+    return '' if value is None else str(value).strip()
+
+
+def office(raw, ext):
+    from defusedxml.ElementTree import fromstring
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(sum(i.file_size for i in z.infolist()) <= limit('max_unpacked_bytes'), '解压后超限，请拆分资料。')
+        for path in z.namelist():
+            name = path.lower()
+            require(not any(s in name for s in ('vbaproject', '/embeddings/', '/activex/', '/externallinks/')), '检测到宏、外部链接或嵌入对象，请移除。')
+            if not name.endswith(('.xml', '.rels')):
+                continue
+            root = fromstring(z.read(path))
+            ks.precheck(' '.join(root.itertext()))
+            for node in root.iter():
+                tag = node.tag.split('}')[-1]
+                require(node.get('TargetMode') != 'External', '请先移除外部链接，避免原件包含外部引用。')
+                if ext == '.xlsx':
+                    require(node.get('hidden') not in ('true', '1') and (tag != 'sheet' or node.get('state','visible')=='visible'), '请先移除隐藏内容。')
+                    if tag == 'f':
+                        require(not re.search(r'(?i)(?:HYPERLINK|WEBSERVICE|DDE|RTD)\s*\(|\|',node.text or ''),'请移除外部公式。')
+                else:
+                    require(tag not in ('vanish','instrText','delText'), '请移除隐藏内容、域代码或修订痕迹。')
+        if ext == '.docx':
+            return fromstring(z.read('word/document.xml'))
+
+
+class FormulaSheet(Exception):
+    pass
+
+
+def parse(name, raw):
+    ext = Path(name).suffix.lower()
+    require(ext in EXTENSIONS, '请选择 XLSX、CSV、DOCX、文本 PDF、MD 或 TXT。')
+    blocks, warnings = [], []
+    size = 0
+    rejected = brain_config.value('knowledge','document_reject')
+
+    def add(loc, text, cells=None, topic=''):
+        nonlocal size
+        if not text.strip():
+            return
+        ks.precheck([loc, text, topic])
+        for key in rejected:
+            if not key:
+                continue
+            sensitive = (cells and any(key in h for h in cells)) or re.search(
+                r'(?:^|[|,，\t])\s*'+re.escape(key)+r'\s*(?:[:：=|,\t]|$)',text)
+            require(not sensitive,'疑似敏感字段，请脱敏后再上传。')
+            if key in text and not cells:
+                note='正文提及敏感类别，请确认无实际数据后再留存。'
+                if note not in warnings:
+                    warnings.append(note)
+        size += len((text + loc + topic).encode())
+        require(size <= limit('max_unpacked_bytes') and len(blocks) < limit('document_blocks'), '解析内容过多，请拆分文件。')
+        blocks.append(dict(n=len(blocks)+1, location=loc, text=text, cells=cells or {}, topic=topic))
+
+    def table(title, rows):
+        headers = None
+        for n, row in enumerate(rows, 1):
+            require(n <= limit('document_blocks')+1 and len(row)<=limit('document_columns'), '行列超限，请拆分资料。')
+            values = [clean(x) for x in row]
+            if not any(values):
+                continue
+            require(not any(v.startswith(('=', '@', '+', '-')) for v in values),'疑似公式，请移除后重试。')
+            if headers is None:
+                headers = [h or f'列{i}' for i,h in enumerate(values,1)]
+                require(len(set(headers))==len(headers),'标题列重复，请调整后重试。')
+                ks.precheck(headers)
+                require(not any(k and k in h for h in headers for k in rejected),'资料表头疑似包含敏感字段。')
+                continue
+            cells = {(headers[i] if i<len(headers) else f'列{i+1}'):v for i,v in enumerate(values) if v}
+            add(f'{title} · 第{n}行',' ｜ '.join(f'{k}={v}' for k,v in cells.items()),cells,title)
+
+    def lines(text, prefix):
+        topic = ''
+        for n,line in enumerate(text.splitlines(),1):
+            head = re.match(r'^#{1,6}\s+(.+)',line)
+            if head:
+                topic = head[1].strip()
+            add(f'{prefix} · 第{n}行'+(' · '+topic if topic else ''),line.strip(),topic=topic)
+
+    try:
+        if ext == '.xlsx':
+            import openpyxl
+            office(raw,ext)
+            book = openpyxl.load_workbook(io.BytesIO(raw),read_only=True,keep_links=False)
+            try:
+                for sheet in book:
+                    sheet.reset_dimensions()
+                    def rows():
+                        for row in sheet.rows:
+                            if any(c.data_type=='f' for c in row):
+                                raise FormulaSheet
+                            yield [c.value for c in row]
+                    start = len(blocks)
+                    try:
+                        table(sheet.title,rows())
+                    except FormulaSheet:
+                        del blocks[start:]
+                        warnings.append(sheet.title+' 含公式，整页不提取，原件仍包含该页。')
+            finally:
+                book.close()
+        elif ext == '.docx':
+            root = office(raw,ext)
+            ns = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+            section = ''
+            for n,p in enumerate(root.iter(ns+'p'),1):
+                s=''.join(t.text or '' for t in p.iter(ns+'t')).strip()
+                style = p.find('.//'+ns+'pStyle')
+                if style is not None and style.get(ns+'val','').lower().startswith('heading'):
+                    section=s
+                add(f'正文第{n}段 '+section,s,topic=section)
+        elif ext == '.pdf':
+            from pypdf import PdfReader
+            pdf=PdfReader(io.BytesIO(raw))
+            require(not pdf.is_encrypted,'不支持加密 PDF。')
+            require(not any(k in pdf.root_object for k in ('/OpenAction','/AA','/JavaScript')) and not pdf.attachments,'请移除 PDF 动作或附件。')
+            for n,page in enumerate(pdf.pages,1):
+                text=page.extract_text()
+                if not text.strip():
+                    warnings.append(f'第{n}页无可识别文本，需先 OCR。')
+                lines(text,f'第{n}页')
+        else:
+            text,_=detect_decode(raw)
+            require('\x00' not in text,'请使用纯文本或支持的文件格式。')
+            if ext == '.csv':
+                table('CSV',csv.reader(io.StringIO(text.lstrip('\ufeff'))))
+            else:
+                lines(text,'正文')
+    except ApiError:
+        raise
+    except ImportError as ex:
+        raise ApiError(503,'PARSER_UNAVAILABLE',f'服务端缺少解析组件 {ex.name}，请检查依赖。') from ex
+    except Exception as ex:
+        raise ApiError(422,'DOCUMENT_PARSE','无法解析，请检查文件格式、内容和编码。') from ex
+    require(blocks,'没有可提取的正文或数据行。扫描件请先 OCR，表格请移除公式。')
+    return blocks,warnings

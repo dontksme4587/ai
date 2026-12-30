@@ -1,0 +1,24 @@
+{
+  "evidence_seconds": 86400,
+  "failure_limit": 3,
+  "probe_seconds": 300,
+  "http_timeout": 10,
+  "response_bytes": 1048576,
+  "approved_origins": [],
+  "sandbox_operations": {},
+  "sandbox_confirmation_seconds": 300,
+  "说明": {
+    "sandbox_operations": "仅登记可撤销的沙箱操作及清理办法，建议留空",
+    "sandbox_confirmation_seconds": "沙箱确认有效时间，建议 300 秒",
+    "evidence_seconds": "复验有效秒数，建议一天 86400",
+    "failure_limit": "连续技术失败多少次后熔断，建议 3",
+    "probe_seconds": "已授权探测的间隔秒数，建议 300",
+    "http_timeout": "只读请求超时秒数，建议 10",
+    "response_bytes": "返回体上限，建议 1 MiB",
+    "approved_origins": "允许连接的 HTTPS 服务根地址，默认空，按部署审批填写",
+    "discovery_sources": "按实例批准接口目录地址和刷新间隔，建议仅按需开启",
+    "read_post_urls": "经确认没有写入副作用的 POST 查询完整地址，建议留空"
+  },
+  "discovery_sources": {},
+  "read_post_urls": []
+}

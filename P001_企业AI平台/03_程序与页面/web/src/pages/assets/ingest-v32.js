@@ -163,15 +163,21 @@
       var st = tables.filter(function (t) { return t.source_id === s.id; });
       var enabled = st.filter(function (t) { return t.enabled; }).length;
       var sel = srcFilter === s.id;
-      html += '<button class="source ' + (sel ? 'sel' : '') + '" aria-pressed="' + sel + '" onclick="scope(\'' + esc(s.id) + '\')" title="' + esc(s.name) + '">' +
-        sourceIcon(s.kind) +
-        '<span class="info"><b title="' + esc(s.name) + '">' + esc(s.name) + '</b>' +
-        '<small>' + st.length + ' 张表　·　已启用 ' + enabled + '</small></span>' +
-        '<span class="dot" title="本机文件已接入" aria-label="本机文件已接入"></span></button>';
+      html += '<div class="source-row"><button class="source ' + (sel ? 'sel' : '') + '" aria-pressed="' + sel + '" onclick="scope(\'' + esc(s.id) + '\')" title="' + esc(s.name) + '">' +
+        sourceIcon(s.kind) + '<span class="info"><b title="' + esc(s.name) + '">' + esc(s.name) + '</b>' +
+        '<small>' + st.length + ' 张表　·　已启用 ' + enabled + '</small></span><span class="dot" title="已接入" aria-label="已接入"></span></button>' +
+        (s.kind==='SAP'?'<button class="source-edit" title="编辑数据源" onclick="event.stopPropagation();editSourceById(\''+esc(s.id)+'\')">编辑</button>':'')+'</div>';
     });
     html += '</nav>';
     side.innerHTML = html;
   }
+
+  function editSource(s) {
+    if (!s || s.kind !== 'SAP') return;
+    srcFilter=s.id;
+    location.hash='edit';
+  }
+  window.editSourceById = function(id){ const s=sources.find(x=>x.id===id); editSource(s); };
 
   /* ---------------- 筛选 / 卡片 ---------------- */
   function matchQuery(t, q) {
@@ -213,6 +219,7 @@
       '<button class="link" onclick="__openDetail(\'' + esc(t.id) + '\')">' + confirmLabel + '</button>' +
       '<button class="link" onclick="__openProcess(\'' + esc(t.id) + '\')">解析过程</button>' +
       '<button class="push" onclick="__onToggle([\'' + esc(t.id) + '\'],' + (!t.enabled) + ')">' + actionLabel + '</button>' +
+      '<button class="link danger" onclick="__onDelete([\'' + esc(t.id) + '\'])">删除</button>' +
       '</footer></article>';
   }
 
@@ -221,6 +228,33 @@
     computeVisible();
     var src = srcFilter < 0 ? null : sources.find(function (x) { return x.id === srcFilter; });
     $('heading').textContent = src ? src.name : '全部源表';
+    let authorize=$('authorizeSource')
+    if(!authorize){
+      authorize=document.createElement('button')
+      authorize.id='authorizeSource'
+      authorize.textContent='编辑数据源'
+      $('domainButton').after(authorize)
+    }
+    authorize.hidden=src?.kind!=='SAP'
+    authorize.onclick=()=>{ editSource(src); return; openPanel('更新 SAP 授权','<p id="authName"></p><form id="authForm"><label>账号<input id="authUser" required autocomplete="off"></label><label>密码<input id="authPass" type="password" required autocomplete="new-password"></label><p>验证通过后保存至当前用户的 Windows 凭据管理器，供本机引表与同步使用。</p><button class="primary">验证并保存</button><p id="authHint" role="status"></p></form>')
+      const c=JSON.parse(src.description).connection
+      $('authName').textContent=src.name+' · '+c.ashost+' · '+c.sid+' / '+c.sysnr+' / '+c.client
+      const form=$('authForm'), feedback=$('authHint'), pass=$('authPass')
+      form.onsubmit=async e=>{
+        e.preventDefault()
+        if(form.inert)return
+        form.inert=true
+        feedback.textContent='正在验证…'
+        try{
+          await api('/sap/connection/authorize',{method:'POST',body:{source_id:src.id,user:$('authUser').value.trim(),password:pass.value}})
+          if(form.isConnected)closeDrawer()
+          setNotice('已更新 '+src.name+' 的本机授权。')
+        }catch(err){feedback.textContent=err.message}
+        finally{pass.value='';form.inert=false}
+      }
+    }
+    $('domainButton').hidden=!src
+    $('domainButton').onclick=()=>{location.hash='domains'}
     var enabledCount = visible.filter(function (t) { return t.enabled && !t.pending_version; }).length;
     var pendingCount = visible.filter(isPending).length;
     $('counts').textContent = visible.length + ' 张表　已启用 ' + enabledCount + '　待确认 ' + pendingCount;
@@ -229,9 +263,13 @@
     var box;
     if (visible.length) {
       box = visible.map(cardHTML).join('');
-    } else if (!tables.length) {
-      box = '<div class="empty-box"><h2>尚未接入任何来源</h2><p>当前为隔离空库，数据全部来自本机文件解析入库。</p>' +
-        '<p>点击左侧「＋ 接入来源」选择 .xlsx / .csv 文件开始接入。</p>' +
+    } else if(src && !src.table_count){
+      box='<div class="empty-box"><h2>连接已保存</h2><p>从配置管理引入业务域，再按域指定源表。</p><button class="primary" onclick="location.hash=\'domains\'">引入业务域</button></div>';
+    } else if(sources.length && !tables.length){
+      box='<div class="empty-box"><h2>已保存系统连接</h2><p>选择左侧数据源，点击「业务域」指定源表。</p></div>'
+    } else if (!sources.length) {
+      box = '<div class="empty-box"><h2>尚未接入任何来源</h2><p>支持 .xlsx、.csv 文件和 SAP。</p>' +
+        '<p>点击左侧「＋ 接入来源」选择本机文件或企业业务系统。</p>' +
         '<button class="primary" type="button" onclick="wizard()">＋ 接入来源</button></div>';
     } else {
       box = '<div class="box">没有匹配的源表。<button class="link" onclick="__scopeAll()">清除筛选</button></div>';
@@ -248,12 +286,14 @@
     $('bulk').innerHTML = n ?
       '已选 ' + n + ' 张表<button type="button" data-act="enable">批量启用</button>' +
       '<button type="button" data-act="disable">批量停用</button>' +
+      '<button class="danger" type="button" data-act="delete">批量删除</button>' +
       '<button class="link" type="button" data-act="clear">取消选择</button>' : '';
     $('bulk').querySelectorAll('button').forEach(function (b) {
       b.onclick = function () {
         var act = b.dataset.act;
         if (act === 'enable') openToggle([...picked], true);
         else if (act === 'disable') openToggle([...picked], false);
+        else if (act === 'delete') openDelete([...picked]);
         else window.__pickAll(false);
       };
     });
@@ -277,13 +317,16 @@
     srcFilter = k;
     $('query').value = ''; $('filter').selectedIndex = 0;
     setNotice('');
-    paint();
+    renderSide();paint();
     if (innerWidth <= 820) {
       var sel = $('side').querySelector('.sel');
       if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
   window.scope = scope;
+
+  function openDelete(ids) { return deleteAsset('table', ids); }
+  window.__onDelete = openDelete;
 
   /* ---------------- 启停确认 ---------------- */
   function eligibleReason(t) {
@@ -429,6 +472,7 @@
 
   function renderSyncPane(d, pane) {
     var t = d.table;
+    if(d.source.kind==='SAP'){pane.textContent='仅保存字段配置，不同步业务记录。';return}
     var disabled = !t.enabled;
     var pending = t.mapping_status === 'pending' || !!t.pending_version;
     var reason = '';
@@ -449,6 +493,27 @@
     pane.innerHTML = html;
     if (lastSyncResult && lastSyncResult.tableId === t.id) renderSyncResult(lastSyncResult);
 
+    if(d.source.kind==='SAP'){
+      pane.querySelector('.box').textContent=t.origin+' · '+t.range+' · 按原字段手动同步'
+      $('syncFile').remove()
+      const sync=$('syncBtn')
+      sync.textContent='从 SAP 手动同步'
+      sync.onclick=async()=>{
+        sync.disabled=true
+        try{
+          const res=await api('/tables/'+encodeURIComponent(t.id)+'/sync',{
+            method:'POST',body:{}
+          })
+          lastSyncResult={kind:res.status,title:res.message||'',detail:syncDetailText(res),raw:res,tableId:t.id}
+          invalidateDetail(t.id)
+          await reloadAfterMutation()
+          renderSyncPane(await getDetail(t.id),pane)
+        }catch(e){
+          renderSyncResult({kind:'rejected',title:'同步失败',detail:e.message,raw:null,tableId:t.id})
+        }finally{sync.disabled=false}
+      }
+      return
+    }
     var fileInput = $('syncFile');
     var btn = $('syncBtn');
     btn.onclick = async function () {
@@ -606,15 +671,298 @@
   function wizard() { location.hash = 'new'; }
 
   var GROUPS = [
-    { title: '文件与云存储', desc: '本机文件支持 xls / xlsx / csv / json / md / pdf / docx / pptx / txt；云存储支持 OSS / S3 / MinIO / SFTP / NAS。', tags: ['本机文件（浏览器授权读取）', '云存储（配置连接）'], path: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18', enabled: true },
+    { title: '文件与云存储', desc: '本机文件支持 .xlsx 和 .csv，云存储暂未接通。', tags: ['本机文件（浏览器授权读取）', '云存储（配置连接）'], path: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18', enabled: true },
     { title: '数据库与数据仓库', desc: 'MySQL / PostgreSQL / Oracle / SQL Server / 达梦 / 人大金仓；Hive / ClickHouse / Doris / StarRocks 等。', tags: ['配置连接后按库表与元数据发现读取范围'], path: 'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0', enabled: false },
-    { title: '企业业务系统', desc: 'SAP 等 ERP / CRM / OA 业务系统；按系统适配器与业务模块发现对象。', tags: ['需适配器'], path: 'M3 21h18M5 21V4h10v17M15 10h4v11M8 8h1m2 0h1M8 12h1m2 0h1M9 21v-5h2v5', enabled: false },
+    { title: '企业业务系统', desc: '配置 SAP 系统连接，测试通过后保存。', tags: ['SAP', '只读接入'], path: 'M3 21h18M5 21V4h10v17M15 10h4v11M8 8h1m2 0h1M8 12h1m2 0h1M9 21v-5h2v5', enabled: true },
     { title: 'API 与消息流', desc: 'REST API / GraphQL / Webhook / Kafka 等；按接口元数据或响应结构发现对象。', tags: ['配置认证'], path: 'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', enabled: false },
     { title: '协同文档与知识库', desc: '飞书 / 钉钉 / Confluence / SharePoint / 在线文档。', tags: ['需授权'], path: 'M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-4-2-9 0ZM12 6v14', enabled: false },
     { title: '网页与其他', desc: 'URL 抓取 / RSS / RPA 兜底采集。', tags: ['更多来源'], path: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18', enabled: false }
   ];
 
-  function buildSrcdoc() {
+  function showSampleMethod(methodNote,sap){
+    fetch('/api/fetch-methods',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+      const m=data.items.find(item=>item.code===(sap?'D04.RFC':'D07.FILE'))
+      methodNote.textContent='建模取样 · '+m.name+(m.enabled?'':' · 已停用，请在配置管理 → 取数方式中启用')
+    }).catch(()=>{methodNote.textContent='暂时无法读取取数方式状态'})
+  }
+
+  async function drawDomains(selected){
+    const sap=sourceInfo.kind==='SAP', sid=sourceInfo.id
+    panel.innerHTML=`<h1>业务域</h1><p id="srcTitle"></p><p class="note" id="readMethod"></p>
+      <style>
+      #domains select,#domains textarea{display:block;width:100%;padding:10px;border:1px solid #cbd9ea;border-radius:9px;margin:8px 0 16px;font:inherit}
+      #domains button{cursor:pointer;background:#fff;border:1px solid #cbd9ea;color:#2456bc;padding:7px 14px;border-radius:8px;font:inherit}
+      #domains #bindDomain{background:#245bd3;color:white}
+      #domainList>div{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #ebeff6}
+      #domainStatus{color:#2658a4}
+      #available label{display:block;padding:6px}
+      </style>
+      <div class="box" id="domains">
+        <label>从配置管理引入业务域<select id="domainChoice"></select></label>
+        <p class="note">新增、改名和排序请到模型的「配置管理 → 业务域」。</p>
+        <div id="available"></div>
+        <button id="bindDomain">保存关联</button> <button id="unlinkDomain">解除关联</button>
+        <p id="domainStatus" role="status"></p>
+        <div id="domainList"></div>
+      </div>`
+    const el=id=>panel.querySelector('#'+id)
+    showSampleMethod(el('readMethod'),sap)
+    el('srcTitle').textContent=sourceInfo.name
+    if(sap && sourceInfo.connection){
+      const c=sourceInfo.connection
+      el('srcTitle').textContent+=' · '+c.ashost+' · '+c.sid+' / '+c.sysnr+' / '+c.client+' · '+c.lang
+    }
+    const choice=el('domainChoice'), available=el('available'), list=el('domainList'), status=el('domainStatus')
+    let state
+    function render(){
+      const group=state.groups[choice.selectedIndex], tables=group.tables||[]
+      el('unlinkDomain').hidden=group.tables===null
+      status.textContent=group.tables===null?'当前来源尚未引入该域。':'已关联 '+tables.length+' 张源表。'
+      available.replaceChildren()
+      list.replaceChildren()
+      if(sap){
+        available.innerHTML='<label>指定 SAP 源表<textarea rows="3" placeholder="输入技术表名，多个用逗号、空格或换行分隔"></textarea></label>'
+        available.firstChild.lastChild.value=tables.join('，')
+      }else{
+        for(const t of state.tables){
+          const l=document.createElement('label'), cb=document.createElement('input')
+          cb.type='checkbox';cb.value=t.id;cb.checked=tables.includes(t.id)
+          l.append(cb,' '+t.name);available.append(l)
+        }
+      }
+      for(const k of tables){
+        const item=state.tables.find(t=>(sap?t.name:t.id)===k)
+        const row=document.createElement('div')
+        row.textContent=item?item.name+' · 已引入':k
+        if(sap&&!item){
+          const btn=document.createElement('button')
+          btn.textContent='引入源表'
+          btn.onclick=()=>{page='extract';drawSap({source_id:sid,domain:group.name,table:k})}
+          row.append(btn)
+        }
+        list.append(row)
+      }
+    }
+    async function load(extra={}){
+      const container=el('domains')
+      container.inert=true
+      try{
+        state=await api('/source-domains',{source_id:sid,...extra})
+        if(!container.isConnected)return
+        choice.replaceChildren()
+        for(const g of state.groups)choice.add(new Option(g.name,g.name))
+        const target=extra.domain||selected||state.groups.find(g=>g.tables!==null)?.name
+        if(target&&state.groups.some(g=>g.name===target))choice.value=target
+        render()
+        if(extra.unlink)status.textContent='已解除关联，原有源表和数据保留。'
+        else if(extra.domain)status.textContent='已保存关联。'+(sap?'请在下方逐表引入。':'')
+      }catch(e){status.textContent=e.message}
+      finally{container.inert=false}
+    }
+    choice.onchange=render
+    el('bindDomain').onclick=()=>{
+      if(!state)return
+      const tables=sap?available.querySelector('textarea').value.toUpperCase().split(/[\s,，、;；]+/).filter(Boolean):
+        Array.from(available.querySelectorAll(':checked'),x=>x.value)
+      load({domain:choice.value,tables,previous:state.groups[choice.selectedIndex].tables})
+    }
+    el('unlinkDomain').onclick=async()=>{
+      if(state&&await BrainDialog.ask('解除该业务域与当前来源的关联？已引入的源表和数据会保留。'))
+        load({domain:choice.value,unlink:true,previous:state.groups[choice.selectedIndex].tables})
+    }
+    await load()
+  }
+
+  function drawSap(assignment) {
+    const editing=!!(sourceInfo&&sourceInfo.edit);
+    panel.innerHTML = `<h1>${editing?'编辑数据源':'接入 SAP'}</h1>
+      <p>${editing?'修改连接参数并重新测试保存':'自定义应用程序服务器　·　只读'}</p>
+      <style>
+        #sapBox input:not([type=checkbox]),#sapBox select{display:block;width:100%;padding:9px;border:1px solid #cad9eb;border-radius:8px;margin:6px 0 12px;font:inherit}
+        #sapBox button{cursor:pointer;background:#235cd5;color:white;border:none;border-radius:9px;padding:10px 16px;font:inherit}
+        #sapBox button:disabled{opacity:.45;cursor:default}
+        #sapBox .pair{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+        main:has(#sapTransfer){width:min(1040px,calc(100% - 32px))}
+        #sapTransfer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;margin-bottom:16px}
+        #sapTransfer section{border:1px solid #dae5f1;border-radius:12px;padding:12px;min-width:0}
+        #sapTransfer section:last-child{background:#f5f9ff}
+        #sapTransfer .fieldRows{height:clamp(200px,32vh,360px);overflow:auto;margin-top:8px;border-top:1px solid #dae5f1}
+        #sapTransfer label:not([hidden]){display:flex;gap:7px;align-items:center;padding:6px;cursor:pointer;overflow-wrap:anywhere}
+        #sapTransfer label[hidden]{display:none}
+        #sapTransfer label:hover{background:#e8f1ff}
+        #sapTransfer input[type=checkbox]{width:16px;height:16px;flex-shrink:0;accent-color:#235cd5}
+        #sapTransfer .moves{display:grid;align-content:center;gap:10px}
+        #sapTransfer #rightMove{background:white;color:#235cd5;border:1px solid #bdd1f4}
+        @media(max-width:650px){#sapTransfer{gap:4px}#sapTransfer section,#sapTransfer button{padding:5px;font-size:12px}}
+        #sapHint{color:#254f86;position:sticky;bottom:0;background:white;padding:10px 0}
+      </style>
+      <div class="box" id="sapBox">
+        <div id="connectConfig"><p class="note" id="sapMethod"></p><div class="pair">
+          <label>描述（选填）<input id="sapLabel" maxlength="60" placeholder="用于区分数据来源"></label>
+          <label>应用服务器<input id="ashost" required maxlength="253" placeholder="IP 地址或域名"></label>
+          <label>实例编号<input id="sysnr" required inputmode="numeric" maxlength="2" pattern="[0-9]{2}" placeholder="两位数字"></label>
+          <label>系统标识<input id="sid" required maxlength="3" pattern="[A-Za-z][A-Za-z0-9]{2}" placeholder="三位系统标识"></label>
+          <label>客户端<input id="client" required inputmode="numeric" maxlength="3" pattern="[0-9]{3}" placeholder="三位数字"></label>
+          <label>登录语言<input id="lang" required maxlength="2" pattern="[A-Za-z]{2}" placeholder="两位语言代码，如 ZH 或 EN"></label>
+        </div>
+        <label>SAProuter 字符串（选填）<input id="saprouter" maxlength="255" placeholder="/H/主机/S/服务，不含口令"></label>
+        </div><div class="pair"><label>账号<input id="su" autocomplete="off" placeholder="留空沿用已保存账号"></label>
+          <label>密码<input id="sp" type="password" autocomplete="new-password" placeholder="留空沿用已保存密码"></label></div>
+        <div id="connectActions"><button id="ping">测试连接</button> <button id="save" disabled>保存连接</button>
+        <p>保存连接时，账号和密码将存入当前用户的 Windows 凭据管理器，供本机引表与同步使用。</p></div><div id="extract">
+        <hr style="border:0;border-top:1px solid #dbe3ed;margin:18px 0">
+        <label>源表名称<input id="st" placeholder="输入 SAP 表技术名称" maxlength="30"></label>
+        <button id="fields">读取字段</button><span class="note"> 首次读取会临时取样，用于自动选择有值的字段。</span>
+        <div id="sapSelection" hidden>
+          <h3>选择接入字段</h3>
+          <div id="sapTransfer">
+            <section><b>可选字段　<span id="leftCount"></span></b>
+              <input id="leftSearch" type="search" placeholder="筛选可选字段">
+              <label><input type="checkbox" id="leftAll"> 全选 / 取消全选</label>
+              <div class="fieldRows" id="leftRows"></div>
+            </section>
+            <div class="moves"><button id="leftMove" disabled>移入 →</button><button id="rightMove" disabled>← 移回</button></div>
+            <section><b>确定接入　<span id="rightCount"></span></b>
+              <input id="rightSearch" type="search" placeholder="筛选确定接入字段">
+              <label><input type="checkbox" id="rightAll"> 全选 / 取消全选</label>
+              <div class="fieldRows" id="rightRows"></div>
+            </section>
+          </div>
+          <p id="sapWidth"></p>
+          <p>首次读取字段时按源主键倒序临时取样，有值的字段自动移入右侧。保存时仅复核字段字典，不保存样本。</p>
+          <button id="metadata" disabled>保存字段配置</button>
+        </div>
+        </div><div id="sapHint" role="status"></div>
+      </div>`
+    const el=id=>panel.querySelector('#'+id)
+    if(!assignment)showSampleMethod(el('sapMethod'),true)
+    const box=el('sapBox'), hint=el('sapHint'), section=el('sapSelection')
+    if(editing){ const c=sourceInfo.connection||{}; if(el('save')) el('save').textContent='保存修改'; for(const [id,val] of Object.entries({sapLabel:sourceInfo.name,ashost:c.ashost,sysnr:c.sysnr,sid:c.sid,client:c.client,lang:c.lang,saprouter:c.saprouter})) if(el(id)) el(id).value=val||''; }
+    let ticket=''
+    if(assignment){
+      panel.querySelector('h1').textContent='引入源表 · '+assignment.table
+      panel.querySelector('p').textContent=sourceInfo.name+' / '+assignment.domain
+      el('su').closest('.pair').remove()
+      el('connectConfig').remove()
+      el('connectActions').remove()
+      el('st').value=assignment.table
+      el('st').readOnly=true
+      if(back) back.textContent='← 返回业务域'
+    }else el('extract').remove()
+    const selected=()=>Array.from(el('rightRows').querySelectorAll('input'))
+    function refresh(){
+      for(const side of ['left','right']){
+        const list=el(side+'Rows'), query=el(side+'Search').value.trim().toUpperCase()
+        const labels=Array.from(list.children)
+        let shown=0, marked=0
+        for(const label of labels){
+          const hit=label.textContent.toUpperCase().includes(query)
+          label.hidden=!hit
+          if(hit){shown++;if(label.firstChild.checked)marked++}
+        }
+        el(side+'Count').textContent= (query?shown+'/':'')+labels.length
+        const all=el(side+'All')
+        all.disabled=!shown
+        all.checked=shown>0 && shown===marked
+        all.indeterminate=marked>0 && marked<shown
+        el(side+'Move').disabled=!marked
+      }
+      const count=selected().length
+      el('sapWidth').textContent='已选 '+count+' 个字段'
+      el('metadata').disabled=!count
+    }
+    if(assignment){
+      for(const side of ['left','right']){
+        const other=side==='left'?'right':'left'
+        const list=el(side+'Rows')
+        el(side+'Search').oninput=refresh
+        list.onchange=refresh
+        el(side+'All').onchange=e=>{
+          for(const label of list.children)if(!label.hidden)label.firstChild.checked=e.target.checked
+          refresh()
+        }
+        el(side+'Move').onclick=()=>{
+          for(const label of Array.from(list.children)){
+            if(label.hidden||!label.firstChild.checked)continue
+            label.firstChild.checked=false
+            el(other+'Rows').append(label)
+          }
+          el(other+'Search').value=''
+          refresh()
+          el(other+'Rows').scrollTop=el(other+'Rows').scrollHeight
+        }
+      }
+    }
+    const keys=['ashost','sysnr','sid','client','lang','saprouter']
+    if(!assignment)for(const id of [...keys,'su','sp']) el(id).oninput=()=>{
+      ticket=''
+      el('save').disabled=true
+      hint.textContent=''
+      if(keys.includes(id)) el('sp').value=''
+    }
+    for(const action of (assignment?['fields','metadata']:(editing?['ping','save']:['ping','save']))) el(action).onclick=async()=>{
+      const connection={}
+      if(!assignment)for(const id of keys){
+        if(!el(id).reportValidity())return
+        connection[id]=el(id).value.trim()
+      }
+      const req=assignment?{...assignment}:(editing?{source_id:sourceInfo.id,connection,label:el('sapLabel').value.trim()}:{connection,label:el('sapLabel').value.trim(),ticket})
+      if(!assignment){
+        req.user=el('su').value.trim()
+        req.password=el('sp').value
+        if(!req.user||!req.password){if(!editing){hint.textContent='请填写 SAP 账号和密码。';return}}
+      }
+      if(action==='metadata'){
+        req.fields=selected().map(f=>f.value)
+      }
+      if(action==='fields')section.hidden=true
+      box.inert=true
+      if(back) back.style.pointerEvents='none'
+      if(back) back.inert=true
+      if(action==='ping'){ticket='';el('save').disabled=true}
+      hint.textContent=({fields:'正在读取 SAP 字段并检查样本…',metadata:'正在复核 SAP 字段字典并保存配置…',save:'正在保存连接…',ping:'正在测试 SAP 连接…'})[action]
+      try{
+        const endpoint=editing&&action==='save'?'edit':action
+        const res=await api('/sap/connection/'+endpoint,req)
+        if(action==='ping'){
+          ticket=res.ticket
+          el('save').disabled=false
+          hint.textContent='连接成功 · '+res.system+' · 实例 '+res.instance+' · 客户端 '+res.client+'。请在 10 分钟内保存连接。'
+        }
+        if(action==='fields'){
+          el('leftSearch').value=el('rightSearch').value=''
+          el('leftRows').replaceChildren()
+          el('rightRows').replaceChildren()
+          const defaults=new Set(res.configured?.length?res.configured:res.recommended)
+          for(const col of res.fields){
+            const label=document.createElement('label'), input=document.createElement('input')
+            input.type='checkbox';input.value=col.name;input.dataset.size=col.length
+            label.append(input,' '+col.name+'　'+col.text+' · '+col.length)
+            if(res.key_fields?.includes(col.name))label.append(' · 源主键')
+            if(col.datatype)label.append(' · '+col.datatype)
+            el(defaults.has(col.name)?'rightRows':'leftRows').append(label)
+          }
+          for(const key of res.configured||[]){
+            const item=selected().find(x=>x.value===key)
+            if(item)el('rightRows').append(item.parentNode)
+          }
+          section.hidden=false
+          refresh()
+          const message=res.changes?.length?'请核对已选字段变化：'+res.changes.join('、'):
+            res.configured?.length?'已恢复原字段选择。':res.profile_notice||
+            (res.sample_count===undefined?'当前服务未返回字段推荐，请重启开发服务后重试。':res.sample_count?'按主键倒序取样 '+res.sample_count+' 行，已自动选入 '+defaults.size+' 个字段，可手动调整。':'未取得样本，请手动选择字段。')
+          hint.textContent='已读取 '+res.fields.length+' 个字段。'+message+(res.profile_skipped?.length?' '+res.profile_skipped.length+' 个特殊字段未参与取样：'+res.profile_skipped.join('、'):'')
+        }
+        if(action==='save'||action==='edit'||action==='metadata'){
+          if(!assignment)el('sp').value=''
+          parent.postMessage({type:'created',sourceId:res.source.id,tables:res.tables,notice:res.notice},parent.location.origin)
+        }
+      }catch(e){hint.textContent=e.message}
+      finally{box.inert=false;if(back){back.inert=false;back.style.pointerEvents=''}}
+    }
+  }
+
+  function buildSrcdoc(source) {
     var css = '*{box-sizing:border-box}body{margin:0;background:#eff4fa;color:#142640;font:14px/1.55 "Microsoft YaHei UI",system-ui,sans-serif}main{width:min(720px,calc(100% - 32px));margin:22px auto 42px}a{color:#425f82;text-decoration:none;display:inline-block;padding:5px 0;margin-bottom:14px}a:hover{color:#155bd3}section{border:1px solid #dfe7f0;background:white;padding:25px 28px 20px;border-radius:18px;box-shadow:0 6px 26px #1e477008}h1{font-size:23px;margin:0 0 3px;font-weight:650}p{margin:0;color:#677992}.list{display:grid;gap:12px;margin:20px 0 17px}button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:white;border:1px solid #dce5ef;border-radius:12px;padding:12px 16px;text-align:left;transition:.16s}button:hover,button:focus-visible{background:#f5f9ff;border-color:#629af0;box-shadow:0 2px 8px #285ca00d}button:focus-visible,a:focus-visible{outline:2px solid #377ee9;outline-offset:2px}.card{width:100%;display:flex;gap:14px;align-items:flex-start}.glyph{display:grid;place-items:center;background:#eff5ff;color:#3266bf;border-radius:10px;flex:0 0 36px;height:36px;margin-top:2px}svg{width:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}strong{font-size:16px;font-weight:650}.desc{display:block;font-size:13px;color:#5d7089;margin:3px 0 6px}.tags{display:flex;gap:6px;flex-wrap:wrap}small{display:inline-block;border-radius:5px;padding:2px 7px;font-size:12px;color:#536782;background:#f0f4f8}.live{color:#126855;background:#e9f7f2}footer{font-size:12px;color:#687b92;line-height:1.7}label{display:block;margin:15px 0}input:not([type=checkbox]),select{width:100%;display:block;margin-top:6px;padding:10px;border:1px solid #d3dfed;border-radius:8px;background:white}.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}.actions button{padding:8px 15px;border-radius:8px}.primary{background:#245fd3;color:white;border-color:#245fd3}.primary:hover{background:#174ba9}button:disabled{opacity:.45;cursor:default}.box{margin-top:20px;border:1px solid #dee6ef;border-radius:12px;padding:14px 18px;overflow-wrap:anywhere}h2{font-size:17px;margin:0 0 10px}.top,.steps,.pair,.chips,.line{display:flex;align-items:center;gap:12px}.top{justify-content:space-between}.note{font-size:13px;margin:5px 0 0}.steps{margin:21px 0 16px;gap:0}.steps span{flex:1;font-size:13px;color:#718197;border-bottom:2px solid #e6edf6;padding:0 0 10px}.steps .on{color:#205bc8;border-color:#205bc8;font-weight:600}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:16px 0}.pair label,.chips label,.line{margin:0}form label,.cap{font-weight:550}form input,form select{font-weight:400;min-width:0}form input:focus,form select:focus{outline:2px solid #bfd6ff}em,[role=alert]{color:#b43e33}em{font-style:normal}.chips{flex-wrap:wrap;gap:8px;margin:8px 0}.chips label,.line{padding:9px;border:1px solid #dce5ef;border-radius:9px;font-size:13px;font-weight:400;cursor:pointer}.chips label:has(:checked),.line:has(:checked){background:#eff5ff;border-color:#82a9f4}.chips input,.line input{accent-color:#245fd3;vertical-align:middle;margin-right:7px}.line{margin:8px 0;overflow-wrap:anywhere}.line button{margin-left:auto;border:0;padding:4px;color:#2865b9}.drop{margin:8px 0;padding:19px;text-align:center;border:1px dashed #90b3e0;border-radius:12px;background:#f6faff}.drop button{padding:6px 13px;border-radius:8px;margin-top:10px;color:#245fc4}.drop input[hidden]{display:none}.actions{padding-top:18px;border-top:1px solid #e8eef5}.locked-tag{color:#97520a;background:#fff3dc}.sheet-row{border:1px solid #e3eaf3;border-radius:12px;padding:13px 15px;margin:12px 0}.sheet-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sheet-meta{color:#667995;font-size:12px}.cols-preview table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}.cols-preview th,.cols-preview td{border:1px solid #e3eaf3;padding:6px 9px;text-align:left}.cols-preview th{background:#f4f7fc}.warn-box{margin-top:10px;color:#b43e33;font-size:13px}@media(max-width:570px){main{margin-top:10px;width:calc(100% - 24px)}section{padding:19px 14px}.card{gap:10px;padding:12px}.glyph{flex-basis:30px;height:30px}h1{font-size:21px}.desc{overflow-wrap:anywhere}}';
 
     var groupsJson = JSON.stringify(GROUPS);
@@ -627,8 +975,14 @@
       'function readB64(f){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){var u=String(r.result||"");var i=u.indexOf(",");res(i>=0?u.slice(i+1):u)};r.onerror=function(){rej(r.error||new Error("文件读取失败"))};r.readAsDataURL(f)})}',
       'async function api(path,body){var opt={method:body?"POST":"GET",headers:{"Content-Type":"application/json"}};if(body)opt.body=JSON.stringify(body);var res=await fetch("/api/v1"+path,opt);var t=await res.text();var d=t?JSON.parse(t):null;if(!res.ok){var e=(d&&d.error)||{};throw{message:e.message||("HTTP "+res.status),code:e.code||"",details:e.details||null}}return d}',
       'function nav(p){page=p;draw()}',
-      'back.onclick=function(e){e.preventDefault();if(page==="list"){parent.postMessage({type:"close"},"*")}else{nav("list")}}',
+      'back.onclick=function(e){e.preventDefault();if(page==="extract"){nav("domains")}else if(page==="list"||page==="domains"){parent.postMessage({type:"close"},"*")}else{nav("list")}}',
+      'var sourceInfo='+JSON.stringify(source?{id:source.id,name:source.name,kind:source.kind,edit:source.edit===true,connection:source.kind==='SAP'?JSON.parse(source.description).connection:null}:null).replace(/</g,'\\u003c')+';',
+      showSampleMethod.toString(),
+      drawDomains.toString(),
+      drawSap.toString(),
       'function draw(){',
+      '  if(page==="domains"){back.textContent="← 返回数据接入";return drawDomains()}',
+      '  if(page==="sap")return drawSap();',
       '  if(page==="list")return drawList();',
       '  if(page.indexOf("locked/")===0)return drawLocked(Number(page.split("/")[1]));',
       '  return drawLocal();',
@@ -641,9 +995,9 @@
       '      "<span class=\\"glyph\\"><svg aria-hidden=\\"true\\" viewBox=\\"0 0 24 24\\"><path d=\\""+g.path+"\\"/></svg></span>"+',
       '      "<span><strong>"+esc(g.title)+"</strong><span class=\\"desc\\">"+esc(g.desc)+"</span><span class=\\"tags\\">"+tags+"</span></span></button>";',
       '  }).join("");',
-      '  panel.innerHTML="<h1>接入一个新来源</h1><p>选择来源类型。本批仅「本机文件」接通；其他来源暂不可用，标注未接通，不会创建来源。</p><div class=\\"list\\">"+cards+"</div>" +',
-      '    "<footer>本机文件在浏览器读取并提交隔离服务解析；数据库、系统与 API 尚未接通后端。</footer>";',
-      '  panel.querySelectorAll(".card").forEach(function(el){el.onclick=function(){var g=groups[Number(el.dataset.i)];if(g.enabled){nav("local/1")}else{lockedId=Number(el.dataset.i);nav("locked/"+lockedId)}}})',
+      '  panel.innerHTML="<h1>接入一个新来源</h1><p>选择来源类型。可接入本机文件或企业业务系统中的 SAP。</p><div class=\\"list\\">"+cards+"</div>" +',
+      '    "<footer>本机文件在浏览器读取并提交隔离服务解析；SAP 由本机服务读取，其他系统尚未接通。</footer>";',
+      '  panel.querySelectorAll(".card").forEach(function(el){el.onclick=function(){var g=groups[Number(el.dataset.i)];if(Number(el.dataset.i)===2){nav("sap")}else if(g.enabled){nav("local/1")}else{lockedId=Number(el.dataset.i);nav("locked/"+lockedId)}}})',
       '}',
       'function drawLocked(k){',
       '  var g=groups[k];',
@@ -745,7 +1099,7 @@
       '    }catch(e){wErr.textContent=e.message+(e.code?"（"+e.code+"）":"")+(e.details?"　"+JSON.stringify(e.details):"");btn.disabled=false}',
       '  }',
       '}',
-      'draw();'
+      'if(sourceInfo&&!sourceInfo.edit)page="domains";else if(sourceInfo&&sourceInfo.edit)page="sap";draw();'
     ].join('\n');
 
     return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -754,11 +1108,14 @@
   }
 
   function route() {
-    if (location.hash === '#new') {
+    if (location.hash === '#new' || location.hash==='#domains' || location.hash==='#edit') {
+      const current=sources.find(s=>s.id===srcFilter)||null
+      if(location.hash==='#edit'&&!current){location.replace('#home');return}
+      if(location.hash==='#domains'&&!current){location.replace('#home');return}
       if (frame) return;
       frame = document.createElement('iframe');
-      frame.title = '接入新来源';
-      frame.srcdoc = buildSrcdoc();
+      frame.title = location.hash==='#edit'?'编辑数据源':(current?'来源业务域':'接入新来源');
+      frame.srcdoc = buildSrcdoc(location.hash==='#edit'?Object.assign({},current,{edit:true}):current);
       document.body.append(frame);
       document.body.style.overflow = 'hidden';
     } else {
@@ -773,7 +1130,7 @@
     var d = e.data || {};
     if (d.type === 'created') {
       reloadAfterMutation().then(function () {
-        if (d.sourceId) { srcFilter = d.sourceId; renderSide(); paint(); }
+        if (d.sourceId) scope(d.sourceId);
         setNotice(d.notice || ('已接入 ' + (d.tables ? d.tables.length : 0) + ' 张源表，全部默认未启用。'));
       });
     }

@@ -35,13 +35,21 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
             assert brain.locator("body").evaluate("b=>b.scrollWidth<=innerWidth")
         brain.locator('[data-step="graph"]').click()
         brain.get_by_text("暂无对应的发布版本").wait_for()
+        expected_titles={"policy":"策略共建","auto":"自动化任务","ucc":"统一能力中心","flow":"Agent 编排"}
         for k in ("policy","auto","ucc","flow"):
             page.locator('a[href="#'+k+'"]').click()
             frame=page.frame_locator("iframe:visible")
-            frame.get_by_text("业务接口尚未接入",exact=False).wait_for()
+            frame.get_by_role("heading",name=expected_titles[k],exact=True).wait_for()
+            body={"policy":"正式指标结果","auto":"新建任务","ucc":"能力管理","flow":"派生流程 · 固定来源与版本"}
+            frame.get_by_text(body[k],exact=True).first.wait_for()
+            if k=="ucc":
+                frame.get_by_text("文档解析",exact=False).first.wait_for()
+                for tab in ("提供方管理","调用记录","能力管理"):
+                    frame.get_by_role("button",name=tab,exact=True).click()
+                assert not frame.get_by_text("标记健康",exact=True).count()
             if k=="flow":
-                frame.locator("summary").first.click()
-                assert frame.locator("details").count()==5
+                frame.locator(".canvas button").first.wait_for()
+                assert frame.locator(".canvas button").count()>=5
         page.locator('a[href="#brain"]').click()
         brain.locator('[data-step="strategy"]').click()
         page.wait_for_url("**#policy")

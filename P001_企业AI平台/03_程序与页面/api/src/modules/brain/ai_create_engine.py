@@ -52,10 +52,11 @@ def _sha(obj) -> str:
 
 
 class AiCreateEngine:
-    def __init__(self, store, objects_engine, sap_adapter, base_dir: str):
+    def __init__(self, store, objects_engine, sap_adapter, base_dir: str, knowledge_engine=None):
         self.store = store
         self.oe = objects_engine
         self.sap = sap_adapter
+        self.knowledge = knowledge_engine
         self.base_dir = Path(base_dir)
         self.db_path = self.base_dir / "ingest.db"
         self._confirm_lock = threading.RLock()
@@ -1036,6 +1037,12 @@ class AiCreateEngine:
         if len(query) > 500:
             raise ApiError(400, "BAD_REQUEST", "需求描述请控制在 500 字以内")
         group_id = body.get("group_id") or None
+        knowledge_result = {"status": "未接入", "entries": [], "count": 0}
+        if self.knowledge is not None:
+            try:
+                knowledge_result = self.knowledge.search({"q": query})
+            except Exception:
+                knowledge_result = {"status": "服务不可用", "entries": [], "count": 0}
         if group_id and not self.store.get_group(group_id):
             raise ApiError(400, "BAD_REQUEST", "所选分组不存在")
         ctx = None
@@ -1050,6 +1057,7 @@ class AiCreateEngine:
                         "options": [{"kind": c["kind"], "id": c["id"], "label": c["label"], "system": c.get("system"),
                                      "client": c.get("client"), "connected": c["connected"], "matched": m}
                                     for c, m in matches],
+                        "knowledge": knowledge_result,
                         "ai": {"engine": AI_ENGINE, "model": AI_MODEL, "note": AI_NOTE, "rules_version": RULES_VERSION}}
             if len(matches) == 1:
                 c = matches[0][0]
@@ -1066,12 +1074,14 @@ class AiCreateEngine:
                 "notes": ["当前已登记的系统/来源里没有匹配该需求的资源；可改选系统/目录，或先到数据接入登记来源/目录后再试。"],
                 "scope_prompt": None, "summary": self._summary([]), "last_diff": None, "last_batch_id": None,
                 "last_confirm": None,
+                "knowledge": knowledge_result,
                 "ai": {"engine": AI_ENGINE, "model": AI_MODEL, "note": AI_NOTE, "rules_version": RULES_VERSION},
                 "rules_version": RULES_VERSION, "created_at": now, "updated_at": now,
             }
         else:
             plan = self._plan_items(query, ctx, group_id)
             state = self._compose_state(list_id, 1, query, ctx, group_id, plan)
+            state["knowledge"] = knowledge_result
         self._save_list(state, op="suggest")
         return state
 

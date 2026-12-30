@@ -1,0 +1,499 @@
+(()=>{
+'use strict'
+const $=id=>document.getElementById(id)
+const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
+const links={table:'/数据接入.html',data:'/数据对象管理.html',business:'/业务对象管理.html',metric:'/模型目录.html#metric',model:'/模型目录.html#business',graph:'/知识图谱.html#manage'}
+const options=(list,val)=>list.map(([v,s])=>'<option value="'+esc(v)+'" '+(v===val?'selected':'')+'>'+esc(s)+'</option>').join('')
+const btn=(cmd,label,id='')=>'<button data-cmd="'+cmd+'" data-id="'+esc(id)+'">'+esc(label)+'</button>'
+const check=ok=>ok?'checked':''
+const notice=s=>BrainDialog.notice(s)
+const empty=()=>({direction:'forward',items:{},rev:0,skips:{},goal:'',source:'',domain:'',method:'人工整理'})
+let baseline=null,remarks=[]
+let C,P=empty(),out={},fixed=false,older=false,open=new Set(),busy=false,stop=false,model=false,log=[],samples=[]
+const reverse=()=>P.direction==='reverse', rows=()=>Object.values(P.items),group=k=>rows().filter(x=>x.kind===k)
+const asset=i=>C.assets.find(a=>a.pin===i.pin)
+const relevant=k=>C.assets.filter(a=>(!k||a.kind===k)&&(!a.source||a.source===P.source)&&(!a.domain||a.domain===P.domain))
+const source=()=>C.sources.find(s=>s.id===P.source)
+const ids=()=>P.ready||[]
+const parentNames=i=>i.deps.map(x=>P.items[x]?.name||'待选择').join(' + ')
+const lines=v=>Object.entries(v||{}).map(([k,x])=>C.labels[k]+' · '+(x||'待明确')).join('\n')
+async function api(action,data={},url='/api/brain/guided'){
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+ const j=await r.json()
+ if(!r.ok)throw Error(j.error?.message||j.message||'请求失败')
+ return j
+}
+function safe(fn){return async e=>{try{await fn(e)}catch(err){await notice(err.message)}}}
+function modal(title,html,action,accept){
+ $('title').textContent=title;$('content').innerHTML=html
+ $('foot').innerHTML=action?'<button id="ok" class="primary">'+esc(action)+'</button>':''
+ if(action)$('ok').onclick=safe(async e=>{
+  let b=e.target;b.disabled=true
+  try{await accept()}finally{b.disabled=false}
+ })
+ if(!$('panel').open)$('panel').showModal()
+ $('panel').scrollTop=0
+}
+function close(){$('panel').close()}
+$('close').onclick=close
+function context(){
+ $('src').innerHTML=options([['','选择来源'],...C.sources.map(x=>[x.id,x.name])],P.source)
+ $('domain').innerHTML=options([['','选择业务域'],...C.domains.map(x=>[x,x])],P.domain)
+ $('goal').value=P.goal;$('goal').maxLength=C.maxGoal
+ $('scope').textContent=reverse()?'仅生成临时缺口清单，请在离开前导出。':'只整理元数据。确认清单后，执行才会创建并启用资产。'
+ $('forward').setAttribute('aria-pressed',!reverse());$('reverse').setAttribute('aria-pressed',reverse())
+}
+function invalidate(uid,seen=new Set()){
+ if(seen.has(uid))return
+ seen.add(uid)
+ let i=P.items[uid]
+ if(i.confirmed||out[uid])i.stale=true
+ delete out[uid];i.confirmed=false;i.checks=[]
+ rows().filter(x=>x.deps.includes(uid)).forEach(x=>invalidate(x.id,seen))
+}
+$('src').onchange=$('domain').onchange=()=>{
+ P.source=$('src').value;P.domain=$('domain').value
+ rows().forEach(x=>invalidate(x.id));render()
+}
+$('goal').oninput=()=>{P.goal=$('goal').value}
+function newItem(kind,name='',match=null){
+ const i={id:crypto.randomUUID(),name,kind,selected:!P.skips[kind],deps:[],pin:match?.pin||'',values:{},checks:[],note:'',reason:'',confirmed:false}
+ for(let k of C.fields[kind])i.values[k]=''
+ P.items[i.id]=i
+ return i
+}
+function suggest(i){
+ if(i.pin||i.bind)return
+ let a=i.deps.map(x=>{
+  let d=P.items[x],known=asset(d)||out[x]?.asset
+  if(known)return known
+  if(d.kind==='table'&&d.ddic)return {name:d.name,keys:d.ddic.keys,fields:d.ddic.fields}
+  if(d.kind==='data')return {grain:d.values.grain,keys:d.values.keys.split(',').map(pair=>{
+   const [tab,key]=pair.split('.'),t=d.deps.map(id=>P.items[id]).find(t=>t.name===tab)
+   return t&&(asset(t)||t.ddic)?.fields?.[key]
+  }).filter(Boolean)}
+ }).filter(Boolean),v=i.values
+ if(i.kind==='data'){
+  v.filter='全部';v.joins=i.deps.length<=1?'无':''
+  if(a.length&&a.length===i.deps.length){
+   let keys=a[0].keys.map(k=>a[0].name+'.'+k),rules=[]
+   for(let t of a.slice(1)){
+    const same=t.keys.filter(k=>k in a[0].fields)
+    if(same.length)rules.push([t.name,'INNER',same.length===t.keys.length?'N:1':'1:N',same.map(k=>k+'='+k).join('&')].join('|'))
+    keys.push(...t.keys.filter(k=>!same.includes(k)).map(k=>t.name+'.'+k))
+   }
+   v.joins=a.length===1?'无':rules.join('\n');v.keys=keys.join(',')
+   v.grain=keys.length?'每个 '+keys.join(' + ')+' 一条':''
+  }
+ }
+ if(i.kind==='business'){
+  v.merge='按同名属性合并'
+  if(a[0]){v.keys=a[0].keys.join(',');v.grain=a[0].grain||a[0].keys.join(' + ')}
+ }
+ if(i.kind==='metric'){
+  let d=a.find(x=>x.kind==='data')
+  Object.assign(v,{filter:'全部',dim:'无',formula:/条目数|条数|计数|行数/.test(P.goal)?'记录数':'',attribute:d?.keys.at(-1)||'',basis:'全期间，非金额'})
+ }
+ if(i.kind==='model'){v.filter='全部';v.relations=i.deps.length<=1?'无':'';v.path=i.name}
+ if(i.kind==='graph')v.scope='完整模型'
+}
+function useItem(k,name,match){
+ return group(k).find(x=>x.name===name&&!x.bind)||newItem(k,name,match)
+}
+function local(){
+ let goal=P.goal
+ const hit=name=>/^[A-Za-z0-9_]+$/.test(name)?goal.toLowerCase().split(/[^a-z0-9_]+/).includes(name.toLowerCase()):goal.includes(name)
+ const skips=/图谱.{0,5}(自己|自行|手工|手动)|不(建|做|生成).{0,3}图谱/.test(goal)
+ if(skips){P.skips.graph=true;group('graph').forEach(x=>{x.selected=false;invalidate(x.id)})}
+ const wanted={table:/源表|引入/.test(goal),data:/数据对象/.test(goal),business:/业务对象/.test(goal),
+   metric:/指标|统计|条目数|计数/.test(goal),model:/业务模型/.test(goal),graph:!skips&&/图谱/.test(goal)}
+ let tables=[...new Set([...(source()?.domains[P.domain]||[]),...relevant('table').map(t=>t.name)])].filter(hit)
+ if(tables.length)wanted.table=true
+ for(let k of ['graph','metric','model','business','data']){
+  if(!wanted[k])continue
+  const matches=relevant(k).filter(a=>hit(a.name))
+  const named=goal.match(new RegExp((k==='metric'?'指标(?:模型)?':C.stages[k])+'[叫名为：: ]*[「“"]([^」”"]+)'))
+  if(matches.length===1&&!named){useItem(k,matches[0].name,matches[0]);continue}
+  if(!group(k).length||named)useItem(k,named?.[1]||'')
+  for(let dep of C.parents[k])wanted[dep]=true
+ }
+ if(wanted.table){
+  if(!tables.length&&!group('table').length)newItem('table')
+  for(let name of tables)useItem('table',name,relevant('table').find(x=>x.name===name))
+ }
+ for(let i of Object.keys(C.stages).flatMap(group)){
+  if(i.confirmed||i.manual||i.pin||i.bind)continue
+  i.deps=C.parents[i.kind].flatMap(k=>group(k).filter(x=>x.selected&&!x.bind).map(x=>x.id))
+  suggest(i);i.proposal={...i.values};i.reason='由需求关键词和已接入元数据整理'
+ }
+ P.question='';P.method='本地规则 · 未调用大模型';afterAnalysis()
+}
+function incorporate(text,trace){
+ let result
+ try{result=JSON.parse(text.trim().replace(/^\x60{3}(json)?\s*/i,'').replace(/\s*\x60{3}$/,''))}
+ catch{throw Error('模型未返回可解析的清单，未修改现有内容。')}
+ if(!Array.isArray(result.items)||result.items.some(x=>!Object.hasOwn(C.stages,x?.kind)||typeof x.name!=='string'||!Array.isArray(x.inputs)||!x.values||typeof x.values!=='object'))throw Error('模型清单不符合字段契约，未执行任何动作。')
+ const pairs=result.items.map(x=>[x,useItem(x.kind,x.name,relevant(x.kind).find(a=>a.name===x.name))])
+ for(let [x,i] of pairs){
+  const proposal=Object.fromEntries(C.fields[i.kind].map(k=>[k,typeof x.values[k]==='string'?x.values[k]:'']))
+  if(i.confirmed&&JSON.stringify(proposal)!==JSON.stringify(i.proposal))invalidate(i.id)
+  i.reason=String(x.reason||'模型建议，待核实');i.proposal=proposal
+  if(!i.manual&&!i.pin){
+   let deps=C.parents[i.kind].flatMap(k=>group(k).filter(t=>x.inputs.includes(t.name)).map(t=>t.id))
+   if(JSON.stringify(i.deps)!==JSON.stringify(deps))invalidate(i.id)
+   i.deps=deps;i.values={...proposal}
+  }
+ }
+ P.question=String(result.question||'');P.method='大模型建议 · '+trace;afterAnalysis()
+}
+function afterAnalysis(){open=new Set(rows().filter(i=>!i.confirmed).map(i=>i.kind));render()}
+async function analyze(){
+ const current=await fetch('/api/brain/assist',{cache:'no-store'})
+ if(!current.ok)throw Error('未读到模型配置。')
+ const config=await current.json()
+ model=config.enabled&&config.has_key
+ $('connection').textContent=model?'已启用 · '+config.model:'模型未连接 · 可按元数据整理'
+ if(!P.goal.trim())throw Error('请先描述希望完成的建设内容。')
+ if(!model)throw Error('模型未启用或本机缺少密钥。请先在配置管理中启用模型，或选择按本地元数据整理。')
+ let list=relevant()
+ modal('选择可发送的元数据','<p>需求和所选结构信息将发送给已配置的模型。请勿包含账号、凭据或实例值。</p>'+list.map((a,j)=>'<label><input type="checkbox" name="asset" value="'+j+'"> '+C.stages[a.kind]+' · '+esc(a.name)+' v'+esc(a.v)+'</label>').join(''),'预览发送内容',async()=>{
+  let pins=Array.from(document.querySelectorAll('[name=asset]:checked'),b=>list[b.value].pin)
+  let body={purpose:'guided',pins,goal:P.goal,reverse:reverse()}
+  const url='/api/brain/assist',preview=await api('preview',body,url)
+  modal('确认发送至 '+preview.url,'<pre>'+esc(JSON.stringify(JSON.parse(preview.payload),null,2))+'</pre>','确认发送并分析',async()=>{
+   const owner=P
+   $('close').disabled=true;$('panel').oncancel=e=>e.preventDefault()
+   let r
+   try{r=await api('send',{...body,confirmed:true,digest:preview.digest},url)}finally{$('close').disabled=false;$('panel').oncancel=null}
+   if(P!==owner)return
+   incorporate(r.text,r.trace);close()
+  })
+ })
+}
+$('local').onclick=safe(()=>{if(!P.goal.trim())throw Error('请输入需求。');local()})
+$('ai').onclick=safe(analyze)
+$('append').onclick=safe(()=>{
+ let s=$('more').value.trim()
+ if(!s)return
+ if((P.goal+'\n'+s).length>C.maxGoal)throw Error('需求过长，请精简后再补充。')
+ P.goal+='\n'+s;$('goal').value=P.goal;$('more').value=''
+ if(model)return analyze();local()
+})
+
+function summary(i){
+ let x=i.reference||asset(i)
+ if(i.pin)return '复用 '+(x?'v'+x.v+' · '+(x.keys?.join(' + ')||x.detail||x.name):'版本待核对')
+ if(i.bind)return '发布绑定新版本'
+ return lines(i.proposal||i.values).split('\n').slice(0,2).join(' · ')||'待明确'
+}
+function status(i){
+ const r=out[i.id]
+ if(!i.selected)return '用户跳过'
+ if(r)return ({done:r.note&&r.note!=='已复用'?'⚠ 已生效，待验证':i.pin?'✓ 已复用':i.kind==='graph'?'✓ 已核验':'✓ 已启用',failed:'✕ 失败',wait:'等待上游',running:'待核查',stale:'需重算',ready:'待执行',busy:'执行中'})[r.state]
+ return i.stale?'需重新确认':i.confirmed?'已确认':i.name?'待确认':'待明确需求'
+}
+function delta(){
+ if(!baseline)return []
+ const changed=[]
+ const describe=(p,i)=>({名称:i.name,处理方式:i.pin?'复用 '+i.pin:i.bind?'绑定指标':'建设',选中:i.selected?'是':'否',组成:i.deps.map(x=>p.items[x]?.name).join('、'),批注:i.note,...i.values})
+ for(let k of ['source','domain','goal'])if(P[k]!==baseline[k])changed.push(({source:'来源',domain:'业务域',goal:'需求'})[k]+'　'+baseline[k]+' → '+P[k])
+ for(let uid of new Set([...Object.keys(baseline.items),...Object.keys(P.items)])){
+  let before=baseline.items[uid],after=P.items[uid]
+  if(!before||!after){changed.push((before?'移除　':'新增　')+(before||after).name);continue}
+  let a=describe(baseline,before),b=describe(P,after)
+  for(let key of Object.keys(b))if(a[key]!==b[key])changed.push(after.name+' · '+(C.labels[key]||key)+'　'+(a[key]||'未填')+' → '+(b[key]||'未填'))
+  if(after.stale)changed.push(after.name+' · 需重新确认')
+ }
+ return changed
+}
+function render(){
+ let active=rows().filter(x=>x.selected),ok=active.filter(x=>x.confirmed),done=active.filter(x=>out[x.id]?.state==='done')
+ $('version').textContent=(fixed?'确认版 v'+P.rev: P.rev?'修订中 · 基于 v'+P.rev:'讨论稿')+' · '+P.method
+ $('heading').textContent=reverse()?'缺口与推荐清单':'建设清单'
+ $('count').textContent='已确认 '+ok.length+' / '+active.length+' 项'+(fixed&&!reverse()?'　已完成 '+done.length+' 项':'')
+ for(let id of ['goal','src','domain','forward','reverse','local','ai'])$(id).disabled=fixed
+ for(let id of ['more','append','freeze'])$(id).hidden=fixed
+ $('revise').hidden=!fixed||older
+ $('run').hidden=reverse()||!fixed||older||ids().every(x=>out[x]?.state==='done')
+ $('retry').hidden=$('run').hidden||!ids().some(x=>out[x]?.state==='failed')
+ $('audit').hidden=!fixed||reverse()
+ $('freeze').disabled=!ok.length
+ let g='描述当前确定的内容，也可以展开任一环节手工添加。',action=''
+ let next=['table','data','business','model','metric','graph'].flatMap(group).filter(i=>i.selected&&!i.confirmed)
+ let n=next.find(i=>i.deps.every(x=>P.items[x]?.confirmed))||next[0]
+ const bad=rows().find(i=>['failed','stale','running'].includes(out[i.id]?.state))
+ if(busy){g='正在执行已确认任务，停止后不会派发下一项。';action=btn('stop','停止后续执行')}
+ else if(fixed){
+  g=reverse()?'反向清单仅供人工建设，请导出后再离开。':older?'历史版本只读，实际执行以原回执为准。':bad?bad.name+' · '+out[bad.id].note:done.length===ids().length?'已完成本次授权范围。':'已锁定 '+ids().length+' 项，执行时按依赖顺序逐项发布。'
+  if(bad&&!older)action=btn('repair','修订本项',bad.id)+(model?btn('fixai','AI 建议修复',bad.id):'')
+ }else if(n){
+  let missing=n.deps.find(id=>!P.items[id]?.selected)
+  g=missing?'上游已跳过，请改用有效版本或调整组成。':P.question||('请核对'+C.stages[n.kind]+'「'+(n.name||'名称待补充')+'」的'+(n.pin?'复用版本。':'组成和口径。'))
+  action=btn('edit','现在核对',n.id)+btn('skip','暂不建设',n.id)
+ }else if(ok.length)g='可先确认这 '+ok.length+' 项，其余环节以后再补。'
+ $('guide').innerHTML='<strong>✦ 建模引导</strong><span class="grow">'+esc(g)+'</span>'+action
+ let changes=delta()
+ $('list').innerHTML=(changes.length?'<details class="stage"><summary>相对 v'+P.rev+' 的修改 · '+changes.length+' 项</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(changes.join('\n'))+'</pre></details>':'')+Object.entries(C.stages).map(([k,label],index)=>{
+  const list=group(k),sel=list.filter(x=>x.selected),expanded=open.has(k)
+  let txt=!list.length?'待明确需求':!sel.length?'用户跳过':sel.filter(x=>fixed&&!reverse()?out[x.id]?.state==='done':x.confirmed).length+' / '+sel.length+(fixed&&!reverse()?' 已完成':' 已确认')
+  const body=list.map(i=>{
+   let r=out[i.id],val=i.pin?summary(i):i.bind?parentNames(i):Object.values(i.values).filter(Boolean).join(' · ')
+   let flags=r?.note&&r.note!=='已复用'?'<small>'+esc(r.note)+'</small>':''
+   let action=btn('edit',fixed?'查看':'核对',i.id)
+   if(!older&&fixed&&r?.state==='running')action+=btn('recover','核查',i.id)
+   if(!older&&fixed&&['failed','ready'].includes(r?.state))action+=btn('execute',r.state==='failed'?'重试':'执行',i.id)
+   if(!fixed)action+=btn('remove','移除',i.id)
+   return '<div class="grid"><div><label><input type="checkbox" data-item="'+i.id+'" '+check(i.selected)+(fixed?' disabled':'')+'> <b>'+esc(i.name||'待命名')+'</b></label><small>'+esc(i.pin?'复用':i.bind?'绑定新版本':reverse()?'建议补建':k==='graph'?'核验图谱':'创建并启用')+'</small></div><div>'+esc(summary(i).slice(0,110))+'</div><div>'+esc(i.confirmed?val.slice(0,120):'待核对')+'<small>'+esc(parentNames(i))+'</small></div><div class="'+(r?.state==='done'&&flags?'warn':r?.state||'warn')+'">'+esc(status(i))+flags+'</div><div>'+action+'</div></div>'
+  }).join('')
+  return '<div class="stage"><div class="line"><input type="checkbox" aria-label="'+label+'" data-stage="'+k+'" '+check(sel.length)+(fixed?' disabled':'')+'><button class="expand" data-cmd="expand" data-id="'+k+'" aria-expanded="'+expanded+'">'+(expanded?'▾':'▸')+' 0'+(index+1)+'　'+label+'</button><small class="grow">'+txt+'</small>'+(!fixed?btn('add','＋ 添加',k)+(k==='model'?btn('bind','＋ 绑定指标'):''):'')+'</div>'+(expanded?(k==='graph'?'<small>图谱按已发布模型自动投影。跳过本项只跳过本次路径核验。</small>':'')+(body?'<div class="grid head"><span>建设内容 / 方式</span><span>AI 建议 / 规则依据</span><span>用户确认值 / 组成</span><span>状态</span><span>操作</span></div>'+body:'<p>需求尚未明确，可先跳过。</p>'):'')+'</div>'
+ }).join('')
+ for(let id of ['list','dock','reset','history','pdf','audit'])$(id).inert=busy
+}
+function detail(i){
+ let x=i.reference||asset(i),r=out[i.id]
+ return [C.stages[i.kind]+' · '+(i.name||'待命名')+'　'+status(i),summary(i),
+ '组成　'+(parentNames(i)||'—'),i.reason||'',i.proposal?'建议值\n'+lines(i.proposal):'',i.pin?('依据版本　'+i.pin+'\n'+(Array.isArray(x?.fields)?x.fields.join('、'):Object.entries(x?.fields||{}).map(([k,v])=>k+' '+v).join('、'))):lines(i.values),
+ '注释　'+(i.note||'—'),r?.note,...remarks.filter(x=>x.uid===i.id).map(x=>x.stamp+' · '+x.actor+' · '+x.note),r?.asset?'成果　'+r.asset.id+' · v'+r.asset.v:'',r?.op?'操作号　'+r.op:''].filter(Boolean).join('\n')
+}
+const tips={fields:'填写技术名，逗号分隔。可先只读字段目录。',keys:'数据对象填 表名.字段名，业务对象填属性名称，组合键用逗号分隔。',joins:'单表填无。多表按组成顺序每行 关联表|INNER 或 LEFT|基数|主字段=关联字段，复合条件用 & 连接。',relations:'单对象填无。多对象每行 关系名称|基数|起点属性=终点属性。',filter:'当前自动执行支持全部记录，其他条件请人工处理。',basis:'全期间，非金额 或 全期间，按原字段值。其他口径请人工处理。',formula:'记录数、非空数、去重数、求和、平均。',dim:'无分组填无，否则填属性名称。'}
+function edit(uid){
+ const original=P.items[uid],i=structuredClone(original)
+ if(fixed){
+  const canNote=!reverse()
+  modal('确认依据','<pre>'+esc(detail(i))+'</pre><a href="'+links[i.kind]+'" target="_blank" rel="noopener">打开对应管理页 ↗</a>'+
+   (canNote?'<label>追加批注（保留原清单）<textarea id="remark" maxlength="'+C.maxGoal+'"></textarea></label>':''),canNote?'追加批注':'',async()=>{
+    const r=await request('remark',{uid,text:$('remark').value})
+    remarks=r.remarks;edit(uid)
+   })
+  return
+ }
+ function draw(){
+  const choices=relevant(i.kind),ref=asset(i),parents=i.bind?['model','metric']:C.parents[i.kind]
+  const picks=parents.map(k=>{
+   let list=group(k).filter(t=>(!t.bind||i.kind==='graph')&&t.selected)
+   return '<b>'+C.stages[k]+'</b>'+(!list.length?'<p class="warn">请先在清单添加'+C.stages[k]+'</p>':list.map(t=>'<label><input name="dep" type="checkbox" value="'+t.id+'" '+check(i.deps.includes(t.id))+'> '+esc(t.name||'待命名')+(t.confirmed?' · 已确认':' · 待确认')+'</label>').join(''))
+  }).join('')
+  let box=i.bind?'<p class="warn">沿用基础模型名称与路径。绑定试算后发布新版本，原版本会被替代。</p>':'<label>处理方式<select id="ref">'+options([['','新建'],...choices.map(x=>[x.pin,'复用 '+x.name+' · v'+x.v])],i.pin)+'</select></label>'
+  box+='<label>名称<input type="text" id="itemName" value="'+esc(i.name)+'" '+(i.pin?'readonly':'')+'></label>'
+  if(i.pin)box+='<div class="box">'+esc(ref?detail({...i,reference:ref}):'版本已变化，请重新选择。')+'</div>'
+  else{
+   if(parents.length)box+='<p>组成 · 选择顺序决定主表或起点，第一项为主。</p>'+picks+'<div class="box">已选　'+esc(parentNames(i))+'</div>'+(!i.bind?'<button id="suggest">按组成更新建议</button>':'')
+   if(i.kind==='table')box+='<button id="dictionary">读取字段目录</button><div id="dict" class="box"></div>'
+   if(i.reason||i.proposal)box+='<details><summary>建议与依据</summary><pre>'+esc((i.reason||'')+'\n'+lines(i.proposal))+'</pre></details>'
+   for(let [k,v] of Object.entries(i.values)){
+    box+='<div class="risk"><b>'+C.labels[k]+'</b> <small>'+esc(tips[k]||'')+'</small><textarea data-value="'+k+'" rows="'+(['joins','fields','relations'].includes(k)?2:1)+'">'+esc(v)+'</textarea><label><input type="checkbox" data-check="'+k+'" '+check(i.checks.includes(k))+'> 已核对此项</label></div>'
+   }
+  }
+  box+='<label>任务注释<input id="memo" type="text" value="'+esc(i.note)+'"></label><button id="keep">仅保存调整</button>'
+  modal('核对'+C.stages[i.kind],box,'确认本项',()=>save(true))
+  $('itemName').oninput=e=>{i.name=e.target.value;delete i.ddic;if(i.kind==='table'){i.checks=[];i.values.fields='';$('dict').textContent='';document.querySelector('[data-value=fields]').value='';document.querySelector('[data-check=fields]').checked=false}}
+  $('memo').oninput=e=>i.note=e.target.value
+  $('keep').onclick=safe(()=>save(false))
+  if($('ref'))$('ref').onchange=e=>{i.pin=e.target.value;i.name=asset(i)?.name||'';i.deps=[];i.checks=[];delete i.reference;draw()}
+  if($('suggest'))$('suggest').onclick=()=>{suggest(i);i.proposal={...i.values};i.checks=[];draw()}
+  for(let el of document.querySelectorAll('[name=dep]'))el.onchange=()=>{
+   i.deps=el.checked?[...i.deps,el.value]:i.deps.filter(x=>x!==el.value);i.checks=[]
+   if(i.bind){i.deps.sort((a,b)=>Number(P.items[a].kind==='metric')-Number(P.items[b].kind==='metric'));i.name=P.items[i.deps[0]]?.name||''}
+   draw()
+  }
+  for(let el of document.querySelectorAll('[data-value]'))el.oninput=()=>{
+   let k=el.dataset.value
+   i.values[k]=el.value.trim();i.checks=i.checks.filter(x=>x!==k)
+   document.querySelector('[data-check="'+k+'"]').checked=false
+  }
+  for(let el of document.querySelectorAll('[data-check]'))el.onchange=()=>{
+   i.checks=i.checks.filter(x=>x!==el.dataset.check);if(el.checked)i.checks.push(el.dataset.check)
+  }
+  if($('dictionary'))$('dictionary').onclick=safe(async()=>{
+   const name=i.name.trim()
+   const r=await api('metadata',{source:P.source,domain:P.domain,name})
+   if(name!==i.name.trim()||!$('dict'))return
+   i.ddic=r
+   $('dict').innerHTML='主键　'+esc(r.keys.join(' + '))+Object.entries(r.fields).map(([k,s])=>'<label><input name="field" type="checkbox" value="'+esc(k)+'" '+check(i.values.fields.split(',').includes(k))+'> '+esc(k+' · '+s)+'</label>').join('')
+   $('dict').onchange=()=>{
+    let el=document.querySelector('[data-value=fields]')
+    el.value=Array.from(document.querySelectorAll('[name=field]:checked'),x=>x.value).join(',');el.oninput()
+   }
+  })
+ }
+ function save(confirm){
+  i.name=i.name.trim()
+  if(i.pin&&!asset(i))throw Error('请重新选择当前有效版本。')
+  if(confirm){
+   if(!i.name)throw Error('请指定名称。')
+   if(i.bind&&i.deps.length!==2)throw Error('请选择一个基础模型和一个指标。')
+   if(!i.pin){
+    if(Object.keys(i.values).some(k=>!i.values[k]||!i.checks.includes(k)))throw Error('请逐项核对高亮口径，未知时可先保存调整。')
+    if(!reverse()&&((i.bind?['model','metric']:C.parents[i.kind]).some(k=>!i.deps.some(x=>P.items[x].kind===k))||i.deps.some(x=>!P.items[x].confirmed)))throw Error('请先确认所需上游，或改用已启用版本。')
+   }
+  }
+  if(i.pin)i.reference=asset(i)
+  if(!confirm||JSON.stringify(original)!==JSON.stringify(i))invalidate(uid)
+  Object.assign(original,i,{manual:true,selected:true,confirmed:confirm,stale:false})
+  P.skips[i.kind]=false;P.question='';close();render()
+ }
+ draw()
+}
+
+function lockView(r){
+ baseline=null;remarks=r.remarks||[];P=r.plan;out=r.results;fixed=true;older=r.latest>P.rev;log=r.events||[];samples=r.samples||[]
+ open=new Set(rows().filter(x=>x.selected).map(x=>x.kind))
+ context();render()
+}
+$('freeze').onclick=safe(async()=>{
+ if(!P.goal.trim())throw Error('请补充建设目标。')
+ const scope=rows().filter(i=>i.selected&&i.confirmed)
+ const groupText=scope.map(i=>C.stages[i.kind]+' · '+i.name+' · '+(i.pin?'复用':reverse()?'建议补建':i.bind?'发布新版本并替代原版':i.kind==='graph'?'核验图谱':'创建并启用')).join('\n')
+ const msg=reverse()?'仅确认临时清单，不执行。':'只锁定以下范围。稍后执行时允许只读限量取样，每版最多 '+C.budget+' 次。全范围试算另行确认。'
+ if(!await BrainDialog.ask(msg+'\n'+groupText+(delta().length?'\n变更 · '+delta().join('\n'):'')+'\n其余 '+(rows().length-scope.length)+' 项不执行。','确认建设范围','确认清单'))return
+ if(reverse()){P.rev++;lockView({plan:P,results:{}});return}
+ lockView(await api('freeze',{plan:{...P,authorize:true}}))
+})
+const request=(action,extra={})=>api(action,{task:P.task,rev:P.rev,...extra})
+async function execute(only){
+ if(busy||older||reverse()||!fixed)return
+ let list=ids().filter(x=>(!only||only.includes(x))&&out[x]?.state!=='done')
+ if(!list.length)return
+ if(!await BrainDialog.ask('按 v'+P.rev+' 逐项执行，成功项立即生效。只读取样不写源系统。涉及全范围试算时将另行确认。\n'+list.map(x=>P.items[x].name).join('、'),'执行确认','开始执行'))return
+ busy=true;stop=false
+ try{
+  for(let uid of list){
+   if(stop)break
+   let i=P.items[uid],trace=null,trial=false
+   if(!['ready','failed'].includes(out[uid]?.state))continue
+   out[uid].state='busy';render()
+   try{
+    if(!i.pin&&(i.kind==='metric'||i.bind)){
+     trial=true
+     let data=await request('trial',{uid})
+     let r=await fetch('/api/coordination',{cache:'no-store'})
+     if(!r.ok)throw Error('无法读取试算路径。')
+     let coord=await r.json()
+     let m=coord.models.find(x=>x.model_id===data.model.id&&x.version===data.model.v)
+     if(!m)throw Error('试算路径已变更。')
+     if(!coord.full_sap&&m.bindings.some(x=>x.method_code==='D04.RFC'))throw Error('SAP 全范围查询 v1.2 未启用，不能用样本替代。')
+     let {model_id,version,path_id,catalog_revision,bindings}=m
+     let verified=await ModelSamples.view('verify',{pin:{model_id,version,path_id,catalog_revision,bindings},cfg:data.cfg,unit:data.unit,graph:data.graph,operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})
+     if(!verified||!await BrainDialog.ask('试算结果　'+verified.value+' '+verified.unit+' · 输入 '+verified.count+' 行\n追踪号 '+verified.trace,'核对并发布','确认发布'))throw Error('试算未完成或待人工确认。')
+     trace=verified.trace;trial=false
+    }
+    const result=await request('execute',{uid,trace,confirmed:true})
+    out=result.results
+   }catch(e){
+    let r=await request('open')
+    out=r.results
+    if(trial&&['ready','failed'].includes(out[uid]?.state))out=(await request('trial_failed',{uid})).results
+    if(!['done','running','stale'].includes(out[uid]?.state))out[uid]={state:'failed',note:e.message}
+   }
+   render()
+  }
+ }finally{busy=false;render()}
+}
+$('run').onclick=safe(()=>execute())
+$('retry').onclick=safe(()=>execute(ids().filter(x=>out[x]?.state==='failed')))
+async function revise(){
+ C=await api('inventory')
+ baseline=structuredClone(P);remarks=[];fixed=false
+ for(let i of rows()){
+  if(['stale','failed','running'].includes(out[i.id]?.state))invalidate(i.id)
+ }
+ render()
+}
+$('revise').onclick=safe(revise)
+$('audit').onclick=safe(async()=>{
+ let r=await request('open')
+ lockView(r)
+ modal('执行依据 · '+P.task+' v'+P.rev,'<p>'+esc(P.actor+' · '+P.stamp)+'</p><pre>'+esc(log.map(x=>[x.stamp,P.items[x.uid]?.name,x.state,x.note,x.op].join(' · ')).join('\n')||'暂无执行记录')+'</pre><h3>只读取样</h3><pre>'+esc(samples.map(x=>[x.stamp,P.items[x.uid]?.name,x.kind,x.result,x.rows==null?'行数未知':x.rows+' 行',x.ms+' ms',x.definition].join(' · ')).join('\n')||'未取样')+'</pre>')
+})
+$('history').onclick=safe(async()=>{
+ let {versions}=await api('history')
+ modal('历史任务',versions.map((v,n)=>'<button class="history" data-n="'+n+'"><b>'+esc(v.goal)+'</b><br>'+esc(v.stamp+' · v'+v.rev+' · '+v.task)+'</button>').join('')||'暂无已确认的正向任务。')
+ for(let b of $('content').querySelectorAll('[data-n]'))b.onclick=safe(async()=>{
+  if((!fixed||reverse())&&rows().length&&!await BrainDialog.ask('离开将放弃未确认的清单，仍要打开历史任务吗？'))return
+  let v=versions[b.dataset.n]
+  C=await api('inventory')
+  lockView(await api('open',{task:v.task,rev:v.rev}));close()
+ })
+})
+$('pdf').onclick=()=>{
+ $('paper').innerHTML='<h1>'+esc($('heading').textContent)+'</h1>'+esc([P.goal,$('version').textContent,P.task,P.actor,P.stamp,P.sourceName||source()?.name,P.domain].filter(Boolean).join('\n'))+
+ Object.entries(C.stages).map(([k,s])=>'<h2>'+s+'</h2>'+ (group(k).map(i=>'<section>'+esc(detail(i))+'</section>').join('')||'待明确需求')).join('')
+ window.print()
+}
+function select(i,on){invalidate(i.id);i.selected=on}
+$('list').onchange=e=>{
+ let x=e.target,k=x.dataset.stage
+ if(fixed)return
+ if(k){
+  P.skips[k]=!x.checked
+  if(x.checked&&!group(k).length)newItem(k)
+  group(k).forEach(i=>{if(i.selected!==x.checked)select(i,x.checked)});open.add(k)
+ }else if(x.dataset.item)select(P.items[x.dataset.item],x.checked)
+ render()
+}
+$('work').addEventListener('click',safe(async e=>{
+ const b=e.target.closest('[data-cmd]')
+ if(!b)return
+ const {cmd,id}=b.dataset
+ if(cmd==='stop'){stop=true;return}
+ if(busy)return
+ if(cmd==='expand'){if(open.has(id))open.delete(id);else open.add(id)}
+ if(cmd==='edit')return edit(id)
+ if(cmd==='execute')return execute([id])
+ if(cmd==='recover'){out=(await request('recover',{uid:id})).results;render();return}
+ if(cmd==='repair'){await revise();return edit(id)}
+ if(cmd==='fixai'){
+  const issue=P.items[id].name+' · '+out[id].note
+  await revise()
+  P.goal+='\n请针对以下问题调整建议，保留其他事项。'+issue
+  $('goal').value=P.goal;return analyze()
+ }
+ if(fixed){render();return}
+ if(cmd==='skip')select(P.items[id],false)
+ if(cmd==='remove'){
+  invalidate(id);delete P.items[id]
+  rows().forEach(i=>i.deps=i.deps.filter(x=>x!==id))
+ }
+ if(cmd==='add'||cmd==='bind'){
+  let k=id||'model',i=newItem(k)
+  P.skips[k]=false;i.selected=true
+  if(cmd==='bind'){i.bind=true;i.values={}}
+  else suggest(i)
+  open.add(k);render();return edit(i.id)
+ }
+ render()
+}))
+async function reset(direction){
+ if((!fixed||reverse())&&(rows().length||P.goal)&&!await BrainDialog.ask('清单尚未持久保存。确定放弃并新建任务吗？'))return
+ $('work').inert=true
+ try{C=await api('inventory')}finally{$('work').inert=false}
+ baseline=null;remarks=[];P=empty();P.direction=direction;out={};fixed=older=false;open.clear();$('more').value=''
+ if(C.sources.length===1)P.source=C.sources[0].id
+ if(C.domains.length===1)P.domain=C.domains[0]
+ context();render()
+ try{
+  let r=await fetch('/api/brain/assist',{cache:'no-store'})
+  if(!r.ok)throw Error()
+  let cfg=await r.json();model=cfg.enabled&&cfg.has_key
+  $('connection').textContent=model?'已启用 · '+cfg.model:'模型未连接 · 可按元数据整理'
+ }catch{model=false;$('connection').textContent='无法读取模型配置'}
+}
+$('reset').onclick=safe(()=>reset('forward'))
+for(let d of ['reverse','forward'])$(d).onclick=safe(()=>P.direction!==d&&reset(d))
+async function init(){
+ await reset('forward')
+ let k=location.hash.slice(1)
+ if(!Object.hasOwn(C.stages,k))return
+ let {records}=await api('origins',{kind:k})
+ modal(C.stages[k]+' · AI 创建依据',records.map((x,n)=>'<button class="history" data-n="'+n+'">'+esc(x.name+' · v'+x.v+' · '+x.id+' · '+x.stamp)+'</button>').join('')||'本工作台暂无相关创建记录。')
+ for(let el of $('content').querySelectorAll('[data-n]'))el.onclick=safe(async()=>{
+  let x=records[el.dataset.n]
+  lockView(await api('open',{task:x.task,rev:x.rev}));edit(x.uid)
+ })
+}
+
+init().catch(e=>{
+ $('guide').textContent=/版本不匹配/.test(e.message)?'开发服务仍在运行旧接口，请先关闭原开发窗口，再运行「启动开发.cmd」并刷新页面。':'无法读取目录 · '+e.message
+ if(!C)for(let id of ['intro','dock','pdf','audit','history','reset'])$(id).inert=true
+})
+})()

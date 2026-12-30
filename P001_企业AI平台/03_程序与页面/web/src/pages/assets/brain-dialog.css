@@ -1,0 +1,18 @@
+body dialog.brain-dialog[open] {
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(440px,92vw);
+  height:fit-content;max-height:85vh;max-width:none;padding:24px;overflow:auto;
+  border:1px solid #dce6f5;border-radius:16px;background:#fff;color:#172d4c;
+  box-shadow:0 18px 56px #102b5233;text-align:left;font:14px/1.6 "Microsoft YaHei",sans-serif;
+}
+dialog.brain-dialog::backdrop {background:#16274159}
+.brain-dialog [hidden]{display:none!important}
+.brain-dialog form{margin:0;padding:0;display:block}
+.brain-dialog h2{font-size:18px;margin:0 0 14px;color:inherit}
+.brain-dialog p{white-space:pre-wrap;overflow-wrap:anywhere;color:#425672;margin:0 0 12px}
+.brain-dialog input{width:100%;box-sizing:border-box;border:1px solid #c8d8ef;border-radius:9px;padding:10px;font:inherit}
+.brain-dialog form>div{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+.brain-dialog button{width:auto;padding:8px 18px;background:#fff;color:#435878;border:1px solid #d5e0f2;border-radius:9px;font:inherit;cursor:pointer}
+.brain-dialog button.accept{background:#2359db;border-color:#2359db;color:white}
+.brain-dialog button.danger{background:#bd362c;border-color:#bd362c;color:white}
+.brain-dialog button:hover{filter:brightness(.95)}
+.brain-dialog :focus-visible{outline:2px solid #82abff;outline-offset:2px}
