@@ -179,8 +179,10 @@ def batch(engine,body,preview=None):
                 # 普通正文或语义边界不充分的候选仍允许人工确认，不自动勾选。
                 certain=bool(parts and part.get('cells') and p.get('kind') in ks.KINDS.values()
                              and p.get('preferred_name') and p.get('definition') and p.get('evidence'))
+                certainty='确定性' if certain else '待确认'
+                p['aliases']=[x for x in p.get('aliases',[]) if x not in ('确定性','待确认')]+[certainty]
                 result.update(status='可导入' if certain else '待确认',ready=True,
-                              certainty='确定性' if certain else '待确认',
+                              certainty=certainty,
                               confidence=0.98 if certain else 0.62,
                               auto_selected=certain)
                 if n in selected:
