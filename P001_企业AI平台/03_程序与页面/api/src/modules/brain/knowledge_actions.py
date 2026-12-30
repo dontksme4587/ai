@@ -175,7 +175,14 @@ def batch(engine,body,preview=None):
                     result.update(status='重复，已跳过' if all(old[k]==p[k] for k in p if k!='origin') else '同标识内容不同，请核对后修订',existing=old.get('id'),previous=old['definition'])
                     continue
                 exists[key]=p
-                result.update(status='可导入',ready=True)
+                # 结构化表格且字段、类型、定义和证据均完整时可确定入库。
+                # 普通正文或语义边界不充分的候选仍允许人工确认，不自动勾选。
+                certain=bool(parts and part.get('cells') and p.get('kind') in ks.KINDS.values()
+                             and p.get('preferred_name') and p.get('definition') and p.get('evidence'))
+                result.update(status='可导入' if certain else '待确认',ready=True,
+                              certainty='确定性' if certain else '待确认',
+                              confidence=0.98 if certain else 0.62,
+                              auto_selected=certain)
                 if n in selected:
                     saved=engine.save_entry(p)
                     result.update(status='已存草稿',ready=False,id=saved['id'],version=saved['version_no'])

@@ -86,8 +86,8 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
  }
  function show(job){
   const {box,r}=job
-  const ready=r.rows.filter(x=>x.ready)
-  box.innerHTML='<div class="toolbar"><b>'+esc(job.file.name)+'</b><span>'+r.count+' 个片段 · 可生成 '+ready.length+' 条待发布内容</span><select aria-label="处理方式">'+
+  const ready=r.rows.filter(x=>x.ready),certain=ready.filter(x=>x.certainty==='确定性'),uncertain=ready.filter(x=>x.certainty!=='确定性').sort((a,b)=>(b.confidence||0)-(a.confidence||0))
+  box.innerHTML='<div class="toolbar"><b>'+esc(job.file.name)+'</b><span>'+r.count+' 个片段 · 确定性 '+certain.length+' 条 · 待确认 '+uncertain.length+' 条</span><select id="certaintyFilter" aria-label="条目分类"><option value="all">全部条目</option><option value="uncertain">仅待确认</option><option value="certain">仅确定性</option></select><select id="certaintySort" aria-label="置信度排序"><option value="desc">置信度降序</option><option value="asc">置信度升序</option></select><select aria-label="处理方式">'+
    (ready.length?opt('both','留存原文，发布时生成条目'):'')+opt('raw','仅留存原文')+opt('manual','留存后手工整理')+opt('skip','跳过',!!r.reparseVersion)+'</select></div>'
   job.mode=box.querySelector('select')
   if(r.warnings.length)row(box,esc(r.warnings.join(' '))).classList.add('docwarn')
@@ -95,12 +95,18 @@ window.knowledgeMaterials = function({$,esc,run,post,opt,state,edit,modelBody,no
   else{
    const details=document.createElement('details')
    details.innerHTML='<summary>查看识别结果并调整 · '+r.rows.length+' 项</summary>'
+   details.open=uncertain.length>0
    box.append(details)
    const list=row(details);list.className='candidateList'
-   for(const x of r.rows){
-    const line=row(list,'<label><input type="checkbox" '+(x.ready?'checked':'disabled')+'> '+esc([x.location,x.kind,x.name,x.technical,x.definition,x.status].filter(Boolean).join(' · '))+'</label>')
+   for(const x of [...certain,...uncertain,...r.rows.filter(x=>!x.ready)]){
+    const confidence=x.confidence==null?'':(' · 置信度 '+Math.round(x.confidence*100)+'%')
+    const line=row(list,'<label><input type="checkbox" '+(x.ready&&x.auto_selected?'checked':'')+(x.ready?'':' disabled')+'> '+esc([x.location,x.kind,x.name,x.technical,x.definition,x.status,x.certainty].filter(Boolean).join(' · '))+esc(confidence)+'</label>')
+    line.dataset.certainty=x.certainty==='确定性'?'certain':'uncertain';line.dataset.confidence=x.confidence||0
     line.querySelector('input').candidate=x
    }
+   const filter=$('#certaintyFilter'),sort=$('#certaintySort')
+   const arrange=()=>{const rows=[...list.children].filter(x=>x.dataset.certainty);rows.forEach(x=>x.hidden=filter.value!=='all'&&x.dataset.certainty!==filter.value);rows.sort((a,b)=>(Number(a.dataset.confidence)-Number(b.dataset.confidence))*(sort.value==='asc'?1:-1));rows.forEach(x=>list.append(x))}
+   filter.onchange=arrange;sort.onchange=arrange;arrange()
    const toggle=button('全选可用项 / 取消',()=>{
     const boxes=[...list.querySelectorAll('input:enabled')]
     const next=boxes.some(x=>!x.checked)
