@@ -128,7 +128,7 @@ const run=fn=>async ev=>{
 }
 state.ownerChoices=(chosen=[])=>state.systems?.length?state.systems.map(s=>'<label><input type="checkbox" data-owner value="'+esc(s.id)+'" '+(chosen.some(x=>x.id===s.id)?'checked':'')+'> '+esc(s.name)+'</label>').join(''):'请先在配置管理 → 基础配置 → 归属系统中新增系统。'
 state.selectedOwners=el=>[...el.querySelectorAll('[data-owner]:checked')].map(x=>state.systems.find(s=>s.id===x.value)).filter(Boolean)
-const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh:()=>showEntries('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
+const materials=window.knowledgeMaterials({$,esc,run,post,opt,state,edit,modelBody,notice,reviewDocument,removeEntries,refresh:()=>listPage('pending'),assist:body=>api('/api/brain/assist',{method:'POST',body:JSON.stringify(body)})})
 const system=window.knowledgeSystem({$,esc,opt,run,notice,api,post,pager,materials,state})
 const canvas=window.knowledgeCanvas({$,esc,run,api,notice,system,pager,post,linkTo:x=>linkTo(x)})
 $('#sourceLookup').onclick=run(()=>system.passages())
@@ -241,13 +241,13 @@ async function listPage(id,page=0){
  const token=Symbol()
  versions.set(id,token)
  const params=id==='entries'?catalogParams():
-   id==='models'?{q:$('#modelSearch').value}:{publication:$('#publicationView').value,filters:$('#publicationView').value==='pending'?{state:'草稿'}:{state:'已发布并启用'}}
+   id==='models'?{q:$('#modelSearch').value}:{publication:'pending',filters:{state:'草稿'}}
  const el=$('#'+id)
  const result=await paged(id==='models'?'models':'entries',{...params,page})
  if(versions.get(id)!==token)return
  if(id==='entries')directoryObserver?.disconnect()
  const model=id==='models'
- const pendingCard=e=>'<div><label><input type="checkbox" data-version="'+esc(e.version_no)+'" data-review-entry="'+esc(e.id)+'" data-revision="'+esc(e.updated_at)+'"> 选中</label>'+entryCard(e)+'</div>'
+ const pendingCard=e=>`<div class="candidate-card">${entryCard(e)}<div class="candidate-action"><a href="/知识库.html?tab=catalog">前往知识目录处理 ↗</a></div></div>`
  if(model){
   el.classList.toggle('cards',modelView==='card')
   el.dataset.view=modelView
@@ -261,7 +261,6 @@ async function listPage(id,page=0){
   el.inert=false
   bindCatalog(result,params)
  }
- if(id==='pending')bindEntrySelection(result)
  pager(bar,result,p=>listPage(id,p))
 }
 function modelDirectory(el,models){
@@ -303,7 +302,6 @@ function pager(el,r,loadPage){
 }
 async function load(){
  clearCatalog()
- resetEntries()
  const [c,facets]=await Promise.all([api('/api/knowledge/catalog?compact=1'),paged('facets')])
  Object.assign(state,{systems:c.systems||[],page:c.document_page,sources:c.source_catalog.tables,kinds:c.kinds,columns:c.columns,joinTypes:c.join_types,cardinalities:c.cardinalities,valueTypes:c.value_types,ruleTypes:c.rule_types})
  $('#sap').innerHTML=opt('','选择已接入系统')+c.sources.map(s=>opt(s.id,s.name)).join('')
@@ -614,7 +612,17 @@ document.addEventListener('click',async e=>{
   }catch(err){notice(err.message,true)}
   return
  }
-const viewEntry=e.target.closest('[data-entry-view]'); if(viewEntry){const x=await api('/api/knowledge/entries/'+encodeURIComponent(viewEntry.dataset.entry)); const ev=(x.evidence||[]).map(v=>`<li><strong>${esc(v.type||(v.source?'原文资料':'人工说明'))}</strong> · ${esc(v.source?.name||v.file||'未指定资料')} · ${esc(v.location||v.source?.n||'未指定位置')}<br><span class="muted">${esc(v.text||'')}</span></li>`).join('')||'<li>暂无依据</li>'; show((x.preferred_name||'内容条目')+' · v'+x.version_no,`<div class="asset-detail"><p><b>状态：</b>${esc(x.state)}　<b>适用系统：</b>${esc(x.system_name||'未限定')}</p><h3>知识定义</h3><p>${esc(x.definition||'暂无定义')}</p><h3>来源依据</h3><ul>${ev}</ul><h3>版本与追踪</h3><p>版本 v${esc(x.version_no)} · ${esc(x.updated_at||x.published_at||'')}</p></div>`); return} const el=e.target.closest('[data-model],[data-entry],[data-source-entry],[data-hist]')
+const viewEntry=e.target.closest('[data-entry-view]')
+ if(viewEntry){
+  const x=await api('/api/knowledge/entries/'+encodeURIComponent(viewEntry.dataset.entry))
+  const ev=(x.evidence||[]).map(v=>`<li><strong>${esc(v.type||(v.source?'原文资料':'人工说明'))}</strong> · ${esc(v.source?.name||v.file||'未指定资料')} · ${esc(v.location||v.source?.n||'未指定位置')}<br><span class="muted">${esc(v.text||'')}</span></li>`).join('')||'<li>暂无依据</li>'
+  const refs=(x.model_refs||x.modelReferences||[])
+  const models=refs.length?refs.map(m=>`<li><a href="/知识库.html?tab=model&model=${encodeURIComponent(m.id||m.model_id)}&rev=${encodeURIComponent(m.version||m.version_no||'')}">${esc(m.name||m.model_name||m.id)} · v${esc(m.version||m.version_no||'')}</a></li>`).join(''):'<li>暂无关联知识模型</li>'
+  show((x.preferred_name||'内容条目')+' · v'+x.version_no,`<div class="asset-detail"><p><b>状态：</b>${esc(x.state)}　<b>适用系统：</b>${esc(x.system_name||'未限定')}</p><h3>知识定义</h3><p>${esc(x.definition||'暂无定义')}</p><h3>来源依据</h3><ul>${ev}</ul><h3>关联知识模型</h3><ul>${models}</ul><h3>版本历史</h3><div id="entryHistory"><span class="muted">正在读取版本历史…</span></div></div>`)
+  api('/api/knowledge/entries/'+encodeURIComponent(x.id)+'/versions').then(h=>{const box=$('#entryHistory');if(!box)return;box.innerHTML=(h.versions||[]).map(v=>`<button data-hist="entries/${encodeURIComponent(x.id)}/versions/${v.version_no}">v${v.version_no} · ${esc(v.state)} · ${esc(v.updated_at||v.published_at||'')}</button>`).join('')||'<span class="muted">暂无历史版本</span>'}).catch(err=>{const box=$('#entryHistory');if(box)box.textContent='版本历史暂不可用：'+err.message})
+  return
+ }
+ const el=e.target.closest('[data-model],[data-entry],[data-source-entry],[data-hist]')
  if(!el)return
  try{
   const {model,entry,sourceEntry,hist}=el.dataset
@@ -622,7 +630,6 @@ const viewEntry=e.target.closest('[data-entry-view]'); if(viewEntry){const x=awa
    if(el.closest('#chosen')){window.open('/知识库.html?history='+encodeURIComponent(hist),'_blank','noopener');return}
    return await historyView(hist)
   }
-  if(entry&&el.closest('#pending')&&$('#publicationView').value==='published')return historyView('entries/'+entry+'/versions/'+el.parentElement.querySelector('input').dataset.version)
   if(entry)return edit('entries',await api('/api/knowledge/entries/'+entry))
   if(model){await assets();return edit('models',await api('/api/knowledge/models/'+model))}
   const t=state.sources.find(x=>x.id===sourceEntry)
@@ -682,95 +689,6 @@ async function removeEntries(items,source,after){
    }
   }
  }catch(e){status.textContent=e.message}
-}
-const entrySelection=new Map()
-const entryBoxes=()=>[...document.querySelectorAll('#pending input[data-review-entry]')]
-const entryItem=e=>({id:e.id,version:e.version_no,revision:e.updated_at,name:e.preferred_name,generation:e.generation})
-function selectionCount(){
- $('#entryCount').textContent='已选 '+entrySelection.size+' 条'
- $('#clearEntries').hidden=!entrySelection.size
-}
-function resetEntries(){
- entrySelection.clear()
- entryBoxes().forEach(x=>x.checked=false)
- selectionCount()
-}
-function bindEntrySelection(result){
- const items=new Map(result.items.map(e=>[e.id,entryItem(e)]))
- for(const x of entryBoxes()){
-  const item=items.get(x.dataset.reviewEntry),old=entrySelection.get(item.id)
-  if(old&&(old.version!==item.version||old.revision!==item.revision))entrySelection.delete(item.id)
-  x.checked=entrySelection.has(item.id)
-  x.onchange=()=>{
-   if(x.checked)entrySelection.set(item.id,item)
-   else entrySelection.delete(item.id)
-   selectionCount()
-  }
- }
- $('#everyPublished').hidden=$('#publicationView').value!=='published'||!result.total
- $('#everyPublished').textContent='跨页全选（'+result.total+' 条）'
- selectionCount()
-}
-$('#clearEntries').onclick=resetEntries
-$('#everyPublished').onclick=run(async()=>{
- const panel=$('#pending').parentElement
- panel.inert=true
- try{
-  const all=new Map()
-  let total
-  for(let page=0;;page++){
-   const r=await paged('entries',{publication:'published',page})
-   total??=r.total
-   if(r.page!==page||r.total!==total)throw Error('列表已变化，请刷新后重选。')
-   for(const e of r.items)all.set(e.id,entryItem(e))
-   if((page+1)*r.size>=total)break
-  }
-  if(all.size!==total||entryBoxes().some(x=>all.get(x.dataset.reviewEntry)?.revision!==x.dataset.revision))throw Error('条目已变化，请刷新后重选。')
-  resetEntries()
-  for(const [id,item] of all)entrySelection.set(id,item)
-  entryBoxes().forEach(x=>x.checked=true)
-  selectionCount()
- }finally{panel.inert=false}
-})
-$('#deleteEntries').onclick=run(()=>removeEntries([...entrySelection.values()],undefined,resetEntries))
-$('#allEntries').onclick=()=>{
- const boxes=entryBoxes(),next=boxes.some(x=>!x.checked)
- boxes.forEach(x=>{x.checked=next;x.onchange()})
-}
-async function showEntries(view){
- resetEntries()
- $('#entryStatus').textContent=''
- const active=view==='published'
- $('#publicationView').value=view
- $('#publicationTitle').textContent=active?'已发布内容条目':'待发布内容条目'
- $('#acceptEntries').hidden=active
- $('#unpublishEntries').hidden=!active
- $('#pending').replaceChildren()
- await listPage('pending')
-}
-$('#publicationView').onchange=run(()=>showEntries($('#publicationView').value))
-for(const [id,action] of [['acceptEntries','publish'],['unpublishEntries','unpublish']]){
- $('#'+id).onclick=run(async()=>{
-  const rows=[...entrySelection.values()]
-  const output=$('#entryStatus')
-  if(!rows.length)throw Error('请选择内容条目。')
-  const ai=rows.filter(x=>x.generation==='大模型解析')
-  if(action==='publish'&&ai.length&&!window.confirm('含 '+ai.length+' 条大模型解析结果。已逐条核对内容和依据，确认发布？'+String.fromCharCode(10)+ai.map(x=>x.name).join('、')))return
-  if(action==='unpublish'&&!window.confirm('确认取消发布所选 '+rows.length+' 条内容条目？已被模型引用的条目将保留。原资料不会删除。'))return
-  const failures=[]
-  $('#pending').parentElement.inert=true
-  try{
-   for(const [i,x] of rows.entries()){
-    output.textContent='正在处理 '+(i+1)+' / '+rows.length+' · '+x.name
-    if(!x.revision){failures.push(x.name+' · 版本缺失，请刷新');continue}
-    try{await post('entries/'+x.id+'/'+action,{revision:x.revision,version:x.version,human_confirmed:action==='publish'&&x.generation==='大模型解析'})}
-    catch(e){failures.push(x.name+' · '+e.message)}
-   }
-   resetEntries()
-   output.textContent='成功 '+(rows.length-failures.length)+' 项，失败 '+failures.length+' 项。'+failures.join(' / ')
-   await load()
-  }finally{$('#pending').parentElement.inert=false}
- })
 }
 $('#template').onclick=()=>{
  const a=document.createElement('a')
@@ -867,4 +785,6 @@ async function start(){
 }
 start().catch(e=>notice(e.message,true))
 })()
+
+
 
