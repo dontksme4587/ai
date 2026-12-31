@@ -56,6 +56,7 @@ def partition(rows, fields):
 
 class Sampler:
     formal=False
+    optional_read=False
     limit=brain_config.number("query_planner","max_sample_rows")
     def __init__(self, de):
         self.de = de
@@ -125,7 +126,7 @@ class Sampler:
         require(t and t['enabled'], '请先选择已启用的源表。')
         ok, reasons, v = self.de._table_ready(t)
         require(ok, '；'.join(reasons))
-        sig = (tid, keys_only, repr(lookup))
+        sig = (tid, keys_only, repr(lookup), self.optional_read)
         if sig in self.cache:
             return self.cache[sig]
         if not keys_only:
@@ -142,13 +143,16 @@ class Sampler:
         if not keys_only:
             self.progress('10',read_rows=len(rows))
             require(len(rows)==v['valid_rows'],'来源文件行数与版本不一致。')
+        if self.optional_read:
+            require(not keys_only and v['total_rows']==v['valid_rows'] and t['mapping_status']=='complete',
+                    '可选明细来源存在隔离行或映射不完整，无法判断。')
         if lookup:
             positions, values = lookup
             rows = [r for r in rows if key(r,positions) in values]
         elif not keys_only:
             pos = self.de._key_positions(t)
             unique(rows,pos,t['table_name'])
-            rows = sorted(rows,key=lambda r:tuple(str(r.get(p,'')) for p in pos),reverse=True)[:None if self.formal else brain_config.number("query_planner","sample_root_keys")]
+            rows = sorted(rows,key=lambda r:tuple(str(r.get(p,'')) for p in pos),reverse=True)[:None if self.formal or self.optional_read else brain_config.number("query_planner","sample_root_keys")]
         self.keys[tid] = [next((p for p,f in fields.items() if f==k),None) for k in raw_keys]
         if self.trace and not keys_only:
             self.evidence.append(dict(kind='file', formal=self.formal, name=t['table_name'],
@@ -441,17 +445,38 @@ class Sampler:
             src=partition([r for r in paths[a] if accepts(r,'起点')],left)
             require_sample(src,(e.get('label') or '关系')+' 起点匹配字段为空或条件未命中。请核对 '+str(len(left))+' 对匹配键：'+'、'.join(left))
             start=len(self.views)
-            rows=read(b,(right,set(src)))
+            optional=e.get('optional',False)
+            require(all(all(map(filled,key(row,left))) for row in paths[a]),'起点关联键缺失，无法判断。')
+            if optional:
+                d=defs[b]
+                require(b not in prepared and len(d['objects'])==1,'可选关联需要可核对完整性的单一文件来源。')
+                ref=d['objects'][0]
+                src_def=self.version(ref['object_id'],ref['version_no'])
+                require(not src_def.get('joins'),'可选明细不能依赖未经核实的多表覆盖。')
+                self.optional_read=True
+                try:
+                    rows=read(b)
+                finally:
+                    self.optional_read=False
+                require(all(all(map(filled,key(row,right))) for row in rows),'明细关联键缺失，无法判断。')
+            else:
+                rows=read(b,(right,set(src)))
             self.progress('11',source_node=a,target_node=b)
             dst=partition([r for r in rows if accepts(r,'终点')],right)
             common=[k for k in src if k in dst]
             label=e.get('label') or '关系'
             self.measure('关系命中率',len(common),len(src))
             self.reports.append(report('relation',label,f'{len(common)}/{len(src)} 组键命中 · '+e['card'],
-                bool(common and all((e['card'][0]!='1' or len(src[k])==1) and
+                bool((optional or common) and all((e['card'][0]!='1' or len(src[k])==1) and
                 (e['card'][-1]!='1' or len(dst[k])==1) for k in common)),left+right))
-            require_sample(common,label+' 未找到贯通实例。')
-            if self.formal:
+            if optional:
+                missing=[list(k) for k in src if k not in dst]
+                if missing:
+                    self.reports[-1].update(missing=missing,advice='完整读取后无匹配记录，不代表数值为零。')
+                    self.notes.append(label+' · '+str(len(missing))+' 组无匹配记录，保留起点。')
+            else:
+                require_sample(common,label+' 未找到贯通实例。')
+            if self.formal and not optional:
                 require(len(common)==len(src),label+' 路径键未完全命中，禁止生成正式结果。')
             card=e.get('card')
             require(card in ('1:1','1:N','N:1','N:N'),'请明确关系基数。')

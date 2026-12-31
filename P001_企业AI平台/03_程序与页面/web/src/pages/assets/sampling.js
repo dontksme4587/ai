@@ -128,6 +128,11 @@ const ModelSamples = (() => {
   function showRelations(parent,reports) {
     for(const r of reports || []) {
       if(r.rule!=='relation')continue;
+      if(r.missing?.length){
+        const detail=element(parent,'details');
+        element(detail,'summary',r.node+' · '+r.missing.length+' 组无匹配记录');
+        element(detail,'p',r.missing.map(key=>key.join(' + ')).join('、'));
+      }
       element(parent,'p',[r.node,r.actual,(r.fields||[]).join('、'),r.advice].filter(Boolean).join(' · '));
     }
   }

@@ -39,6 +39,10 @@ def steps(graph, objects):
         a, b = edge['a'], edge['b']
         check(all(type(i) is int and 0 <= i < len(nodes) for i in (a,b)) and a != b,
               '关联端点无效或自引用。')
+        check(type(edge.get('optional',False)) is bool,'允许缺少明细必须明确选择。')
+        if edge.get('optional'):
+            check(edge.get('card') in ('1:N','1:1') and not any(e.get('a')==b for e in edges),
+                  '仅单一起点到末端明细可允许无记录。')
         check(b not in incoming and not edge.get('mid'), '请拆分多路汇入或中间对象后分别确认。')
         check(edge.get('card') in ('1:1','1:N','N:1','N:N'), '请明确关系基数。')
         check(edge.get('keys') and all(len(pair)==2 and pair[0] in objects[a]['cols']

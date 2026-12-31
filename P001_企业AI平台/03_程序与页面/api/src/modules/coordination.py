@@ -520,13 +520,16 @@ def post(h,path,b,scheduled=False):
             if issues:
                 result['passed']=False
                 result['problems']=[dict(name='字段异常，识别不完整',rows=issues,total=len(issues))]
+        if result.get('calculations'):
+            info['calculations']=result['calculations']
+            info['missing']=[x for x in result['reports'] if x.get('missing')]
         info['lineage']=result['lineage']
         info['checks']=[dict(rule=r['rule'],version=r['version'],severity=r['severity']) for r in result['reports']]
         info['quality']=result['quality']
         info['plans']=result['plans']
         info['sources']=[]
         for source in result['evidence']:
-            receipt={k:source.get(k) for k in ('kind','source_id','source_time','operation','selected',
+            receipt={k:source.get(k) for k in ('kind','name','file','sheet','source_id','source_time','operation','selected',
                 'returned','root_count','complete','plan_id','plan_version','mapping_versions','version')}
             if source.get('sql'):
                 receipt['sql_digest']=hashlib.sha256(source['sql'].encode('utf8')).hexdigest()

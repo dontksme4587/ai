@@ -23,7 +23,7 @@ from contextlib import closing
 from bridge8 import catalog
 
 STATE_LABEL = {0: "草稿", 1: "已发布", 2: "已停用", 3: "已替代"}
-KNOWN_OPS = ("sum", "avg", "distinct", "count", "mul", "div", "add", "sub", "ontime", "percent")
+KNOWN_OPS = ("unmatched","datediff","age","days","band","test","allof","sum", "avg", "distinct", "count", "mul", "div", "add", "sub", "ontime", "percent")
 
 BASE_RELATIONS = [
     ["结构", "包含", "前者是整体，后者是其组成部分。", "一个集合包含多条明细。", "无"],
@@ -348,6 +348,8 @@ def validate_and_save(h, body):
                     visiting.discard(idx)
                 try:
                     walk(root)
+                    if any(n.get('k') not in (*KNOWN_OPS,'obj','ref') for n in nodes):
+                        raise ValueError('存在未登记运算')
                 except ValueError as e:
                     db.rollback(); return _fail(h, 422, "METRIC_INVALID", "指标「%s」：%s" % (r[0], str(e)))
                 # 输出节点不能是明细 obj
@@ -376,7 +378,7 @@ def validate_and_save(h, body):
                         for sub in metric_by_id[rid][15]['cfg']['nodes']:
                             if sub['k']=='obj':dep_ids.append(sub['id'])
                             elif sub['k']=='ref' and sub['id'] in metric_by_id:todo.append(sub['id'])
-                    okdim = any(data_by_key.get(d) and dim in data_by_key[d]["cols"] for d in dep_ids)
+                    okdim = all(any(data_by_key.get(d) and part in data_by_key[d]["cols"] for d in dep_ids) for part in dim.split(" + "))
                     if not okdim:
                         db.rollback(); return _fail(h, 422, "METRIC_INVALID", "指标「%s」分组维度不在输入对象中" % r[0])
                 if st==1 and any(n.get('k') in ('obj','ref') for n in nodes):
@@ -425,6 +427,9 @@ def validate_and_save(h, body):
                     a, b = e.get("a"), e.get("b")
                     if not isinstance(a, int) or not isinstance(b, int) or a < 0 or b < 0 or a >= len(nodes) or b >= len(nodes):
                         db.rollback(); return _fail(h, 422, "BIZ_INVALID", "业务模型「%s」关系端点无效" % r[0])
+                    if type(e.get('optional',False)) is not bool or (e.get('optional') and (
+                            e.get('card') not in ('1:N','1:1') or any(other.get('a')==b for other in edges))):
+                        db.rollback(); return _fail(h,422,'BIZ_INVALID','仅允许末端一对多或一对一关系缺少明细。')
                     label = e.get("label")
                     if label not in rel_names:
                         db.rollback(); return _fail(h, 422, "BIZ_INVALID", "业务模型「%s」使用了未定义的关系：%s" % (r[0], label))
@@ -585,6 +590,8 @@ def validate_and_save(h, body):
 
 
 EXPECTED_ARGS = {
+    "unmatched":["分组金额","分组记录数"], "datediff":["结束日期","开始日期"], "age":["起算日期"], "days":["期间均值"],
+    "band":["天数","金额"], "test":["条件字段"], "allof":["条件一","条件二"],
     "sum": ["数值"], "avg": ["数值"], "distinct": ["标识"], "count": ["属性"],
     "mul": ["乘数一", "乘数二"], "div": ["分子", "分母"], "add": ["加数一", "加数二"], "sub": ["被减数", "减数"],
     "ontime": ["目标数量", "截止日期", "实际数量", "发生日期"], "percent": ["判定结果"],

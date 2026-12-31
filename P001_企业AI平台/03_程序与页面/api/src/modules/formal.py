@@ -10,7 +10,7 @@ from engine import ApiError
 from reuse import canonical
 import sampling
 import brain_config
-from models_engine import read_state
+from models_engine import read_state, EXPECTED_ARGS
 
 
 def check(ok, message):
@@ -51,6 +51,7 @@ class Full(sampling.Sampler):
         self.preset=info.get('preset','metric')
         self.deadline=time.monotonic()+brain_config.number('query_planner','formal_timeout_seconds')
         self.versions={}
+        self.origins={}
         self.route={}
         self.locked={x['id']:x for r in info['pin']['bindings'] for x in r['tables']}
 
@@ -77,12 +78,25 @@ class Full(sampling.Sampler):
             self.progress('12',primary='whole_file',selected='cursor' if batch else 'whole_file',
                           reason='primary_row_budget' if batch else 'within_budget',retry=False)
         self.route[tid]='cursor' if batch else 'whole_file'
+        check(self.locked[tid]['mapping']==t['mapping_version'],'来源映射已变化。')
+        def remember(raw):
+            keys=[x['raw'] for x in t['mapping'] if x['role']=='关联键']
+            index={}
+            for line in raw:
+                identity=tuple(line['cells'][k] for k in keys)
+                check(identity not in index and all(map(sampling.filled,identity)),'来源身份重复或缺失。')
+                index[identity]=line['row_no']
+            self.origins[tid]=(keys,index)
         if not batch:
-            return self.de._load_snapshot(t,v)
+            raw=json.loads((self.de.data_dir/v['rows_path']).read_text(encoding='utf8'))['rows']
+            remember(raw)
+            cols=canonical.unique_header(v['columns'])
+            return [{i:r['cells'].get(c,'') for i,c in enumerate(cols)} for r in raw]
         path=self.de.data_dir/v['rows_path']
         check(path.stat().st_size<=64000000,'分批读取超过文件大小预算。')
         columns=canonical.unique_header(v['columns'])
         out=[]
+        records=[]
         with closing(sqlite3.connect(':memory:')) as db:
             db.execute('PRAGMA temp_store=MEMORY')
             cursor=db.execute("SELECT key,value FROM json_each(?, '$.rows') ORDER BY key",(path.read_text(encoding='utf8'),))
@@ -92,10 +106,29 @@ class Full(sampling.Sampler):
                 check(time.monotonic()<self.deadline,'分批执行超时。')
                 for index,raw in block:
                     check(index==len(out) and index<v['valid_rows'],'批次不连续、重复或越界。')
-                    cells=json.loads(raw)['cells']
+                    records.append(json.loads(raw))
+                    cells=records[-1]['cells']
                     out.append({i:cells.get(col,'') for i,col in enumerate(columns)})
                 self.progress('10',table=tid,version=label,cursor=len(out),batch_size=len(block),expected=v['valid_rows'])
+        remember(records)
         return out
+
+    def locate_rows(self):
+        self.locations={}
+        for i,d in enumerate(self.defs):
+            if len(d['objects'])!=1:continue
+            ref=d['objects'][0]
+            src=self.version(ref['object_id'],ref['version_no'])
+            tid=src['main_table_id']
+            if tid not in self.origins or src.get('joins'):continue
+            keys,index=self.origins[tid]
+            fields={a['mapping']['field']:a['name'] for a in src['attributes']}
+            aliases={m['attr_name']:a['name'] for a in d['attrs'] for m in a['mappings']}
+            if not all(fields.get(k) in aliases for k in keys):continue
+            for row in self.paths[i]:
+                key=tuple(row[aliases[fields[k]]] for k in keys)
+                check(key in index,'来源行身份无法还原。')
+                self.locations[i,id(row)]=dict(table=tid,version=self.versions[tid],row=index[key])
 
 
 def digest(obj):
@@ -124,7 +157,9 @@ def execute(h,info,progress,trial=None,activity_node=None):
         supported(cfg)
     reader=Full(h,info,progress)
     reader.model(model[9])
+    reader.locate_rows()
     result=reader.result()
+    result['calculations']=[]
     if activity_node is not None:result['activity_rows']=reader.paths[activity_node]
     for t,method in reader.route.items():
         progress('10',table=t,read_method=method,version=reader.versions[t])
@@ -137,16 +172,18 @@ def execute(h,info,progress,trial=None,activity_node=None):
     catalog={r[15]['id']:r for r in state['metrics'] if r[2]==1 and r[15].get('checked')}
     if trial is not None:
         totals,count,group_node=evaluate(cfg,reader,catalog)
+        result['calculations'].append(reader.calculation)
         result['graph_digest']=digest(model[9])
         result['verification']=dict(value=str(totals.get(None,'分组结果')),count=count,unit=trial['unit'].strip(),
             groups=[dict(label=str(k),value=str(v)) for k,v in totals.items() if k is not None])
     result["metrics"]=[]
     for metric,formula in metrics:
         totals,count,group_node=evaluate(formula,reader,catalog)
+        result['calculations'].append(dict(reader.calculation,metric=metric[0]))
         stamps=[e['source_time'] for e in reader.evidence if e['kind']=='sap']
         check(len(totals)<=1000,'正式指标超过 1000 个分组，请缩小范围。')
         for label,value in totals.items():
-            scope=[pin['path_id'],reader.versions,stamps,formula.get('dim') or '',label]
+            scope=[pin['path_id'],reader.versions,stamps,formula.get('dim') or '',label,digest(reader.calculation['windows'])]
             result['metrics'].append(dict(name=metric[0],metric_id=metric[15]['id'],metric_family=metric[15]['family'],caliber_version=metric[8],unit=metric[11],
                 value=str(value),count=count,dimension=formula.get('dim'),group=label,group_node=group_node,
                 scope=json.dumps(scope,ensure_ascii=False,sort_keys=True),
@@ -169,8 +206,10 @@ def verified(metric):
 
 def supported(cfg):
     check(isinstance(cfg.get('dim') or '',str),'指标分组无效。')
-    check(0<len(cfg['nodes'])<=100 and all(n['k'] in ('obj','sum','avg','count','distinct','add','sub','mul','div','ontime','percent','ref')
-          for n in cfg['nodes']),'存在尚未接入的统计或引用公式。')
+    check(0<len(cfg['nodes'])<=100,'公式节点数无效。')
+    for n in cfg['nodes']:
+        check(n['k'] in ('obj','ref') or n['k'] in EXPECTED_ARGS,'存在尚未接入的统计或引用公式。')
+        check(len(n.get('args',[]))==len(EXPECTED_ARGS.get(n['k'],[])),'运算参数数量不匹配。')
 
 
 def number(v):
@@ -204,24 +243,107 @@ def evaluate(cfg,reader,catalog):
         except ValueError:
             raise ApiError(422,'BAD_DATE','日期须包含完整年月日。') from None
 
+    selected,windows,evidence={},{},{}
+    exclusions,notes=[],[]
+    periods=set()
+
+    def select_rows(i,n):
+        import calendar
+        w=n.get('window') or {}
+        if i in selected:
+            check(w==windows[i],'同一对象的时间范围不一致。')
+            return selected[i]
+        windows[i]=w
+        rows=reader.paths[i]
+        if w:
+            mode=w['mode']
+            check(mode in ('balance','months','events'),'时间口径未登记。')
+            end=day(w['end'])
+            start=end if mode=='balance' else day(w['start'])
+            check(start<=end,'开始日期不能晚于截止日。')
+            periods.add((start,end))
+            field=fields[n['id'],w['field']]
+            check(len(field)==1 and field[0][0]==i,'日期字段来源不明确。')
+            col=field[0][1]
+            filtered=[]
+            for row in rows:
+                if not sampling.filled(row[col]):
+                    check(mode=='events' and w.get('skipEmpty') is True,'日期缺失，不能确定范围。')
+                    exclusions.append(dict(node=i,reason='无事件日期',identity=identity(i,row)))
+                    continue
+                when=day(row[col])
+                if start<=when<=end:
+                    if mode=='months':
+                        check(when.day==calendar.monthrange(when.year,when.month)[1],'存在非月末记录。')
+                    filtered.append(row)
+            rows=filtered
+            if mode=='months':
+                check(start.day==1 and end.day==calendar.monthrange(end.year,end.month)[1],'月末均值需要完整自然月。')
+                notes.append('月末快照均值估算')
+        else:
+            periods.add(None)
+        if len(periods)>1:
+            check(cfg['nodes'][cfg['root']]['k']=='unmatched' and None not in periods and
+                  len({end for _,end in periods})==1 and len(periods)==2 and
+                  {w['mode'] for w in windows.values()}=={'balance','events'},
+                  '输入统计期间不一致，禁止跨期间计算。')
+        selected[i]=rows
+        return rows
+
+    def identity(i,row):
+        return {a['name']:row[a['name']] for a in reader.defs[i]['attrs'] if a.get('key')}
+
+    def locate(i,row,label):
+        rec=evidence.setdefault((i,label),dict(node=i,group=label,rows=[]))
+        item=dict(identity=identity(i,row))
+        if hasattr(reader,'locations'):
+            item['origin']=reader.locations.get((i,id(row)))
+        rec['rows'].append(item)
+
+    def check_months(i,k):
+        w=windows[i]
+        if not w:return
+        keys=w.get('keys',[])
+        if w['mode']=='months':
+            check(k=='avg' and keys and all(p in (dim or '').split(' + ') for p in keys),
+                  '月末快照须按完整粒度求平均。')
+            start,end=day(w['start']),day(w['end'])
+            count=(end.year-start.year)*12+end.month-start.month+1
+            date_field=w['field']
+            check(all(all(sampling.filled(row.get(k)) for k in keys) for row in reader.paths[i]),'月末快照粒度字段缺失。')
+            groups=sampling.partition(selected[i],keys)
+            check(groups.keys()==sampling.partition(reader.paths[i],keys).keys(),'存在整个期间无月末样本的分组。')
+            for records in groups.values():
+                check(len(records)==count and len({day(r[date_field]) for r in records})==count,
+                      '月末快照缺月或重复，无法估算。')
+        elif w['mode']=='balance':
+            check(keys,'请指定余额唯一粒度。')
+            sampling.unique(selected[i],keys,'截止日余额')
+
     def grouped(node,values):
         if dim:group_nodes.add(node)
         out=defaultdict(list)
-        for row,v in zip(reader.paths[node],values,strict=True):
+        for row,v in zip(selected[node],values,strict=True):
             dimension=dim
             if dim=='按业务身份':
                 identity=[a['name'] for a in reader.defs[node]['attrs'] if a.get('key')]
                 check(identity and all(sampling.filled(row.get(k)) for k in identity),'分组所需业务身份不完整。')
                 label=json.dumps([[k,row[k]] for k in identity],ensure_ascii=False,separators=(',',':'))
             elif dim:
-                matches={field for (_,name),sources in fields.items() if name==dim for i,field in sources if i==node}
-                check(len(matches)==1,'分组维度没有唯一来源。')
-                dimension=next(iter(matches))
-                label=row.get(dimension)
+                parts=dim.split(' + ')
+                labels=[]
+                for part in parts:
+                    matches={field for (_,name),sources in fields.items() if name==part for i,field in sources if i==node}
+                    check(len(matches)==1,'分组维度没有唯一来源：'+part)
+                    value=row.get(next(iter(matches)))
+                    check(sampling.filled(value),'分组键缺失。')
+                    labels.append([part,value])
+                label=labels[0][1] if len(parts)==1 else json.dumps(labels,ensure_ascii=False,separators=(',',':'))
             else:
                 label=None
             check(not dim or sampling.filled(label),'分组字段缺失，无法对齐各分支。')
             out[label].append(v)
+            locate(node,row,label)
         return out
 
     def deadline(args,config):
@@ -231,13 +353,13 @@ def evaluate(cfg,reader,catalog):
         check(edge and edge['card'] in ('1:1','1:N'),'期限判定要求明确唯一的主记录和关联方向。')
         left,right=zip(*edge['keys'])
         receipts=defaultdict(list)
-        for r,v,d in zip(reader.paths[k],actual,occurred,strict=True):
+        for r,v,d in zip(selected[k],actual,occurred,strict=True):
             receipts[sampling.key(r,right)].append((day(d),number(v)))
         tol=number(config.get('tol') or 0)
         method=config.get('method')
         check(tol>=0 and method in ('累计数量大于零','累计达到目标'),'请核对判定方法和容差。')
         results=[]
-        for r,v,d in zip(reader.paths[i],qty,due,strict=True):
+        for r,v,d in zip(selected[i],qty,due,strict=True):
             hits=receipts.get(sampling.key(r,left))
             check(hits,'明细缺失或条件未命中，不能直接判为未达标。')
             end=day(d)
@@ -260,7 +382,7 @@ def evaluate(cfg,reader,catalog):
                 check(len(hits)==1,'指标来源字段缺失或角色不唯一。')
                 i,field=hits[0]
                 used.add(i)
-                result=i,[r[field] for r in reader.paths[i]]
+                result=i,[r[field] for r in select_rows(i,n)]
             elif k=='ref':
                 mid=n['id']
                 check(mid not in ancestors and mid in catalog,'指标引用循环或锁定版本未发布。')
@@ -271,7 +393,72 @@ def evaluate(cfg,reader,catalog):
                 result=None,memo[mid]
             else:
                 args=[calc(a,stack|{idx}) for a in n['args']]
-                if k=='ontime':
+                if k=='unmatched':
+                    (i,x),(j,y)=args
+                    check(i is None and j is None and dim and config['root']==idx and
+                          config['nodes'][n['args'][1][0]]['k']=='count' and y.keys()<=x.keys(),
+                          '请按相同业务键对照金额和记录数。')
+                    check(len(windows)==2 and all(windows.values()) and
+                          {w['mode'] for w in windows.values()}=={'balance','events'},
+                          '无匹配金额只对照同一截止日的余额与期间事件。')
+                    check(all(not w.get('skipEmpty') for w in windows.values()),'事件日期不完整，不能判断无匹配。')
+                    missing=x.keys()-y.keys()
+                    check(missing,'未发现缺少事件的分组。')
+                    exclusions.extend(dict(group=g,reason='期间无匹配记录，业务性质待判断') for g in sorted(missing))
+                    result=None,{'待判断':sum(x[g] for g in missing)}
+                elif k=='datediff':
+                    (i,x),(j,y)=args
+                    check(i==j and i is not None,'日期差需要同一明细的日期。')
+                    days=[(day(a)-day(b)).days for a,b in zip(x,y,strict=True)]
+                    check(all(d>=0 for d in days),'结束日期早于开始日期，需核对。')
+                    result=i,days
+                elif k=='age':
+                    i,x=args[0]
+                    check(i is not None,'起算日期必须来自明细。')
+                    end=day(n['end'])
+                    ages=[(end-day(v)).days for v in x]
+                    if any(v<0 for v in ages):
+                        check(config['nodes'][config['root']]['k']=='band','存在未来日期，不能按历史记录计算。')
+                    result=i,ages
+                elif k=='days':
+                    i,x=args[0]
+                    check(i is None and periods and None not in periods,'期间天数需先汇总并指定起止日。')
+                    first,last=next(iter(periods))
+                    result=None,{g:v*((last-first).days+1) for g,v in x.items()}
+                elif k=='test':
+                    i,x=args[0]
+                    op=n.get('op')
+                    check(i is not None and op in ('=','>','<=') and sampling.filled(n.get('value')),'条件参数无效。')
+                    check(all(map(sampling.filled,x)),'条件字段缺失，无法判断。')
+                    rhs=n['value']
+                    result=i,[int(str(v)==str(rhs) if op=='=' else number(v)>number(rhs) if op=='>' else number(v)<=number(rhs)) for v in x]
+                elif k=='allof':
+                    (i,x),(j,y)=args
+                    check(i==j and i is not None and all(config['nodes'][a[0]]['k'] in ('test','allof') for a in n['args']),
+                          '条件组合必须在同一明细上判定。')
+                    result=i,[int(a and b) for a,b in zip(x,y,strict=True)]
+                elif k=='band':
+                    (i,x),(j,y)=args
+                    cuts=n.get('cuts')
+                    check(i==j and i is not None and not dim,'分段需要同一明细，按区间分组。')
+                    check(isinstance(cuts,list) and cuts and all(type(v)==int and v>=0 for v in cuts)
+                          and sorted(set(cuts))==cuts,'请按升序填写非负整数区间上界。')
+                    totals=defaultdict(Decimal)
+                    for row,d,amt in zip(selected[i],x,y,strict=True):
+                        d=number(d)
+                        check(d==int(d),'分段需要整数天数。')
+                        lower=0
+                        label='未来日期异常' if d<0 else '>'+str(cuts[-1])
+                        if d>=0:
+                            for cut in cuts:
+                                if d<=cut:
+                                    label=f'{lower}–{cut}'
+                                    break
+                                lower=cut+1
+                        totals[label]+=number(amt)
+                        locate(i,row,label)
+                    result=None,dict(totals)
+                elif k=='ontime':
                     check(len(args)==4,'期限达标需要四项输入。')
                     result=deadline(args,config)
                 elif k in ('sum','avg','count','distinct','percent'):
@@ -279,6 +466,7 @@ def evaluate(cfg,reader,catalog):
                     if k=='percent':
                         check(config['nodes'][n['args'][0][0]]['k']=='ontime','达标率需要期限判定结果。')
                     totals={}
+                    check_months(args[0][0],k)
                     for label,values in grouped(*args[0]).items():
                         present=[v for v in values if sampling.filled(v)]
                         if k=='count':
@@ -294,6 +482,7 @@ def evaluate(cfg,reader,catalog):
                                 if k in ('avg','percent'):total/=len(present)
                                 if k=='percent':total*=100
                         totals[label]=total
+                    check(totals,'筛选后无样本，无法汇总。')
                     result=None,totals
                 else:
                     check(len(args)==2 and args[0][0]==args[1][0],'四则运算需要相同粒度，请先分别汇总。')
@@ -303,6 +492,18 @@ def evaluate(cfg,reader,catalog):
                         return x+y if k=='add' else x-y if k=='sub' else x*y if k=='mul' else x/y
                     (node,x),(_,y)=args
                     if node is None:
+                        if k=='div' and x.keys()>y.keys() and config.get('allowMissingGroups') is True:
+                            denominator=config['nodes'][n['args'][1][0]]
+                            check(denominator['k']=='sum' and dim,'仅可跳过明确无记录的分母分组。')
+                            col=denominator['args'][0]
+                            idx2=config['nodes'][col[0]]
+                            check(idx2['k']=='obj' and len(col)==2,'必须明确分母来源。')
+                            target=fields[idx2['id'],col[1]][0][0]
+                            check(any(t['node']==target and (t.get('edge') or {}).get('optional') for t in reader.tasks),
+                                  '缺失分组不是可选明细。')
+                            for g in x.keys()-y.keys():
+                                exclusions.append(dict(group=g,reason='分母分组无匹配，未计算'))
+                            x={g:x[g] for g in y}
                         check(x.keys()==y.keys(),'两侧分组范围不一致，未直接填零。')
                         result=None,{g:op(x[g],y[g]) for g in x}
                     else:
@@ -317,7 +518,9 @@ def evaluate(cfg,reader,catalog):
         totals=compute(cfg,set())
         if dim=='按业务身份':check(len(group_nodes)==1,'跨对象按身份对齐须先明确唯一角色。')
         node=next(iter(group_nodes)) if len(group_nodes)==1 else None
-        return totals,sum(len(reader.paths[i]) for i in used),node
+        reader.calculation=dict(formula=cfg,windows=windows,groups=list(evidence.values()),
+                                excluded=exclusions,notes=notes)
+        return totals,sum(len(selected[i]) for i in used),node
 
 def has_receipt(h,trace,metric,graph=None):
     if not trace:
@@ -330,6 +533,11 @@ def has_receipt(h,trace,metric,graph=None):
     if len(rows)!=1:
         return False
     info=json.loads(rows[0][0])
+    for binding in info.get('pin',{}).get('bindings',[]):
+        for t in binding.get('tables',[]):
+            current=h.objengine._table(t['id'])
+            if not current or not current['enabled'] or current['current_version']!=t['version'] or current['mapping_version']!=t['mapping']:
+                return False
     return (info.get('kind')=='verify' and info.get('formula')==digest(metric[15]['cfg'])
         and info.get('unit')==metric[11] and info.get('binding')==(graph is not None)
         and (info.get('graph')==digest(graph) if graph is not None else
