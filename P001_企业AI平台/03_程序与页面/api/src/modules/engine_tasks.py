@@ -33,7 +33,11 @@ def validate(t):
                 '决策模型必须携带已登记的模型编号和版本。','VERSION_CONFLICT',409)
     return t
 def sig(t): return hashlib.sha256(json.dumps(t,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-def trace(t,status='completed',**extra): return dict(taskId=t['taskId'],requestId=t['requestId'],engine=t['engine'],status=status,**extra)
+def trace(t,status='completed',**extra):
+    # Keep the contract identifiers in the execution fact so a result can be
+    # traced back without inventing a second task registry.
+    links={k:t[k] for k in ('businessRequestId','flowId','flowVersion','nodeId','operationId','traceId') if t.get(k) is not None}
+    return dict(taskId=t['taskId'],requestId=t['requestId'],engine=t['engine'],status=status,**links,**extra)
 @runtime.governed('DATA.RESOLVE')
 def delegate_data(t):
     return {'method':'DELEGATE_DATA_ENGINE','recommended':False,'degraded':True,'evidenceRefs':t.get('evidenceRefs',[]),'reasons':['请通过现有正式数据查询入口执行，统一任务只负责登记和追踪。']}
@@ -90,7 +94,11 @@ def _run(h,db,t,signature,attempt,now,timeout=None):
     if timeout is not None and int(timeout)<10:
         result=None;status='timed_out';reasons=['执行超出请求时限。']
     else:
-        result=execute(h,t);status='completed';reasons=result.get('reasons',[]) if isinstance(result,dict) else []
+        result=execute(h,t)
+        # A delegated or degraded result is a real registration fact, not a
+        # successful professional-engine calculation.
+        status='degraded' if isinstance(result,dict) and result.get('degraded') else 'completed'
+        reasons=result.get('reasons',[]) if isinstance(result,dict) else []
     rec=trace(t,status,attempt=attempt,contextVersion=t['contextVersion'],objectRefs=t.get('objectRefs',[]),evidenceRefs=t.get('evidenceRefs',[]),degraded=bool(result and result.get('degraded')),dependencyOrder=list(ORDER),traceId=uuid.uuid4().hex)
     values=(signature,t['engine'],t['purpose'],t['contextVersion'],attempt,status,now,int(time.time()),json.dumps(t,ensure_ascii=False),json.dumps(result,ensure_ascii=False) if result is not None else None,json.dumps(reasons,ensure_ascii=False),json.dumps(rec,ensure_ascii=False))
     if attempt>1:
