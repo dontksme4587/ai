@@ -294,8 +294,40 @@ function editor(type,old=null,reuse=null){
  btn(div(d.foot),saveLabel,()=>commit(d,type,{...(old?ref(old):{}),name:name.value,separate:separate.checked,...readTarget(),...build()},title),'primary')
 }
 
+let runRequest=0
+let savedRuns={filter:'',id:'',text:''}
+async function refreshRuns(enter,jobId){
+ const ticket=++runRequest
+ try{
+  const latest=await read()
+  if(ticket!==runRequest)return
+  const job=jobId&&latest.jobs.find(j=>j.id===jobId)
+  if(jobId&&!job)throw Error('当前期次已不存在，请核对筛选范围')
+  if(job&&['flow','cap_flow'].includes(job.dest.kind)&&job.attempts.length){
+   const normal=job.dest.kind==='flow'
+   const source=await coordination(normal?'/api/coordination':'/api/capability-center')
+   if(ticket!==runRequest)return
+   if(normal)u.data.runs=source.runs
+   else u.center.calls=source.calls
+  }
+  if(enter)enter()
+  Object.assign(S,latest)
+  render(u,S,legacy)
+  if(job)inspect(job)
+  if(document.querySelector('#notice')?.textContent.startsWith('运行数据尚未刷新'))u.notice('已刷新运行数据')
+ }catch(e){
+  if(ticket===runRequest)u.notice('运行数据尚未刷新，请重试。'+e.message,true)
+ }
+}
 function jump(k,filter='',id=''){
- tab=k;runFilter=filter;focusTask=id;scheduleStatus='';query='';render(u,S,legacy)
+ if(tab==='runs')savedRuns={filter:runFilter,id:focusTask,text:query}
+ const enter=()=>{
+  let text=''
+  if(k==='runs'&&!filter&&!id)({filter,id,text}=savedRuns)
+  tab=k;runFilter=filter;focusTask=id;scheduleStatus='';query=text
+ }
+ if(k==='runs')return refreshRuns(enter)
+ enter();render(u,S,legacy)
 }
 function targetText(x){
  const link=x.kind==='cap_flow'&&u.data.cap_flows.find(f=>key(f)===key(x))?.capability_refs?.[0]
@@ -654,6 +686,8 @@ function inspect(j){
  hint(p,'所属任务 · '+j.name+' · v'+j.version+taskHint(j)+' · 触发方式 '+label(j.trigger))
  hint(p,'计划执行时间 · '+fmt(j.at)+(j.origin&&j.origin!==j.at?' · 原计划 '+fmt(j.origin):''))
  const attempts=j.attempts||[]
+ const verification=j.events?.findLast(e=>e.note==='恢复核实原回执'||(j.reviewed&&e===j.events.at(-1)))
+ if(verification)hint(p,'核实时间 '+fmt(verification.at)+' · 实际结束时间 '+(j.ended?fmt(j.ended):'未记录'))
  hint(p,'本期运行记录 · '+(attempts.length?attempts.length+' 次尝试':'尚无运行记录'))
  hint(p,'计划 '+fmt(j.origin)+' → 排期 '+fmt(j.at)+' → 排队 '+fmt(j.queued)+' → 派发 '+fmt(j.dispatched)+' → 开始 '+fmt(j.started)+' → 结束 '+fmt(j.ended))
  if(flowResult(j)!=='—')hint(p,flowResult(j))
@@ -675,6 +709,7 @@ function inspect(j){
  }
  detail(p,'执行依据与操作轨迹',j)
  const a=div(d.foot)
+ const openRun=()=>refreshRuns(()=>{d.close();tab='runs';runFilter='';query=j.id;focusTask=j.task})
  if(j.state==='blocked'){
   const t=ownerOf(j)
   const reason=!t||taskState(t)!=='active'?'当前任务版本未生效或已失效':
@@ -689,13 +724,13 @@ function inspect(j){
  if(['missed','paused_gap'].includes(j.state))btn(a,'进入补跑预检',()=>{d.close();review([j],'recover')})
  if(j.state==='unknown'&&j.dest.kind!=='write')btn(a,'核对原回执',()=>{d.close();review([j],'review')})
  if(j.state==='failed'){
-  btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='failed';query=j.id;render(u,S,legacy)})
+  btn(a,'查看运行记录',openRun)
   btn(a,'进入重试预检',()=>{d.close();review([j],'retry')})
  }
- if(j.state==='partial')btn(a,'查看执行详情',()=>{d.close();tab='runs';runFilter='partial';query=j.id;render(u,S,legacy)})
- if(j.state==='accepted')btn(a,'查看后续执行状态',()=>{d.close();tab='runs';runFilter='accepted';query=j.id;render(u,S,legacy)})
- if(['queued','running','stopping'].includes(j.state))btn(a,'查看执行进度',()=>{d.close();tab='runs';runFilter=j.state;query=j.id;render(u,S,legacy)})
- if(j.state==='completed')btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='completed';query=j.id;render(u,S,legacy)})
+ if(j.state==='partial')btn(a,'查看执行详情',openRun)
+ if(j.state==='accepted')btn(a,'查看后续执行状态',openRun)
+ if(['queued','running','stopping'].includes(j.state))btn(a,'查看执行进度',openRun)
+ if(j.state==='completed')btn(a,'查看运行记录',openRun)
 }
 function flowResult(j){
  if(!['flow','cap_flow'].includes(j.dest.kind)||!j.attempts?.length)return '—'
@@ -725,7 +760,13 @@ function review(list,cmd){
  const body=()=>({command:cmd,retry_writes:writes?.checked,ids:list.map(x=>x.id),use_current:current?.checked,evidence:ev?.value,decision:decision?.value})
  const show=r=>{
   box.replaceChildren()
-  for(const x of r.results)hint(box,(x.allowed?'✓ ':'✕ ')+x.name+' · '+(x.note||label(x.state)))
+  for(const x of r.results){
+   const queued=x.state==='queued'
+   const result=['recover','retry'].includes(cmd)
+    ?(queued?'已入队，等待执行':'入队失败 · '+(x.note||label(x.state)))
+    :label(x.state)
+   hint(box,x.name+' · 提交已确认 · '+result)
+  }
  }
  const chosen=new Set()
  let proof,operationId,ok
@@ -739,7 +780,7 @@ function review(list,cmd){
   proof=r.proof;operationId=crypto.randomUUID()
   for(const row of r.results){
    const j=list.find(x=>x.id===row.id)
-   const cb=check(div(box),row.name+' · '+periodLabel(j)+' · '+(row.note||label(row.state)),row.allowed)
+   const cb=check(div(box),row.name+' · '+periodLabel(j)+' · '+(row.allowed?'预检通过':row.note||label(row.state)),row.allowed)
    cb.disabled=!row.allowed
    if(row.allowed)chosen.add(row.id)
    cb.onchange=()=>{if(cb.checked)chosen.add(row.id);else chosen.delete(row.id);ok.disabled=!chosen.size}
@@ -757,9 +798,9 @@ function review(list,cmd){
 }
 function runs(p){
  const head=div(p,'head');el(head,'h2','运行管理')
- btn(head,'刷新回执',()=>u.refresh())
+ btn(head,'刷新回执',()=>refreshRuns())
  const r=div(p,'bar')
- const filter=select(r,'运行状态',[['','全部'],['attention','待处理'],['live','执行中与等待'],...new Set(S.jobs.map(x=>x.state))],runFilter)
+ const filter=select(r,'运行状态',[['','全部'],['attention','待处理'],['live','执行中与等待'],...new Set([...S.jobs.map(x=>x.state),runFilter].filter(v=>v&&!['live','attention'].includes(v)))],runFilter)
  const tasks=select(r,'任务',[['','全部任务'],...S.tasks.map(x=>[x.id,x.name])],focusTask)
  const search=field(r,'任务名称或追踪号',query)
  const actions=div(p),chosen=new Set()
@@ -782,7 +823,7 @@ function runs(p){
    for(const v of [x.name+' v'+x.version+taskHint(x),label(x.trigger),fmt(x.origin),fmt(x.started)])el(tr,'td',v)
    tag(el(tr,'td'),x.state)
    el(tr,'td',flowResult(x));el(tr,'td',x.note||'—')
-   btn(el(tr,'td'),'查看详情',()=>inspect(x))
+   btn(el(tr,'td'),'查看详情',()=>refreshRuns(null,x.id))
   }
  }
  filter.onchange=tasks.onchange=search.oninput=update;update()
@@ -881,7 +922,7 @@ async function schedule(p){
 }
 let legacy
 export function render(tools,state,old){
- u=tools;S=state;legacy=old
+ ++runRequest;u=tools;S=state;legacy=old
  owners=new Map(S.versions.map(t=>[key(t),t]))
  u.root.replaceChildren()
  const main=div(u.root,'aut'),h=div(main,'head')

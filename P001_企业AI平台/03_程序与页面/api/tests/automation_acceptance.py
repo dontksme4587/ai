@@ -114,6 +114,87 @@ class Auto(unittest.TestCase):
         j=self.act('read')['jobs'][0]
         self.assertTrue(j['recovery'])
         self.assertEqual(j['state'],'completed')
+    def test_unknown_recovery_only_locks_its_business_scope(self):
+        cc=a.cc
+        fields=dict(id='LOCK.READ',version=1)
+        cc._write(self.h,'capability.register',dict(name='互斥目录',adapter='catalog',contract=cc.CATALOG,**fields))
+        for action in ('binding.create','capability.test'):
+            cc._write(self.h,action,dict(**fields,instance_id='platform'))
+        cc._write(self.h,'capability.publish',dict(**fields,confirmed=True))
+        dest=dict(target=dict(**fields,kind='capability',instance_id='platform'),inputs={})
+        first=self.make(name='原任务',resource='shared',limit=1,current=True,**dest)
+        def run(task):return self.act('run',key='0',**task)['id']
+        def row(k):return next(j for j in self.act('read')['jobs'] if j['id']==k)
+        def recover(k):
+            return self.checked(command='recover',ids=[k],use_current=True)['results'][0]
+        run(first)
+        k=run(first)
+        self.assertFalse(recover(k)['allowed'])
+        a.tick(self.h)
+        self.assertTrue(recover(k)['allowed'])
+        with co.ledger(self.h) as db:
+            j,_=a.claim(db,a.now())
+            self.assertEqual(j['id'],k)
+            j['session']='previous'
+            a.move(db,j,'running')
+        a.init(self.h)
+        self.assertEqual(row(k)['state'],'unknown')
+        locked=[run(first),run(self.make(name='同目标',separate=True,**dest)),
+                run(self.make(name='同资源',resource='shared',inputs={'methods':['D07.FILE']}))]
+        other=self.make(name='独立',limit=1,current=True,inputs={'methods':['D07.FILE']})
+        run(other)
+        independent=run(other)
+        a.tick(self.h)
+        self.assertTrue(recover(independent)['allowed'])
+        a.tick(self.h)
+        self.assertEqual(row(independent)['state'],'completed')
+        self.assertEqual(len(row(independent)['attempts']),1)
+        self.assertTrue(all(row(i)['state']=='queued' and not row(i)['attempts'] for i in locked))
+        self.assertEqual(len(row(k)['attempts']),1)
+        self.checked(command='review',ids=[k],decision='cancelled',evidence='隔离测试确认未发送')
+        for _ in range(3):a.tick(self.h)
+        self.assertTrue(all(row(i)['state']=='completed' for i in locked))
+        self.assertEqual(len(row(k)['attempts']),1)
+
+    def test_submit_outcomes(self):
+        task=self.make(inputs={'methods':['D07.FILE']})
+        def submit(pool):
+            k=self.act('run',key='0',**task)['id']
+            a.tick(self.h,pool)
+            return k
+        def row(k):return next(j for j in self.act('read')['jobs'] if j['id']==k)
+        with a.ThreadPoolExecutor(1) as pool:
+            done=submit(pool)
+        self.assertEqual(row(done)['state'],'completed')
+        rejected=submit(pool)
+        j=row(rejected)
+        self.assertEqual(j['state'],'failed')
+        self.assertIn('未启动',j['note'])
+        self.assertNotIn('started',j['attempts'][0])
+        self.assertEqual(j['attempts'][0]['state'],'failed')
+        class Ambiguous:
+            def submit(self,fn):
+                self.late=fn
+                raise OSError('lost acknowledgement')
+        pool=Ambiguous()
+        uncertain=submit(pool)
+        pool.late()
+        a.init(self.h)
+        a.tick(self.h)
+        j=row(uncertain)
+        self.assertEqual(j['state'],'unknown')
+        self.assertEqual(len(j['attempts']),1)
+        self.assertEqual(j['attempts'][0]['state'],'unknown')
+        self.assertNotIn('started',j['attempts'][0])
+        self.checked(command='review',ids=[uncertain],decision='cancelled',evidence='确认未派发')
+        class AfterRun:
+            def submit(self,fn):
+                fn()
+                raise RuntimeError('submit reply lost')
+        last=submit(AfterRun())
+        self.assertEqual(row(last)['state'],'completed')
+        self.assertEqual(len(row(last)['attempts']),1)
+
     def test_resource_fifo(self):
         low=self.make(resource='catalog',priority='low')
         high=self.make(resource='catalog',priority='high')
@@ -157,6 +238,20 @@ class Auto(unittest.TestCase):
         self.assertEqual(restored['attempts'][0]['state'],'completed')
         a.init(self.h)
         self.assertEqual(self.act('read')['jobs'][0],restored)
+
+        from unittest.mock import patch
+        actual=restored['ended']
+        for delay,keep in [(0,False),(10800,False),(14400,True)]:
+            with co.ledger(self.h) as db:
+                old=deepcopy(restored)
+                old.pop('ended')
+                if not keep:old['attempts'][0].pop('ended')
+                a.move(db,old,'accepted')
+            with patch.object(a,'now',return_value=actual+delay):a.init(self.h)
+            result=next(r for r in self.act('read')['jobs'] if r['id']==job['id'])
+            self.assertEqual(result.get('ended'),actual if keep else None)
+            self.assertEqual(result['attempts'][0].get('ended'),actual if keep else None)
+            self.assertEqual(result['events'][-1]['at'],actual+delay)
 
     def test_flow_restart_receipt_fixtures(self):
         # Isolated orchestration ledger fixtures, not an external workflow.

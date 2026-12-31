@@ -384,6 +384,43 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         ok("关闭")
         assert not errors,errors
         print('PASS downstream',row['id'],attempt['operation_id'],call['status'])
+        # Invalidate the page snapshot twice, retaining the real downstream receipt.
+        def fixture_state(state):
+            with closing(sqlite3.connect(dbfile)) as conn:
+                with conn:
+                    pending=dict(row,state=state,business='unknown',attempts=[],ended=None,started=None)
+                    if state=='completed':
+                        pending=dict(row,ended=None,attempts=[dict(attempt,ended=None)],
+                                     events=row['events']+[dict(state=state,at=now+7200,note='恢复核实原回执')])
+                    conn.execute('UPDATE auto_jobs SET state=?,body=? WHERE id=?',(state,json.dumps(pending),row['id']))
+        fixture_state('unknown')
+        page.reload()
+        expect(page.locator('.deck')).to_contain_text('下游只读验证')
+        fixture_state('completed')
+        click('运行管理')
+        task_select=page.get_by_label('任务',exact=True)
+        task_select.select_option(fid)
+        search=page.get_by_label('任务名称或追踪号',exact=True)
+        search.fill('下游只读验证')
+        expect(page.locator('.aut tbody')).to_contain_text('下游只读调用已完成')
+        fixture_state('unknown')
+        click('查看详情')
+        expect(d).to_contain_text('结果未知')
+        ok('关闭')
+        page.route('**/api/automation/workspace',lambda route:route.abort(),times=1)
+        click('查看详情')
+        expect(page.locator('#notice')).to_contain_text('运行数据尚未刷新')
+        expect(page.locator('dialog[open]')).to_have_count(0)
+        fixture_state('completed')
+        click('查看详情')
+        expect(d).to_contain_text('实际结束时间 未记录')
+        expect(d).to_contain_text('核实时间')
+        ok('关闭')
+        expect(search).to_have_value('下游只读验证')
+        expect(task_select).to_have_value(fid)
+        with closing(sqlite3.connect(dbfile)) as conn:
+            with conn:conn.execute('UPDATE auto_jobs SET body=? WHERE id=?',(json.dumps(row),row['id']))
+        print('PASS fresh runs and details, offline warning, filters, confirmation time')
         with closing(sqlite3.connect(dbfile,timeout=10)) as db:
             def job(key):
                 return json.loads(db.execute('SELECT body FROM auto_jobs WHERE id=?',(key,)).fetchone()[0])
@@ -413,6 +450,29 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
                     if c.get('end') and c['end']<=now:return 'ended'
                     return 'upcoming' if s=='active' and c['start']>now else s
                 return [status(s,c) for s,c in values]
+            limited=make_task('入队结果核对',limit=1)
+            with db:
+                keys=[seed(limited,now-i,'missed','容量核对') for i in (100,110)]
+            page.reload()
+            click('运行管理')
+            page.get_by_label('任务',exact=True).select_option(limited)
+            page.get_by_label('全选',exact=True).check()
+            click('补跑')
+            val('操作原因','两期仅一个空位')
+            d.get_by_label('确认按当前数据',exact=False).check()
+            ok('预检')
+            expect(d.locator('label').filter(has_text='预检通过')).to_have_count(2)
+            with page.expect_response(lambda r:r.url.endswith('/automation/workspace') and r.request.post_data_json.get('action')=='batch') as response:
+                ok('确认补跑')
+            expect(d).to_contain_text('入队失败 · 队列已满')
+            expect(d).to_contain_text('已入队，等待执行')
+            results=response.value.json()['results']
+            assert [(r['state'],r['allowed']) for r in results]==[('queued',True),('missed',False)],results
+            assert {r['id'] for r in results}==set(keys)
+            assert any(e['state']=='queued' for e in job(results[0]['id'])['events'])
+            assert job(results[1]['id'])['state']=='missed' and not job(results[1]['id'])['attempts']
+            print('PASS mixed submission',results)
+            ok('关闭')
             page.reload()
             task_filter=page.get_by_label('任务状态',exact=True)
             cards=page.locator('.aut .deck > .box')

@@ -22,6 +22,13 @@ LOG=logging.getLogger(__name__)
 def now():return int(time.time())
 def uid():return uuid.uuid4().hex
 def digest(x):return hashlib.sha256(encode(x).encode()).hexdigest()
+def confirm_attempt(j,state):
+    # Both ledgers record registration time and elapsed_ms, not an absolute finish.
+    attempt=j['attempts'][-1]
+    attempt['state']=state
+    if attempt.get('ended') and not j.get('ended'):j['ended']=attempt['ended']
+    if j.get('ended') and not attempt.get('ended'):attempt['ended']=j['ended']
+
 def init(h):
     cc.init(h)
     with ledger(h) as db:
@@ -43,9 +50,10 @@ def init(h):
             r=receipt(db,j)
             if r.get('state') in FINAL or j['state']=='accepted':
                 state=r.get('state') if r.get('state') in FINAL else 'unknown'
-                j.update(business=r.get('business','unknown'),ended=j.get('ended') or now())
-                j['attempts'][-1].update(state=state,code=r.get('code'),ended=j['ended'])
-                move(db,j,state,r.get('code') or ('请核对原回执' if state=='unknown' else ''))
+                j['business']=r.get('business','unknown')
+                confirm_attempt(j,state)
+                j['attempts'][-1]['code']=r.get('code')
+                move(db,j,state,'恢复核实原回执' if state in FINAL else '请核对原回执')
         for j in jobs(db,('unknown',)):
             if j.get('processing') and j['processing']!=co.SESSION:
                 j.pop('processing')
@@ -366,7 +374,7 @@ def claim(db,stamp):
         if j.get('recovery') and (recent>=CFG['rate_per_minute'] or stamp-j['at']>CFG['recovery_seconds']):
             if stamp-j['at']>CFG['recovery_seconds']:move(db,j,'expired','超出补跑期限')
             continue
-        if j.get('recovery') and sum(bool(x.get('recovery')) for x in live)>=CFG['recovery_parallel']:continue
+        if j.get('recovery') and sum(bool(x.get('recovery')) for x in live if x['state'] in LIVE[:2])>=CFG['recovery_parallel']:continue
         same=[x for x in live if x['task']==t['id']]
         if any(x['state']=='unknown' or x.get('force') for x in same) or len(same)>=(t['parallel'] if t['policy']=='parallel' and not j.get('force') else 1):continue
         if any(conflicts(j,x) for x in live) or any(conflicts(j,x) and active(tasks[x['task']],stamp) for x in queue[:i]):continue
@@ -378,6 +386,9 @@ def claim(db,stamp):
         except ApiError as exc:
             move(db,j,'failed',str(exc))
             continue
+        # The job summary belongs to this attempt. Earlier timestamps stay on their attempts.
+        if j['attempts']:
+            for field in ('started','ended','business'):j.pop(field,None)
         j.update(session=co.SESSION,dispatched=stamp,operation_id=j['id'])
         j['attempts'].append(dict(operation_id='auto_'+uid(),trace_id=uid(),dispatched=stamp))
         return move(db,j,'running'),t
@@ -446,6 +457,7 @@ def perform(h,j,t):
     try:
         with ledger(h) as db:
             current=find(db,j['id'])
+            if current['attempts'][-1]['operation_id']!=a['operation_id']:return
             if current['state']=='stopping':state='cancelled'
             elif current['state']!='running':return
             elif not active(t if j.get('node') else pick(db,TASK,t),now()) or stopped(now()):state,code='cancelled','执行前暂停或到期'
@@ -482,7 +494,7 @@ def perform(h,j,t):
         LOG.error('自动化任务执行异常 %s %s',j['id'],code)
     with ledger(h) as db:
         current=find(db,j['id'])
-        if current['state'] not in LIVE[:2]:return
+        if current['state'] not in LIVE[:2] or current['attempts'][-1]['operation_id']!=a['operation_id']:return
         r=receipt(db,current)
         if d['kind']=='history':
             if state=='completed':current['period']=proof
@@ -523,8 +535,37 @@ def tick(h,pool=None):
     for _ in range(CFG['workers']):
         with ledger(h) as db:pair=claim(db,now())
         if not pair:break
-        if pool:pool.submit(guarded_perform,h,*pair)
+        if pool:submit_attempt(pool,h,*pair)
         else:perform(h,*pair)
+
+def submit_attempt(pool,h,j,t):
+    # A submit exception may race a worker, or even occur after it has run.
+    gate=threading.Lock()
+    claimed=False
+    def start_once():
+        nonlocal claimed
+        with gate:
+            if claimed:return
+            claimed=True
+        guarded_perform(h,j,t)
+    try:
+        pool.submit(start_once)
+    except Exception as exc:
+        with gate:
+            if claimed:return  # the worker owns the result
+            claimed=True  # fence a late worker before releasing the job
+        rejected=isinstance(pool,ThreadPoolExecutor) and isinstance(exc,RuntimeError) and str(exc).startswith('cannot schedule new futures after')
+        state='failed' if rejected else 'unknown'
+        note=('线程池拒绝投递，未启动' if rejected else '线程池投递结果未知，请核实')+'：'+str(exc)
+        with ledger(h) as db:
+            current=find(db,j['id'])
+            if not current or current['state'] not in LIVE[:2]:return
+            attempt=current['attempts'][-1]
+            if attempt['operation_id']!=j['attempts'][-1]['operation_id'] or attempt.get('started') or attempt.get('ended'):return
+            attempt.update(state=state,code=type(exc).__name__)
+            if rejected:
+                current['ended']=attempt['ended']=now()
+            move(db,current,state,note)
 
 def guarded_perform(h,j,t):
     try:perform(h,j,t)
@@ -672,8 +713,7 @@ def intervene(db,b,j,apply):
             if r.get('state')=='unknown' and j['dest']['kind']=='capability':
                 require(get(db,'call',j['attempts'][-1]['operation_id']).get('status')!='unknown','请先在统一能力中心核实原调用。')
             if j['dest']['kind'] in FLOWS:
-                j['ended']=j.get('ended') or now()
-                j['attempts'][-1].update(state=decision,ended=j['ended'])
+                confirm_attempt(j,decision)
             j.update(evidence=b['evidence'],business=decision,reviewed=True)
             move(db,j,decision,b['reason'])
     else:
@@ -694,6 +734,7 @@ def intervene(db,b,j,apply):
         if apply:
             j.setdefault('interventions',[]).append(dict(command=op,at=now(),reason=b['reason']))
             enqueue(db,t,j,now())
+            return dict(id=j['id'],name=j['name'],state=j['state'],allowed=j['state']=='queued',note=j['note'])
     return dict(id=j['id'],name=j['name'],state=j['state'],allowed=True)
 
 # The proof is valid only on this service instance. A restart requires a fresh check.
