@@ -1,6 +1,7 @@
 """Durable local scheduler. Never store source records or synthesize downstream success."""
 import hashlib, hmac, json, os, time, uuid, threading, logging, operator
 from itertools import islice
+from heapq import nsmallest
 from concurrent.futures import ThreadPoolExecutor
 import coordination as co
 import capability_center as cc
@@ -513,22 +514,35 @@ def start(h):
 def schedules(db,b):
     start,end=b['from'],b['to']
     require(start<end<=start+CFG['window_days']*86400+7200,'预览范围超限，请缩小时间范围。')
+    limit=CFG['scan_limit']
+    task=b.get('task')
+    sql='SELECT body FROM auto_jobs WHERE due>=? AND due<?'
+    args=[start,end]
+    if task:
+        sql+=' AND task=?'
+        args.append(task)
+    # Keep one extra distinct slot to distinguish a full page from truncation.
+    stored=[json.loads(r[0]) for r in db.execute(sql+' ORDER BY due,id LIMIT ?',(*args,limit+1))]
     rows=resources(db,CAL)
-    out={}
-    for t in latest(db,TASK):
-        if t['status']!='active' or b.get('task') and b['task']!=t['id']:continue
-        for tr in t['triggers']:
-            if not tr.get('enabled',True):continue
-            back=CFG['window_days']*86400 if tr.get('shift') and tr['kind'] in ('daily','weekly','monthly','once') else 0
-            for s in cal.series(tr,max(t['start'],start-back),min(t['end'] or end,end),rows):
-                x=slot(t,tr,s)
-                x=find(db,x['id']) or x
-                if start<=x['at']<end and (not t.get('end') or x['at']<t['end']):out[x['id']]=x
-                if len(out)>=CFG['scan_limit']:return dict(slots=list(out.values()),truncated=True)
-    for r in db.execute('SELECT body FROM auto_jobs WHERE due>=? AND due<? ORDER BY due LIMIT ?', (start,end,CFG['scan_limit'])):
-        x=json.loads(r[0])
-        if not b.get('task') or b['task']==x['task']:out[x['id']]=x
-    return dict(slots=sorted(out.values(),key=lambda x:x['at']),truncated=len(out)>=CFG['scan_limit'])
+    def candidates():
+        yield from stored
+        for t in latest(db,TASK):
+            if t['status']!='active' or task and task!=t['id']:continue
+            for tr in t['triggers']:
+                if not tr.get('enabled',True):continue
+                back=CFG['window_days']*86400 if tr.get('shift') and tr['kind'] in ('daily','weekly','monthly','once') else 0
+                projected=set()
+                for s in cal.series(tr,max(t['start'],start-back),min(t['end'] or end,end),rows):
+                    if len(stored)>limit and s['origin']>stored[-1]['at']:break
+                    if not start<=s['at']<end or t.get('end') and s['at']>=t['end']:continue
+                    x=slot(t,tr,s)
+                    # Persisted jobs (including rescheduled ones outside the range) own their slot.
+                    if x['id'] in projected or find(db,x['id']):continue
+                    projected.add(x['id'])
+                    yield x
+                    if not back and len(projected)>limit:break
+    slots=nsmallest(limit+1,candidates(),key=lambda x:(x['at'],x['id']))
+    return dict(slots=slots[:limit],truncated=len(slots)>limit)
 
 def adjust(db,b,commit):
     t=pick(db,TASK,b)

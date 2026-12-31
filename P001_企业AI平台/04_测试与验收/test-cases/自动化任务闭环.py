@@ -341,6 +341,169 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         assert edited['version']==2 and edited['route']=={'site':'north'} and edited['dest']==via['dest']
         print('PASS committed response loss / same capability direct, template and edit')
         assert not errors,errors
+        # Only the temporary service's SQLite file receives these boundary fixtures.
+        import sqlite3,hashlib
+        from contextlib import closing
+        now=int(time.time())
+        def make_task(name,mode='active',**options):
+            args=dict(name=name,target={'kind':'catalog'},inputs={'methods':['D04.RFC']},
+                      separate=True,triggers=[{'kind':'manual'}],start=now-864000,current=True)
+            item=auto('task',**dict(args,**options))
+            if mode!='draft':auto('enable',**item)
+            if mode=='paused':auto('pause',**item)
+            return item['id']
+        live=make_task('期次核对')
+        future_id=make_task('期限未来',start=now+3600)
+        make_task('期限草稿','draft')
+        make_task('期限暂停','paused')
+        expired=make_task('期限到期')
+        paused_end=make_task('期限已停到期','paused')
+        blocked=make_task('阻塞核查',triggers=[dict(kind='once',first=now-180,calendar='repair')])
+        forbidden=make_task('不可补跑',current=False)
+        dbfile=Path(data)/'coordination.sqlite'
+        assert dbfile.is_file()
+        with closing(sqlite3.connect(dbfile,timeout=10)) as db:
+            def job(key):
+                return json.loads(db.execute('SELECT body FROM auto_jobs WHERE id=?',(key,)).fetchone()[0])
+            def seed(tid,stamp,state,note,results=()):
+                config=json.loads(db.execute("SELECT config FROM resources WHERE kind='automated' AND id=?",(tid,)).fetchone()[0])
+                key=hashlib.sha256(f'{tid}-{stamp}'.encode()).hexdigest()
+                attempts=[dict(operation_id=note+str(i),trace_id=note+'-trace-'+str(i),dispatched=stamp,ended=stamp+1,state=r)
+                          for i,r in enumerate(results)]
+                row=dict(id=key,task=tid,version=1,key='0',trigger=config['triggers'][0]['kind'],name=config['name'],
+                         note=note,origin=stamp,at=stamp,created=stamp,updated=stamp,state=state,dest=config['dest'],
+                         resource='',priority='normal',attempts=attempts,items=[],events=[])
+                db.execute('INSERT INTO auto_jobs VALUES(?,?,?,?,?)',(key,state,stamp,tid,json.dumps(row)))
+                return key
+            with db:
+                db.execute("UPDATE resources SET config=json_set(config,'$.end',?) WHERE kind='automated' AND id IN (?,?)",
+                           (now-60,expired,paused_end))
+                one=seed(live,now-300,'completed','第一期',['completed'])
+                two=seed(live,now-240,'missed','第二期')
+                three=seed(live,now-180,'failed','第三期',['failed'])
+                history=seed(expired,now-300,'completed','历史完成',['completed'])
+                stale=seed(expired,now-240,'blocked','过期阻塞')
+                denied=seed(forbidden,now-120,'blocked','未授权阻塞')
+                gap=seed(blocked,now-180,'blocked','日历未配置')
+            def counts():
+                values=[(s,json.loads(c)) for s,c in db.execute("SELECT status,config FROM resources WHERE kind='automated' AND status!='superseded'")]
+                def status(s,c):
+                    if c.get('end') and c['end']<=now:return 'ended'
+                    return 'upcoming' if s=='active' and c['start']>now else s
+                return [status(s,c) for s,c in values]
+            page.reload()
+            task_filter=page.get_by_label('任务状态',exact=True)
+            cards=page.locator('.aut .deck > .box')
+            states=counts()
+            for value in ['','draft','active','paused','upcoming','ended']:
+                task_filter.select_option(value)
+                expect(cards).to_have_count(states.count(value) if value else len(states))
+            print('PASS SQLite task counts',len(states),{k:states.count(k) for k in set(states)})
+            for tid in [future_id,expired,paused_end]:
+                try:auto('run',id=tid,version=1,key='0')
+                except urllib.error.HTTPError as exc:assert 400<=exc.code<500
+                else:raise AssertionError('非生效任务执行未被拦截')
+            search=page.get_by_label('搜索任务',exact=True)
+            search.fill('期限到期')
+            expect(cards).to_have_count(1)
+            expect(cards.get_by_role('button',name='立即执行')).to_have_count(0)
+            cards.get_by_role('button',name='详情',exact=True).click()
+            expect(d).to_contain_text('已到期')
+            ok('关闭')
+            enabled=page.locator('.stats button').first
+            expect(enabled.locator('b')).to_have_text(str(states.count('active')))
+            enabled.click()
+            expect(task_filter).to_have_value('active')
+            expect(search).to_have_value('')
+            expect(cards).to_have_count(states.count('active'))
+            click('调度管理')
+            click('列表')
+            def select_schedule(tid,stamp):
+                page.get_by_label('日期',exact=True).fill(datetime.fromtimestamp(stamp).date().isoformat())
+                page.get_by_label('任务',exact=True).select_option(tid)
+            def slot(note):return page.locator('.slot').filter(has_text=note)
+            def check_period(key,expected):
+                row=job(key)
+                select_schedule(row['task'],row['at'])
+                slot(row['note']).click()
+                expect(d).to_contain_text('本期运行记录 · '+(str(len(expected))+' 次尝试' if expected else '尚无运行记录'))
+                actual=auto('plans',task=row['task'],**{'from':row['at'],'to':row['at']+1})['slots']
+                assert [x['id'] for x in actual]==[key]
+                assert actual[0]['attempts']==row['attempts']
+                assert [x['state'] for x in row['attempts']]==expected
+                expect(d.locator('summary').filter(has_text='追踪号')).to_have_count(len(expected))
+                for item in row['attempts']:expect(d).to_contain_text(item['trace_id'])
+                ok('关闭')
+            check_period(one,['completed'])
+            check_period(two,[])
+            with db:
+                current=job(two)
+                current.update(state='completed',attempts=[dict(state=s,operation_id='attempt'+str(i),trace_id='期二-'+str(i))
+                                                        for i,s in enumerate(['failed','completed'])])
+                db.execute('UPDATE auto_jobs SET state=?,body=? WHERE id=?',('completed',json.dumps(current),two))
+            click('刷新')
+            expect(page.locator('#notice')).to_contain_text('已读取最新配置')
+            check_period(two,['failed','completed'])
+            check_period(three,['failed'])
+            check_period(one,['completed'])
+            check_period(history,['completed'])
+            expect(slot('历史完成')).to_contain_text('已到期')
+            for tid,key in [(expired,stale),(forbidden,denied)]:
+                select_schedule(tid,job(key)['at'])
+                page.locator(f'.slot[data-slot-id="{key}"]').click()
+                if job(key)['state']=='blocked':expect(d).to_contain_text('无法补跑')
+                else:assert job(key)['state']=='expired' and tid==expired
+                expect(d.get_by_role('button',name='进入补跑预检')).to_have_count(0)
+                ok('关闭')
+            print('PASS current slot / retry / history / inactive and unauthorized')
+            select_schedule(blocked,now-180)
+            def precheck():
+                slot('日历未配置').click()
+                ok('进入补跑预检')
+                expect(d).to_contain_text('日历未配置')
+                val('操作原因','核对本期')
+                d.get_by_label('确认按当前数据',exact=False).check()
+                ok('预检')
+            precheck()
+            expect(d).to_contain_text('请先处理日历异常')
+            expect(d.get_by_role('button',name='确认补跑')).to_be_disabled()
+            assert job(gap)['state']=='blocked' and not job(gap)['attempts']
+            ok('关闭')
+            auto('calendar',calendar=dict(id='repair',name='恢复日历',zone=zone.key,start=str(today-timedelta(days=2)),
+                 end=str(today+timedelta(days=2)),weekdays=list(range(1,8)),exceptions={}))
+            precheck()
+            ok('确认补跑')
+            expect(d).to_contain_text('操作结束')
+            ok('关闭')
+            for _ in range(40):
+                if job(gap)['state']=='completed':break
+                time.sleep(.5)
+            recovered=job(gap)
+            assert recovered['state']=='completed' and len(recovered['attempts'])==1,recovered
+            assert len(recovered['interventions'])==1
+            assert not auto('check',command='recover',ids=[gap],use_current=True)['results'][0]['allowed']
+            print('PASS blocked / failed precheck / repaired calendar / single execution',gap)
+            # The same calendar day has more unrelated rows than the global limit.
+            limit=snapshot()['config']['scan_limit']
+            midnight=datetime.fromtimestamp(now).replace(hour=0,minute=0,second=0,microsecond=0)
+            start=int((midnight-timedelta(days=2)).timestamp())
+            with db:
+                for i in range(limit+1):
+                    seed(forbidden,start+i,'completed','其他任务')
+                for i in range(23):
+                    seed(live,start+3600+i,'completed','指定历史')
+            click('日')
+            select_schedule(live,start+3600)
+            expect(slot('指定历史')).to_have_count(23)
+            rows=db.execute('SELECT id FROM auto_jobs WHERE task=? AND due>=? AND due<? ORDER BY due,id',
+                            (live,start,start+86400)).fetchall()
+            assert [s.get_attribute('data-slot-id') for s in slot('指定历史').all()]==[r[0] for r in rows]
+            expect(page.locator('.aut')).not_to_contain_text('计划过多')
+            select_schedule(forbidden,start)
+            expect(page.locator('.aut')).to_contain_text('计划过多')
+            expect(slot('其他任务')).to_have_count(limit)
+            print('PASS Chrome history vs SQLite',len(rows),limit+1,limit)
+        assert not errors,errors
         browser.close()
     except Exception:
         print('ERRORS',errors,page.locator('body').inner_text()[-660:])

@@ -5,7 +5,7 @@ const api=(action,b={})=>coordination('/api/automation/workspace',{action,...b})
 export const read=()=>api('read')
 const dict={write:'按引用写入',history:'原期查询',reserved:'待发送',sending:'发送结果待核实',undo_pending:'补偿待核实',undo_unknown:'补偿结果未知',compensated:'已补偿',retryable:'可重试',rejected:'业务拒绝',cap_flow:'能力流程',template_test:'模板测试',paused_gap:'暂停未执行',manual:'手动',interval:'固定间隔',once:'指定时间',daily:'每天',weekly:'每周',monthly:'每月',workday:'工作日',cron:'Cron',api:'接口',event:'事件',condition:'条件事件',node:'编排节点',
  high:'高',normal:'普通',low:'低',queue:'依次排队',skip:'跳过',latest:'仅保留最近一期',merge:'合并同参数请求',parallel:'安全并行',review:'人工确认',each:'逐期补跑',fixed:'固定间隔',linear:'线性递增',exponential:'指数退避',
- draft:'草稿',active:'已启用',paused:'已暂停',archived:'已归档',superseded:'已换版',published:'已发布',frozen:'已冻结',deprecated:'已弃用',merged:'已合并',waiting:'等待排期',queued:'排队中',retry:'等待重试',blocked:'调度阻塞',skipped:'已跳过',expired:'已过期',cancelled:'已取消',stopping:'终止处理中',running:'运行中',accepted:'已受理',completed:'已完成',failed:'失败',partial:'部分完成',unknown:'结果未知',missed:'待补跑',catalog:'原生动作',capability:'只读能力',flow:'触发流程'}
+ upcoming:'尚未生效',ended:'已到期',draft:'草稿',active:'已启用',paused:'已暂停',archived:'已归档',superseded:'已换版',published:'已发布',frozen:'已冻结',deprecated:'已弃用',merged:'已合并',waiting:'等待排期',queued:'排队中',retry:'等待重试',blocked:'调度阻塞',skipped:'已跳过',expired:'已过期',cancelled:'已取消',stopping:'终止处理中',running:'运行中',accepted:'已受理',completed:'已完成',failed:'失败',partial:'部分完成',unknown:'结果未知',missed:'待补跑',catalog:'原生动作',capability:'只读能力',flow:'触发流程'}
 const label=x=>dict[x]||x||'—', key=x=>x.id+'@'+x.version,ref=x=>({id:x.id,version:x.version})
 const attention=['missed','failed','partial','blocked','unknown']
 const scheduleStatusGroups={pending:['waiting'],queued:['queued','retry'],running:['running'],stopping:['stopping'],completed:['completed'],accepted:['accepted'],attention:['missed','paused_gap','blocked','failed','partial','unknown'],closed:['skipped','expired','cancelled']}
@@ -295,7 +295,7 @@ function editor(type,old=null,reuse=null){
 }
 
 function jump(k,filter='',id=''){
- tab=k;runFilter=filter;focusTask=id;query='';render(u,S,legacy)
+ tab=k;runFilter=filter;focusTask=id;scheduleStatus='';query='';render(u,S,legacy)
 }
 function targetText(x){
  const link=x.kind==='cap_flow'&&u.data.cap_flows.find(f=>key(f)===key(x))?.capability_refs?.[0]
@@ -443,24 +443,43 @@ const triggerSummary=t=>t.triggers.map(x=>{
  return parts.join(' · ')
 }).join(' / ')
 const taskSummary=t=>t.dest?.name||t.dest?.kind||'未指定执行目标'
+// Derived display only. The scheduler still owns the stored lifecycle.
+function taskState(t){
+ if(t.end&&S.stamp>=t.end)return 'ended'
+ if(t.status==='active'&&S.stamp<t.start)return 'upcoming'
+ return t.status
+}
+let owners
+function ownerOf(j){
+ return owners?.get(j.task+'@'+j.version)
+}
+function canAdjust(j){
+ const t=ownerOf(j)
+ return t&&t.status==='active'&&taskState(t)!=='ended'&&j.at>S.stamp&&(!j.state||j.state==='waiting')
+}
+function taskHint(j){
+ const t=ownerOf(j)
+ return t?' · 任务'+label(taskState(t)):''
+}
 function taskPage(p){
  const r=div(p,'head');el(r,'h2','任务管理')
  const q=field(r,'搜索任务',query)
- const status=select(r,'任务状态',[['','全部'],['draft','草稿'],['active','已启用'],['paused','已暂停']],runFilter||'')
+ const status=select(r,'任务状态',[['','全部'],['draft','草稿'],['active','已启用'],['upcoming','尚未生效'],['paused','已暂停'],['ended','已到期']],runFilter||'')
  btn(r,'新建任务',()=>createWizard(),'primary')
  const list=div(p,'deck')
  function show(){
   list.replaceChildren()
-  const rows=S.tasks.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())&&(!status.value||x.status===status.value))
+  const rows=S.tasks.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())&&(!status.value||taskState(x)===status.value))
   for(const t of rows){
-   const c=card(list,t.name,t.status)
+   const state=taskState(t),c=card(list,t.name,state)
+   if(state==='upcoming'||state==='ended')hint(c,(state==='upcoming'?'生效时间 · '+fmt(t.start):'截止时间 · '+fmt(t.end))+' · 配置状态 '+label(t.status))
    hint(c,'任务目标 · '+taskSummary(t))
    hint(c,'执行安排 · '+triggerSummary(t))
-   const last=S.jobs.filter(j=>j.task===t.id&&j.version===t.version).sort((a,b)=>(b.updated||0)-(a.updated||0))[0]
+   const last=S.jobs.filter(j=>j.task===t.id&&j.version===t.version&&j.attempts?.length).sort((a,b)=>(b.updated||0)-(a.updated||0))[0]
    hint(c,last?'最近运行 · '+label(last.state)+' · '+fmt(last.updated):'最近运行 · 尚无运行记录')
    const a=div(c)
    if(t.status==='active'){
-    const manual=t.triggers.find(x=>x.kind==='manual'&&x.enabled!==false)
+    const manual=state==='active'&&t.triggers.find(x=>x.kind==='manual'&&x.enabled!==false)
     if(manual)btn(a,'立即执行',()=>{
      const d=dialog('确认执行任务')
      hint(d.body,t.name+' · 手动触发不受工作日历和时段限制，仍检查停机、版本与互斥。')
@@ -475,7 +494,7 @@ function taskPage(p){
     if(manual&&t.dest.kind!=='write'&&last&&last.version===t.version)btn(a,'强制运行',()=>confirmAction('强制运行','run',{...ref(t),key:manual.key,force:true,original:last.id},'关联原执行 '+last.id+'。本次独立串行排队，不解除互斥、未知回执或业务防重，请先核对是否需要再执行一次。',true))
     btn(a,'暂停',()=>confirmAction('暂停','pause',ref(t),'暂停后不再发起新执行，已运行的任务保留回执。'))
    }else{
-    btn(a,t.status==='paused'?'恢复':'启用',async()=>{
+    if(state!=='ended')btn(a,t.status==='paused'?'恢复':'启用',async()=>{
      const preview=t.status==='paused'?await api('resume_preview',ref(t)):null
      const d=dialog(preview?'恢复任务':'确认启用'),picks=[]
      if(preview){
@@ -498,8 +517,8 @@ function taskPage(p){
    btn(a,'排期',()=>jump('schedule','',t.id));btn(a,'运行记录',()=>jump('runs','',t.id))
    btn(a,'详情',()=>{
     const d=dialog(t.name,true)
-    tag(d.body,label(t.status));hint(d.body,'版本 v'+t.version+' · '+taskSummary(t))
-    detail(d.body,'任务摘要',{name:t.name,status:label(t.status),version:t.version,target:taskSummary(t)}).open=true
+    tag(d.body,state);hint(d.body,'版本 v'+t.version+' · '+taskSummary(t))
+    detail(d.body,'任务摘要',{name:t.name,status:label(state),配置状态:label(t.status),生效时间:fmt(t.start),截止时间:fmt(t.end),version:t.version,target:taskSummary(t)}).open=true
     detail(d.body,'执行目标',{target:t.dest,template:t.template||null,capability_refs:t.capability_refs||[]})
     detail(d.body,'触发规则',triggerSummary(t))
     const recent=last||null;detail(d.body,'最近运行',recent?{at:recent.updated,state:label(recent.state),note:recent.note||''}:'尚无运行记录')
@@ -587,10 +606,10 @@ function writeItems(d,j){
 function inspect(j){
  const d=dialog(j.name,true),p=d.body
  const stateBox=div(p,'schedule-summary');tag(stateBox,j.state);hint(stateBox,j.note||({waiting:'尚未到执行时间',queued:'已进入执行队列',running:'正在执行',completed:'执行已完成',missed:'错过原定执行时间，等待处理',paused_gap:'暂停期间未执行',blocked:'排期被规则或依赖阻塞',failed:'执行失败',unknown:'执行结果尚未确认'}[j.state]||'当前排期状态'))
- hint(p,'所属任务 · '+j.name+' · v'+j.version+' · 触发方式 '+label(j.trigger))
+ hint(p,'所属任务 · '+j.name+' · v'+j.version+taskHint(j)+' · 触发方式 '+label(j.trigger))
  hint(p,'计划执行时间 · '+fmt(j.at)+(j.origin&&j.origin!==j.at?' · 原计划 '+fmt(j.origin):''))
- const linked=S.jobs.filter(x=>x.task===j.task&&x.version===j.version&&x.id!==j.id&&x.state!=='waiting')
- hint(p,'运行记录 · '+(linked.length?'已关联 '+linked.length+' 条':'尚未生成运行记录'))
+ const attempts=j.attempts||[]
+ hint(p,'本期运行记录 · '+(attempts.length?attempts.length+' 次尝试':'尚无运行记录'))
  hint(p,'计划 '+fmt(j.origin)+' → 排期 '+fmt(j.at)+' → 排队 '+fmt(j.queued)+' → 派发 '+fmt(j.dispatched)+' → 开始 '+fmt(j.started)+' → 结束 '+fmt(j.ended))
  if(j.state==='accepted')hint(p,'已受理仅指流程触发成功。流程执行结果 · '+label(j.business))
  if(j.period)detail(p,'原期次与来源证据',j.period).open=true
@@ -599,9 +618,11 @@ function inspect(j){
   const t=table(p,['分项','结果','依据','目录版本'])
   for(const x of j.items){const r=el(t,'tr');el(r,'td',x.id);tag(el(r,'td'),x.state);el(r,'td',x.note);el(r,'td',x.revision)}
  }
- for(const a of j.attempts){
-  const link=S.jobs.find(x=>x.id!==j.id&&x.attempts?.some(y=>y.operation_id===a.operation_id))||u.center.calls?.find(x=>x.operation_id===a.operation_id)
-  detail(p,'追踪号 '+a.trace_id,link||a)
+ for(const [index,a] of attempts.entries()){
+  const receipts=j.dest.kind==='flow'?u.data.runs:u.center.calls
+  const receipt=a.operation_id&&receipts?.find(r=>r.operation_id===a.operation_id&&(!r.trace_id||r.trace_id===a.trace_id))
+  const result=a.state||(!a.ended&&['running','stopping'].includes(j.state)?j.state:'unknown')
+  detail(p,'第 '+(index+1)+' 次 · '+label(result)+' · 追踪号 '+a.trace_id,{尝试:a,回执:receipt||undefined})
   if(['flow','cap_flow'].includes(j.dest.kind)||j.node?.flow_run_id){
    const anchor=el(p,'a','查看编排记录')
    anchor.href='/flow.html?trace_id='+encodeURIComponent(j.node?.flow_run_id||a.trace_id);anchor.target='_blank';anchor.rel='noopener'
@@ -609,6 +630,17 @@ function inspect(j){
  }
  detail(p,'执行依据与操作轨迹',j)
  const a=div(d.foot)
+ if(j.state==='blocked'){
+  const t=ownerOf(j)
+  const reason=!t||taskState(t)!=='active'?'当前任务版本未生效或已失效':
+   j.dest.kind==='write'?'写入任务不支持补跑':
+   j.at>S.stamp?'尚未到执行时间':
+   S.stamp-j.at>S.config.recovery_seconds?'已超过补跑期限':
+   attempts.length>=S.config.max_attempts?'已达尝试上限':
+   !t.current&&j.dest.kind!=='history'?'未允许按当前数据补跑且无历史快照':''
+  if(reason)hint(p,'无法补跑 · '+reason)
+  else btn(a,'进入补跑预检',()=>{d.close();review([j],'recover')})
+ }
  if(['missed','paused_gap'].includes(j.state))btn(a,'进入补跑预检',()=>{d.close();review([j],'recover')})
  if(j.state==='unknown'&&j.dest.kind!=='write')btn(a,'核对原回执',()=>{d.close();review([j],'review')})
  if(j.state==='failed'){
@@ -624,6 +656,10 @@ function review(list,cmd){
  if(!list.length)throw Error('请先选择记录。')
  const text={recover:'补跑',cancel:'取消或请求终止',retry:'重试失败项',review:'核实未知结果'}[cmd]
  const d=dialog(text),p=d.body
+ if(cmd==='recover'&&list.length===1&&list[0].state==='blocked'){
+  const j=list[0]
+  hint(p,j.name+' · '+fmt(j.at)+' · 阻塞原因：'+(j.note||j.problem||'请预检核实'))
+ }
  const why=field(p,'操作原因')
  const writes=cmd==='retry'&&list.some(j=>j.dest.kind==='write')&&check(div(p),'确认按原操作号重试明确可重试的写入项，拒绝、已完成和未知项不重发')
  const current=cmd==='recover'&&list.some(j=>j.dest.kind!=='history')&&check(div(p),'确认按当前数据补跑，不作为历史复现')
@@ -636,7 +672,9 @@ function review(list,cmd){
  }
  let ok
  btn(foot,'预检',async()=>{
-  const r=await api('check',body())
+  ok.disabled=true
+  const request=body(),r=await api('check',request)
+  if(JSON.stringify(request)!==JSON.stringify(body()))return
   show(r);ok.disabled=!r.results.some(x=>x.allowed)
  })
  ok=btn(foot,'确认'+text,async()=>{
@@ -671,7 +709,7 @@ function runs(p){
   for(const x of rows){
    const tr=el(tableBody,'tr'),cb=check(el(tr,'td'),'')
    boxes.push(cb);cb.ariaLabel='选择 '+x.name;cb.onchange=()=>{if(cb.checked)chosen.add(x.id);else chosen.delete(x.id);count()}
-   for(const v of [x.name+' v'+x.version,label(x.trigger),fmt(x.origin),fmt(x.started)])el(tr,'td',v)
+   for(const v of [x.name+' v'+x.version+taskHint(x),label(x.trigger),fmt(x.origin),fmt(x.started)])el(tr,'td',v)
    tag(el(tr,'td'),x.state)
    el(tr,'td',['flow','cap_flow'].includes(x.dest.kind)?label(x.business):'—');el(tr,'td',x.note||'—')
    btn(el(tr,'td'),'查看详情',()=>inspect(x))
@@ -680,10 +718,11 @@ function runs(p){
  filter.onchange=tasks.onchange=search.oninput=update;update()
 }
 function reschedule(x,target){
- if(x.state&&x.state!=='waiting')return inspect(x)
- if(x.problem||x.skip){const d=dialog('查看排期');hint(d.body,x.problem||x.skip);detail(d.body,'日历判定依据',x.basis);return}
+ if(x.state&&!canAdjust(x))return inspect(x)
+ if(x.problem||x.skip||!canAdjust(x)){const d=dialog('查看排期');hint(d.body,x.problem||x.skip||'当前期次不可改期');hint(d.body,'本期运行记录 · 尚无运行记录'+taskHint(x));detail(d.body,'日历判定依据',x.basis);return}
  const d=dialog('单次改期')
  hint(d.body,x.name+' · 原计划 '+fmt(x.origin)+' · 当前排期 '+fmt(x.at))
+ hint(d.body,'本期运行记录 · 尚无运行记录'+taskHint(x))
  const time=field(d.body,'新排期（本机时间）',target||local(x.at),'datetime-local')
  const why=field(d.body,'调整原因'),box=div(d.body,'inner'),r=div(d.foot)
  const args=()=>({id:x.task,version:x.version,key:x.key,origin:x.origin,at:timestamp(time.value)})
@@ -704,7 +743,7 @@ async function schedule(p){
  const head=div(p,'head');el(head,'h2','调度管理')
  opts(head,[['day','日'],['week','周'],['month','月'],['timeline','时间轴'],['list','列表']],mode,m=>{mode=m;render(u,S,legacy)})
  const r=div(p)
- const filter=select(r,'任务',[['','全部任务'],...S.tasks.map(x=>[x.id,x.name])],focusTask)
+ const filter=select(r,'任务',[['','全部任务'],...S.tasks.map(x=>[x.id,x.name+' · '+label(taskState(x))])],focusTask)
  const statusFilter=select(r,'排期状态',[['','全部状态'],...Object.entries(scheduleStatusLabel).map(([id,name])=>[id,name])],scheduleStatus)
  const change=()=>render(u,S,legacy)
  filter.onchange=()=>{focusTask=filter.value;change()}
@@ -730,10 +769,11 @@ async function schedule(p){
  const sc=div(p,'scroll'),body=div(sc,mode==='timeline'?'track':mode==='list'?'inner':'month')
  let drag
  function chip(parent,x){
-  const b=btn(parent,fmt(x.at).slice(11)+' '+x.name+' · '+(x.note||x.problem||x.skip||label(x.state||'计划')),()=>reschedule(x),'slot')
+  const b=btn(parent,fmt(x.at).slice(11)+' '+x.name+' · '+(x.note||x.problem||x.skip||label(x.state||'计划'))+taskHint(x),()=>reschedule(x),'slot')
   if(x.problem||x.skip||attention.includes(x.state))b.classList.add('error')
+  b.dataset.slotId=x.id
   b.title=fmt(x.at)+' '+x.name+' · '+label(x.trigger)
-  b.draggable=!x.problem&&!x.skip&&x.at>S.stamp&&(!x.state||x.state==='waiting')
+  b.draggable=!x.problem&&!x.skip&&canAdjust(x)
   b.ondragstart=e=>{drag=x;e.dataTransfer.setData('text/plain',x.id)}
   b.ondragend=()=>drag=null
   return b
@@ -772,13 +812,14 @@ async function schedule(p){
 let legacy
 export function render(tools,state,old){
  u=tools;S=state;legacy=old
+ owners=new Map(S.versions.map(t=>[key(t),t]))
  u.root.replaceChildren()
  const main=div(u.root,'aut'),h=div(main,'head')
  opts(h,[['tasks','任务管理'],['schedule','调度管理'],['runs','运行管理'],['templates','模板管理']],tab,k=>jump(k))
  const healthy=S.health.stamp&&S.stamp-S.health.stamp<=S.config.tick_seconds*3
  el(h,'small',healthy?'最近巡检 '+fmt(S.health.stamp):'尚未确认调度服务正常，请核对服务状态',healthy?'':'error')
  const stats=div(main,'stats')
- for(const [name,count,k,f] of [['启用任务',S.tasks.filter(x=>x.status==='active').length,'tasks'],['执行与等待',S.jobs.filter(x=>live.includes(x.state)).length,'runs','live'],['待处理',S.jobs.filter(x=>attention.includes(x.state)).length,'runs','attention'],['公开模板',S.templates.filter(x=>x.status==='published').length,'templates']]){
+ for(const [name,count,k,f] of [['启用任务',S.tasks.filter(x=>taskState(x)==='active').length,'tasks','active'],['执行与等待',S.jobs.filter(x=>live.includes(x.state)).length,'runs','live'],['待处理',S.jobs.filter(x=>attention.includes(x.state)).length,'runs','attention'],['公开模板',S.templates.filter(x=>x.public).length,'templates']]){
   const b=btn(stats,name,()=>{privateOnly=false;jump(k,f)});el(b,'b',count)
  }
  const p=div(main,'box')

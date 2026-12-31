@@ -213,4 +213,39 @@ class Auto(unittest.TestCase):
         self.assertEqual(res['at'],ts('2027-01-01T10:00'))
         self.assertEqual([x['version'] for x in res['basis']],[1,2])
         
+    def test_schedule_history_filter_before_limit(self):
+        limit=a.CFG['scan_limit']
+        first=a.now()-limit*3
+        other=self.make(name='其他任务')
+        target=self.make(name='目标任务')
+        with co.ledger(self.h) as db:
+            for task,begin in [(other,first),(target,first+limit)]:
+                t=a.pick(db,a.TASK,task)
+                for stamp in reversed(range(begin,begin+limit+1)):
+                    slot=a.slot(t,t['triggers'][0],dict(at=stamp,origin=stamp))
+                    a.move(db,dict(slot,dest=t['dest'],attempts=[],items=[],events=[]),'completed')
+        for count in [17,limit,limit+1]:
+            lo=first+limit
+            result=self.act('plans',task=target['id'],**{'from':lo-1 if count==17 else first,'to':lo+count})
+            with co.ledger(self.h) as db:
+                expected=[r[0] for r in db.execute('SELECT id FROM auto_jobs WHERE task=? AND due>=? AND due<? ORDER BY due,id',
+                                                    (target['id'],first,lo+count))]
+            self.assertEqual(len(expected),count)
+            self.assertEqual([r['id'] for r in result['slots']],expected[:limit])
+            self.assertEqual(result['truncated'],count>limit)
+            self.assertTrue(all(r['task']==target['id'] for r in result['slots']))
+        self.assertEqual(self.act('plans',task=target['id'],**{'from':lo+4,'to':lo+5})['slots'][0]['at'],lo+4)
+
+    def test_history_and_future_share_limit(self):
+        from unittest.mock import patch
+        start=a.now()+3600
+        t=self.make(triggers=[dict(kind='interval',first=start,seconds=60)])
+        b=dict(t,key='0',origin=start+180,at=start-60)
+        self.act('adjust',signature=self.act('preview',**b)['signature'],**b)
+        with patch.dict(a.CFG,scan_limit=3):
+            for end,truncated in [(start+120,False),(start+240,True)]:
+                result=self.act('plans',task=t['id'],**{'from':start-60,'to':end})
+                self.assertEqual([x['at'] for x in result['slots']],[start-60,start,start+60])
+                self.assertEqual(result['truncated'],truncated)
+
 if __name__=='__main__':unittest.main()
