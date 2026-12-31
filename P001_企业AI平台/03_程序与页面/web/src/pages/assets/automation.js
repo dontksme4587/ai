@@ -254,7 +254,9 @@ function editor(type,old=null,reuse=null){
   build=()=>({template:temp.value?ref(templates.find(x=>key(x)===temp.value)):null,triggers:triggers(),start:timestamp(start.value),end:timestamp(end.value),resource:resource.value,...Object.fromEntries(Object.entries(read).map(([k,f])=>[k,f()]))})
   hint(p,'保存为草稿，启用后才会执行。换版会取消旧版本未执行的计划。')
  }else hint(p,'发布为公开模板。只保留可共享的参数，已有引用继续使用原版本。')
- btn(div(d.foot),task?'保存草稿':'确认发布',()=>commit(d,type,{...(old?ref(old):{}),name:name.value,separate:separate.checked,...readTarget(),...build()},title),'primary')
+ const saveLabel=task?(old?'保存为新版本':'保存草稿'):'确认发布'
+ if(task&&old)hint(p,'当前版本 v'+old.version+'。保存后将生成新版本，原版本保留为历史版本。已启用任务需先暂停，有运行中的任务时不能换版。保存新版本后需要重新启用。','edit-notice')
+ btn(div(d.foot),saveLabel,()=>commit(d,type,{...(old?ref(old):{}),name:name.value,separate:separate.checked,...readTarget(),...build()},title),'primary')
 }
 
 function jump(k,filter='',id=''){
@@ -318,23 +320,28 @@ function createWizard(){
  }
  showStep()
 }
+const triggerSummary=t=>t.triggers.map(x=>{
+ const base=label(x.kind)
+ if(x.kind==='manual')return '手动触发'
+ if(x.kind==='event'||x.kind==='condition')return base+(x.event?' · '+x.event:'')
+ return base+(x.at?' · '+fmt(x.at):x.first?' · '+fmt(x.first):'')
+}).join(' / ')
+const taskSummary=t=>t.dest?.name||t.dest?.kind||'未指定执行目标'
 function taskPage(p){
  const r=div(p,'head');el(r,'h2','任务管理')
  const q=field(r,'搜索任务',query)
+ const status=select(r,'任务状态',[['','全部'],['draft','草稿'],['active','已启用'],['paused','已暂停']],runFilter||'')
  btn(r,'新建任务',()=>createWizard(),'primary')
  const list=div(p,'deck')
  function show(){
   list.replaceChildren()
-  for(const t of S.tasks.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase()))){
+  const rows=S.tasks.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())&&(!status.value||x.status===status.value))
+  for(const t of rows){
    const c=card(list,t.name,t.status)
-   hint(c,'v'+t.version+' · '+label(t.dest.kind)+' · '+t.dest.name)
-   hint(c,t.triggers.map(x=>label(x.kind)+(x.enabled===false?'（关）':'')).join(' / ')+' · '+label(t.policy)+' · '+label(t.priority)+'优先级')
-   const last=S.jobs.find(j=>j.task===t.id)
-   for(const feed of S.feeds?.filter(f=>f.task===t.id&&f.version===t.version)||[]){
-    hint(c,'事件源 · '+fmt(feed.stamp)+' · '+(feed.error||'最近处理 '+feed.count+' 条')+' · '+label(feed.status))
-   }
-   if(t.resource)hint(c,'互斥资源 · '+t.resource)
-   if(last)hint(c,'最近 · '+fmt(last.updated)+' '+label(last.state))
+   hint(c,'任务目标 · '+taskSummary(t))
+   hint(c,'执行安排 · '+triggerSummary(t))
+   const last=S.jobs.filter(j=>j.task===t.id&&j.version===t.version).sort((a,b)=>(b.updated||0)-(a.updated||0))[0]
+   hint(c,last?'最近运行 · '+label(last.state)+' · '+fmt(last.updated):'最近运行 · 尚无运行记录')
    const a=div(c)
    if(t.status==='active'){
     const manual=t.triggers.find(x=>x.kind==='manual'&&x.enabled!==false)
@@ -375,15 +382,20 @@ function taskPage(p){
    btn(a,'排期',()=>jump('schedule','',t.id));btn(a,'运行记录',()=>jump('runs','',t.id))
    btn(a,'详情',()=>{
     const d=dialog(t.name,true)
-    hint(d.body,'任务编号 '+t.id+' · 版本 '+t.version)
-    for(const x of S.versions.filter(x=>x.id===t.id))detail(d.body,'v'+x.version+' · '+label(x.status),x)
-    detail(d.body,'操作审计',S.audit.filter(x=>x.object===t.id||x.result.id===t.id))
+    tag(d.body,label(t.status));hint(d.body,'版本 v'+t.version+' · '+taskSummary(t))
+    detail(d.body,'任务摘要',{name:t.name,status:label(t.status),version:t.version,target:taskSummary(t)}).open=true
+    detail(d.body,'执行目标',{target:t.dest,template:t.template||null,capability_refs:t.capability_refs||[]})
+    detail(d.body,'触发规则',triggerSummary(t))
+    const recent=last||null;detail(d.body,'最近运行',recent?{at:recent.updated,state:label(recent.state),note:recent.note||''}:'尚无运行记录')
+    detail(d.body,'版本历史',S.versions.filter(x=>x.id===t.id))
+    const tech=detail(d.body,'技术配置',{inputs:t.inputs,route:t.route,policy:t.policy,priority:t.priority,resource:t.resource||'',timeout:t.timeout,parallel:t.parallel,attempts:t.attempts});tech.open=false
+    detail(d.body,'操作审计',S.audit.filter(x=>x.object===t.id||x.result?.id===t.id))
     if(t.triggers.some(x=>['condition','event','api'].includes(x.kind)))hint(d.body,S.external?'触发地址 /api/automation/trigger · 使用 Bearer 认证':'未开启外部触发，请配置服务端 P001_AUTOMATION_TOKEN。')
    })
   }
-  if(!list.children.length)hint(list,'暂无匹配任务。可新建独立动作，也可选择已启用的流程。')
+  if(!rows.length)hint(list,q.value?'没有匹配当前搜索的任务。':'当前筛选条件下没有任务。')
  }
- q.oninput=()=>{query=q.value;show()};show()
+ q.oninput=()=>{query=q.value;show()};status.onchange=()=>{runFilter=status.value;show()};show()
  if(!u.data.cap_flows.length&&!u.data.tasks.length&&!u.data.cap_tasks.length)return
  const holder=el(u.root,'details')
  el(holder,'summary','既有流程任务与能力任务')
