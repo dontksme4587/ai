@@ -211,7 +211,7 @@ def read_period(h,j,t,b):
     stamp=j['origin']
     args=dict(b,standard_id=d['id'],standard_version=d['version'],instance_id=d['instance_id'],
               inputs=dict(t['inputs'],as_of=stamp),params={},expected=d['expected'])
-    out=cc.invoke(h,args,dict(id=t['id'],version=t['version'],owner_kind='automated',capability_refs=t['capability_refs']))['output']
+    out=cc.invoke(h,args,dict(id=t['id'],version=t['version'],owner_kind='automated',capability_refs=t['capability_refs']),fixed=True,resource=t.get('resource',''))['output']
     require(out.get('as_of')==stamp and cc.SAFE.fullmatch(out.get('evidence','')),'原期次与来源依据不符，未采用当前值。','PERIOD_MISMATCH')
     return dict(as_of=stamp,evidence=out['evidence'],digest=fingerprint(out))
 
@@ -240,7 +240,7 @@ def poll(h):
                        cursor=last.get('cursor',''),count=0,trace_id=a.uid())
             try:
                 args=tr['feed_pin']
-                result=cc.invoke(h,dict(args,confirmed=True,inputs=dict(cursor=state['cursor']),operation_id=a.uid(),trace_id=state['trace_id']))['output']
+                result=cc.invoke(h,dict(args,confirmed=True,inputs=dict(cursor=state['cursor']),operation_id=a.uid(),trace_id=state['trace_id']),fixed=True)['output']
                 nxt=result['cursor']
                 require((not nxt or cc.SAFE.fullmatch(nxt)) and (not result['events'] or nxt and nxt!=state['cursor']),'事件游标无效。')
                 for e in result['events']:

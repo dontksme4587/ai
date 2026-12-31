@@ -94,7 +94,7 @@ def verify(directory,origin):
     assert job['status']=='passed' and job['progress']['passed']==6,job
     run('capability.publish',id=cid,confirmed=True)
     args=dict(standard_id=cid,standard_version=1,instance_id='local')
-    selected=run('route.preview',**args)
+    selected=run('route.preview',**args,operation_id='catalog_read',trace_id='read_trace')
     result=run('invoke',**args,expected=selected,operation_id='catalog_read',trace_id='read_trace',confirmed=True)
     catalog=fetch_methods.catalog(directory)
     assert result['output']=={k:catalog[k] for k in cc.CATALOG['outputs']}

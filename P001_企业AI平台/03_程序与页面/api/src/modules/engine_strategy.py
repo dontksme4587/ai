@@ -64,8 +64,17 @@ def _write_capability(h, ref):
     with closing(cc.connect(h)) as db:
         c=cc.cap(db,ref['id'],ref['version'])
         require(c['state']=='published' and c['external_write'],'写入能力未准入或已停用。','WRITE_NOT_ADMITTED',403)
-        require(any(x['id']==ref['instance_id'] and x['capability_id']==ref['id'] and x['version']==ref['version'] for x in cc.records(db,'binding')),'写入能力没有实例绑定。','WRITE_NOT_ADMITTED',403)
-    return dict(id=ref['id'],version=ref['version'],instance_id=ref['instance_id'])
+        iid=cc.ident(ref,'instance_id')
+        binding=cc.get(db,'binding',cc.key(c['id'],cc.version(ref),iid))
+        require(binding and (binding['id'],binding['version'],binding['instance_id'])==(c['id'],c['version'],iid)
+                and ref.get('auth_id','')==binding['auth_id'],'实例或认证绑定不匹配。','WRITE_NOT_ADMITTED',403)
+        inst,_,auth=cc.available(db,c,iid)
+        import automation_io
+        policy=automation_io.rule(c,inst,auth)
+        require(ref.get('scope',policy['scope'])==policy['scope'] and ref.get('auth_version',auth.get('revision'))==auth.get('revision'),
+                '写入范围或认证版本不符。','WRITE_NOT_ADMITTED',403)
+    return dict(id=c['id'],version=c['version'],instance_id=iid,auth_id=binding['auth_id'],
+                auth_version=auth.get('revision'),scope=policy['scope'])
 
 def gate(h,b):
     require(b.get('mode')=='formal','临时分析和共建结果禁止自动回填。','WRITE_BLOCKED',403)
@@ -103,6 +112,7 @@ def adopt(h,db,b):
     if action=='commit':
         require(r['status']=='prepared','采纳记录不是可提交状态。','ADOPTION_CONFLICT',409)
         if r['body'].get('decisionVersion')!=r['body'].get('strategyVersion'):raise ApiError(409,'VERSION_CONFLICT','策略与决策结果版本不一致，停止回填。')
+        gate(h,r['body'])
         r['status']='approved_pending_task';r['audit'].append(dict(action='commit',operationId=operation,at=now));r['result']={'writeStatus':'awaiting_automation_task','cannotClaimSourceWrite':True}
     elif action=='revoke':
         require(r['status'] in ('prepared','approved_pending_task'),'当前状态不可撤销。','ADOPTION_CONFLICT',409)

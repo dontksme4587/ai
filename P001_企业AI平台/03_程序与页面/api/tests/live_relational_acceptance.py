@@ -28,9 +28,10 @@ def run(h):
     act('capability.publish',**fields,confirmed=True)
     act('route.create',id='rel_'+uid()[:8],standard_id=cid,capability_id=cid,capability_version=1,instance_id='platform',conditions={})
     def call(value):
-        preview=cc.route_preview(h,dict(standard_id=cid,params={}))
+        op,trace=uid(),uid()
+        preview=cc.route_preview(h,dict(standard_id=cid,params={},inputs=dict(source=value),operation_id=op,trace_id=trace))
         return act('invoke',expected=preview,standard_id=cid,params={},inputs=dict(source=value),
-                   operation_id=uid(),trace_id=uid(),confirmed=True)['output']['rows']
+                   operation_id=op,trace_id=trace,confirmed=True)['output']['rows']
     rows=call(source)
     require(sorted(x['name'] for x in rows)==expected,'与独立目录不符')
     print('PASS approved projection, actual metadata rows',len(rows))

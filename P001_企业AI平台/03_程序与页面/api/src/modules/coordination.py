@@ -715,7 +715,7 @@ def start_clock(h):
     threading.Thread(target=loop,daemon=True,name='coordination-clock').start()
 
 
-def capability_flow(h,b):
+def capability_flow(h,b,*,fixed=False,resource=''):
     """Explicit version-pinned read step owned by orchestration."""
     cc=capability_center
     cc.init(h)
@@ -730,7 +730,7 @@ def capability_flow(h,b):
             ref=flow['capability_refs'][0]
         return cc.invoke(h,dict(operation_id=token(b,'operation_id'),trace_id=token(b,'trace_id'),
             standard_id=ref['capability_id'],standard_version=ref['capability_version'],instance_id=ref['instance_id'],
-            params=b.get('params',{}),inputs=b.get('inputs',{}),confirmed=b.get('confirmed'),expected=b.get('expected')),flow)
+            params=b.get('params',{}),inputs=b.get('inputs',{}),confirmed=b.get('confirmed'),expected=b.get('expected')),flow,fixed=fixed,resource=resource)
     with ledger(h) as db:
         rows=resources(db,kind)
         if action=='task':

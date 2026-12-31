@@ -477,11 +477,11 @@ def perform(h,j,t):
                     state,items=inspect_catalog(h,t,j)
                 elif d['kind']=='cap_flow':
                     co.capability_flow(h,dict(b,action='run',kind='cap_flow',id=d['id'],version=d['version'],
-                                              params=t['route'],inputs=t['inputs'],expected=d['expected']))
+                                              params=t['route'],inputs=t['inputs'],expected=d['expected']),fixed=True,resource=t.get('resource',''))
                     state='accepted'
                 elif d['kind']=='capability':
                     cc.invoke(h,dict(b,standard_id=d['id'],standard_version=d['version'],params=t['route'],inputs=t['inputs'],
-                                     instance_id=d.get('instance_id'),expected=d['expected']),None if t.get('test') else dict(id=t['id'],version=t['version'],owner_kind='action_flow' if j.get('node') else TASK,capability_refs=t['capability_refs']))
+                                     instance_id=d.get('instance_id'),expected=d['expected']),None if t.get('test') else dict(id=t['id'],version=t['version'],owner_kind='action_flow' if j.get('node') else TASK,capability_refs=t['capability_refs']),fixed=True,resource=t.get('resource',''))
                     state='completed'
                 else:
                     co.post(h,'/api/flows/trials',dict(b,flow_id=d['id'],version=d['version']),scheduled=True)

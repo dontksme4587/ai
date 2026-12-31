@@ -41,7 +41,7 @@ class Center(unittest.TestCase):
         self.run_action('route.create',id='first',standard_id=c['id'],capability_id=c['id'],capability_version=1,instance_id='platform',conditions={'region':'east'})
         self.run_action('route.create',id='rest',standard_id=c['id'],capability_id=c['id'],capability_version=1,instance_id='platform',conditions={})
         def preview(region):
-            return cc.route_preview(self.h,dict(standard_id=c['id'],params=dict(region=region)))
+            return cc.route_preview(self.h,dict(standard_id=c['id'],params=dict(region=region),operation_id='op1',trace_id='trace1'))
         self.assertEqual(preview('east')['route']['id'],'first')
         self.assertEqual(preview('west')['route']['id'],'rest')
         old_choice=preview('east')
@@ -65,7 +65,7 @@ class Center(unittest.TestCase):
         d=co.capability_flow(self.h,dict(action='derive',name='读取方式',capability_id=c['id'],version=1,instance_id='platform'))
         for action in ('validate','publish','enable'):
             co.capability_flow(self.h,dict(action=action,id=d['id'],version=1))
-        self.assertEqual(co.capability_flow(self.h,dict(action='run',id=d['id'],version=1,expected=cc.route_preview(self.h,dict(standard_id=c['id'],instance_id='platform')),operation_id='fop',trace_id='ft',confirmed=True))['output']['revision'],0)
+        self.assertEqual(co.capability_flow(self.h,dict(action='run',id=d['id'],version=1,expected=cc.route_preview(self.h,dict(standard_id=c['id'],instance_id='platform',operation_id='fop',trace_id='ft',owner=dict(kind='cap_flow',id=d['id'],version=1))),operation_id='fop',trace_id='ft',confirmed=True))['output']['revision'],0)
         self.run_action('capability.disable',**fields,confirmed=True)
         self.reject('binding.create',**bind)
         self.assertEqual(preview('east')['code'],'TARGET_UNAVAILABLE')
@@ -92,7 +92,7 @@ class Center(unittest.TestCase):
             co.capability_flow(self.h,dict(action=cmd,id=d['id'],version=1,params=b['params']))
         self.assertEqual(cc.route_preview(self.h,dict(standard_id='methods'))['code'],'NO_MATCH')
         self.run_action('capability.disable',id='first',version=1,confirmed=True)
-        route=cc.route_preview(self.h,b)
+        route=cc.route_preview(self.h,dict(b,operation_id='op',trace_id='trace'))
         self.assertEqual(route['status'],'fallback')
         self.run_action('invoke',**b,expected=route,confirmed=True,trace_id='trace',operation_id='op')
         hist=cc.snapshot(self.h)['calls'][0]
@@ -137,7 +137,7 @@ class Center(unittest.TestCase):
         t=co.capability_flow(self.h,dict(action='task',name='目录核对',id=d['id'],version=1))
         for cmd in ('validate','publish','enable'):
             co.capability_flow(self.h,dict(action=cmd,id=t['id'],version=1,kind='cap_task'))
-        exp=cc.route_preview(self.h,dict(standard_id='inline',standard_version=1))
+        exp=cc.route_preview(self.h,dict(standard_id='inline',standard_version=1,operation_id='task_op',trace_id='task_trace',owner=dict(kind='cap_task',id=t['id'],version=1)))
         receipt=co.capability_flow(self.h,dict(action='run',kind='cap_task',id=t['id'],version=1,
                   operation_id='task_op',trace_id='task_trace',expected=exp,confirmed=True))
         self.assertEqual(receipt['trace_id'],'task_trace')

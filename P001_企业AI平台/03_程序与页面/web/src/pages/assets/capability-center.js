@@ -112,15 +112,19 @@ function register(u,p,old){
 function importer(u,p){
  u.hint(p,'支持 GET、JSON POST、文档内引用、组合结构和路径参数。POST 须经服务端批准只读用途，普通写入测试限沙箱，正式写入需在自动化任务中单独准入。')
  const file=u.el(p,'input');file.type='file';file.accept='.json'
+ const instance=picker(u,p,'只读 POST 批准范围',[['','不指定实例，POST 按写入处理'],...options(u.center.instances.filter(x=>x.status==='active'&&x.id!=='platform'))])
  const box=u.el(p,'div')
+ file.onchange=instance.onchange=()=>box.replaceChildren()
  u.action(p,'预览 OpenAPI 3',async()=>{
   if(!file.files.length)throw Error('请先选择 JSON 文件。')
   const document=JSON.parse(await file.files[0].text())
-  const result=await u.coordination(api,{action:'openapi.preview',document})
+  const instance_id=instance.value
+  const result=await u.coordination(api,{action:'openapi.preview',document,instance_id})
+  if(instance.value!==instance_id)throw Error('实例已变化，请重新预览')
   box.replaceChildren()
-  const picks=result.items.map(x=>[x.id,toggle(u,box,x.name+' · '+x.description)])
+  const picks=result.items.map(x=>[x.id,toggle(u,box,x.name+' · '+x.description+' · '+(x.adapter==='write'?'写入':'只读'))])
   if(!picks.length)return u.hint(box,'未找到可登记的接口。')
-  manage(u,box,'导入选中接口为草稿','openapi.import',()=>({document,selected:picks.filter(x=>x[1].checked).map(x=>x[0])}))
+  manage(u,box,'导入选中接口为草稿','openapi.import',()=>({document,instance_id,adapters:Object.fromEntries(result.items.map(x=>[x.id,x.adapter])),selected:picks.filter(x=>x[1].checked).map(x=>x[0])}))
  })
 }
 function routeEditor(u,p,c){
@@ -166,9 +170,9 @@ function routeEditor(u,p,c){
   drawer.querySelector('.error').textContent=''
   const token=revision
   let payload
-  try{payload=request()}catch(e){reset('请核对路由条件和参数 · '+e.message);return}
+  try{payload={...request(),operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()}}catch(e){reset('请核对路由条件和参数 · '+e.message);return}
   // 允许新预览替代尚未返回的旧请求，不占用全页操作锁。
-  u.coordination(api,{action:'route.preview',standard_id:c.id,standard_version:c.version,params:payload.params}).then(expected=>{
+  u.coordination(api,{action:'route.preview',...payload}).then(expected=>{
    if(token!==revision||!p.isConnected)return
    result.textContent='第 '+number+' 次预览 · '+name(expected.status)+' · '+targetLabel(expected.target)+(expected.target?.auth_id?' · 认证 '+expected.target.auth_id+' r'+expected.target.auth_version:'')+(expected.reason?' · '+expected.reason:'')
    expand(u,result,'路由与认证详情',expected)
@@ -184,7 +188,7 @@ function routeEditor(u,p,c){
  drawer.addEventListener('input',dirty)
  drawer.addEventListener('change',dirty)
  manage(u,p,'按路由执行','invoke',()=>{
-  if(!confirmedPreview||!yes.checked||json(request())!==json(confirmedPreview.payload))throw Error('请重新预览并确认当前请求')
+  if(!confirmedPreview||!yes.checked||json({...confirmedPreview.payload,...request()})!==json(confirmedPreview.payload))throw Error('请重新预览并确认当前请求')
   const {expected,payload}=confirmedPreview
   reset('本次确认已使用，再次调用请重新预览')
   return {...payload,expected,confirmed:true}
@@ -229,7 +233,7 @@ function details(u,c){
    const refs=result.references||[]
    for(const [label,items] of [['直接引用及绑定',refs.filter(r=>!r.via)],['间接引用',refs.filter(r=>r.via)]]){
     const section=group(u,target,label+' · '+items.length)
-    for(const r of items)hint(section,r.kind+' · '+r.id+' v'+r.version+' · '+name(r.status)+(r.via?' · 经 '+r.via:''))
+    for(const r of items)hint(section,r.kind+' · '+r.id+' v'+r.version+' · '+name(r.status)+(r.via?' · 经 '+r.via:'')+(r.readonly?' · 仅查看':''))
    }
    hint(target,'只列出接口返回范围，未核实引用不能按无影响处理。升级仅面向下列活动版本的首个能力引用，间接引用请到所属模块核对。')
    hint(target,result.previous?'与 v'+result.previous+' 的契约差异 · '+(result.differences.join('、')||'未发现'):'无上一版本可比较')
@@ -406,8 +410,21 @@ function providers(u){
   }
   if(!a)return manage(u,parent,'添加认证','auth.create',()=>({instance_id:x.id,id:id.value,account:user.value,ref:cred.value,scheme:scheme.value}))
   const affected=u.center.bindings.filter(z=>z.auth_id===a.id)
-  expand(u,parent,'影响的能力与引用',affected.map(z=>({...z,flows:u.data.cap_flows.filter(f=>f.capability_refs.some(r=>r.capability_id===z.id&&r.capability_version===z.version)).map(f=>f.name)})))
-  u.hint(parent,'仅列出当前认证绑定及可见流程，其他下游引用未核实。更换默认认证不会替换已有绑定。')
+  const impact=group(u,parent,'影响的能力与引用')
+  impact.ontoggle=async()=>{
+   if(!impact.open)return
+   const detail=u.el(impact,'div','正在核对当前认证的绑定…')
+   impact.querySelectorAll(':scope > div').forEach(n=>{if(n!==detail)n.remove()})
+   try{
+    detail.replaceChildren()
+    for(const z of affected){
+     const result=await u.coordination(api,{action:'impact',capability_id:z.id,version:z.version,instance_id:x.id,auth_id:a.id})
+     expand(u,detail,z.id+' v'+z.version+' · 引用和绑定 '+result.references.length,result.references)
+    }
+    u.hint(detail,'按实例绑定核对，路由间接影响需人工复核，外部引用未核实。')
+   }catch(e){u.hint(detail,'核对未完成 · '+e.message)}
+  }
+  u.hint(parent,'更换默认认证不会替换已有绑定。')
   if(!affected.length)u.hint(parent,'尚无绑定，无法执行轮换复验。')
   for(const z of affected){
    const cap=u.center.capabilities.find(k=>k.id===z.id&&k.version===z.version)
@@ -491,15 +508,20 @@ function providers(u){
 }
 function calls(u){
  const {center,el,panel,input,action,hint}=u
- const p=panel('调用追溯'),q=input(p,'按追踪号、实例或能力筛选')
+ const p=panel('调用追溯'),q=input(p,'按操作号、追踪号、实例或能力筛选')
  const wrap=el(p,'div',null,'ucc-table'),table=el(wrap,'table'),head=el(table,'tr')
  for(const title of ['时间','来源','能力及版本','实际目标','结果','备用切换','详情'])el(head,'th',title)
  const body=el(table,'tbody')
+ const blocked=center.audit.filter(a=>a.action==='invoke.blocked')
+ const log=group(u,p,'调用前阻断 · 仅审计，未生成调用记录')
  const rows=[...center.calls]
  const receipts=u.data.runs.filter(r=>r.events?.some(e=>e.step==='09'&&!rows.some(c=>c.root_trace===r.trace_id&&c.standard_id===e.method)))
  const extra=group(u,p,'未关联调用记录的运行步骤 · 不代表已发出请求')
  q.oninput=()=>{
   body.replaceChildren()
+  log.querySelectorAll('p').forEach(n=>n.remove())
+  for(const a of blocked)if(json(a).includes(q.value.trim()))hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
+  log.hidden=!log.querySelector('p');log.open=!!q.value.trim()&&!log.hidden
   extra.querySelectorAll('details').forEach(n=>n.remove())
   for(const r of receipts)if(json(r).includes(q.value.trim()))expand(u,extra,(r.flow_name||r.kind||'原运行')+' · '+r.trace_id,r)
   extra.hidden=!extra.querySelector('details')
@@ -542,11 +564,6 @@ function calls(u){
   }
   if(!body.children.length)el(el(body,'tr'),'td','暂无匹配的调用')
  };q.oninput()
- const blocked=center.audit.filter(a=>a.action==='invoke.blocked')
- if(blocked.length){
-  const log=group(u,p,'调用前阻断 · 仅审计，未生成调用记录 '+blocked.length+' 条')
-  for(const a of blocked)hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
- }
  const audit=group(u,p,'管理操作与测试记录')
  for(const x of center.audit)hint(audit,stamp(x.stamp)+' · '+x.action+' · '+x.entity_id+' v'+x.version+' · '+x.reason)
  u.runs()
@@ -605,15 +622,22 @@ function renderOwners(u,p,items,kind){
   u.action(c,title,()=>u.save(flowApi,{...args,action:cmd,params:read(params)},'流程状态已更新'))
   if(f.status==='active'){
    const values=u.input(c,'只读参数 JSON'),confirm=toggle(u,c,'确认向绑定目标发送本次参数')
-   let expected
+   let expected,payload,revision=0
    const preview=u.el(c,'pre')
-   values.oninput=params.oninput=()=>{expected=null;preview.textContent='请重新预览';confirm.checked=false}
+   values.oninput=params.oninput=()=>{revision++;expected=null;preview.textContent='请重新预览';confirm.checked=false}
    u.action(c,'预览实际目标',async()=>{
-    expected=await u.coordination(api,{action:'route.preview',standard_id:r.capability_id,standard_version:r.capability_version,instance_id:r.instance_id,params:read(params)})
-    preview.textContent=json(expected);confirm.checked=false
+    values.oninput()
+    const token=revision
+    payload={operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID(),params:read(params),inputs:read(values)}
+    const result=await u.coordination(api,{action:'route.preview',standard_id:r.capability_id,standard_version:r.capability_version,instance_id:r.instance_id,owner:args,...payload})
+    if(token!==revision)return
+    expected=result;preview.textContent=json(expected);confirm.checked=false
    })
    u.action(c,'执行只读节点',async()=>{
-    const result=await u.coordination(flowApi,{...args,action:'run',expected,confirmed:confirm.checked,params:read(params),inputs:read(values)})
+    if(!confirm.checked||!expected?.confirmation)throw Error('请重新预览并确认')
+    const body={...args,...payload,action:'run',expected,confirmed:true}
+    values.oninput()
+    const result=await u.coordination(flowApi,body)
     u.el(c,'pre',json(result))
    })
   }

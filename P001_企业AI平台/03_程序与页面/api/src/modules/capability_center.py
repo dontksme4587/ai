@@ -1,6 +1,7 @@
 """Versioned capability governance. Provider I/O runs outside SQLite transactions."""
 import re
 import hashlib
+import hmac
 import os
 import importlib
 from urllib.parse import urlsplit
@@ -239,45 +240,63 @@ def typed(schema,values,exact=True):
         k in values and isinstance(values[k],TYPES[t]) and (t=='boolean' or type(values[k])!=bool) for k,t in schema.items()),
         '输入或返回字段与契约不符。','CONTRACT_MISMATCH')
 
-def refs(db,cid,v=None):
+def refs(db,cid,v=None,iid=None):
     found=[]
+    affected=set()
     def match(code,rev):
         return code==cid and (v is None or rev==v)
+    def target_ref(x):
+        return match(x.get('method_code',x.get('capability_id')),x.get('capability_version',1)) and (
+            not iid or x.get('instance_id')==iid)
+    for r in routes(db):
+        if any(target_ref(t) for t in (r,r.get('backup')) if t):
+            affected.add((r['standard_id'],r['standard_version']))
+        elif iid or not match(r['standard_id'],r['standard_version']):
+            continue
+        found.append(dict(kind='route',id=r['id'],version=r['revision'],status=r['state'],readonly=True))
+    for b in records(db,'binding'):
+        if match(b['id'],b['version']) and (not iid or b['instance_id']==iid):
+            found.append(dict(kind='instance',id=b['instance_id'],version=b['version'],status='bound',auth_id=b['auth_id']))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='resources'").fetchone():
         for r in db.execute("SELECT kind,id,version,status,config FROM resources"):
             cfg=json.loads(r['config'])
-            bindings=cfg.get('pin',{}).get('bindings',[])+cfg.get('capability_refs',[])
-            if any(match(x.get('method_code',x.get('capability_id')),x.get('capability_version',1)) for x in bindings):
-                found.append({k:r[k] for k in ('kind','id','version','status')})
-    for r in routes(db):
-        if match(r['capability_id'],r['capability_version']) or match(r['standard_id'],r['standard_version']) or (
-                r.get('backup') and match(r['backup']['capability_id'],r['backup']['capability_version'])):
-            found.append(dict(kind='route',id=r['id'],version=r['revision'],status=r['state']))
-    for b in records(db,'binding'):
-        if match(b['id'],b['version']):
-            found.append(dict(kind='instance',id=b['instance_id'],version=b['version'],status='bound'))
-    affected={(r['standard_id'],r['standard_version']) for r in routes(db)
-              if any(match(t['capability_id'],t['capability_version']) for t in [r,r.get('backup')] if t)}
-    if affected and db.execute("SELECT 1 FROM sqlite_master WHERE name='resources'").fetchone():
-        for r in db.execute("SELECT * FROM resources WHERE kind IN ('cap_flow','cap_task')"):
-            item=json.loads(r['config'])['capability_refs'][0]
-            if not item['instance_id'] and (item['capability_id'],item['capability_version']) in affected and not match(item['capability_id'],item['capability_version']):
-                found.append(dict(kind=r['kind'],id=r['id'],version=r['version'],status=r['status'],via=item['capability_id']))
+            links=cfg.get('pin',{}).get('bindings',[])+cfg.get('capability_refs',[])
+            spec=cfg.get('target') or {}
+            if isinstance(spec,dict) and spec.get('kind')=='capability' and 'id' in spec and 'version' in spec:
+                links.append(dict(capability_id=spec['id'],capability_version=spec['version'],instance_id=spec.get('instance_id')))
+            row={k:r[k] for k in ('kind','id','version','status')}
+            if any(target_ref(x) for x in links):
+                primary=(cfg.get('capability_refs') or [{}])[0]
+                row['readonly']=r['kind'] not in ('cap_flow','cap_task','strategy') or r['status']!='active' or not target_ref(primary)
+                found.append(row)
+            else:
+                for item in links:
+                    if not item.get('instance_id') and (item.get('capability_id'),item.get('capability_version')) in affected:
+                        found.append(dict(row,via=item['capability_id'],readonly=True))
+                        break
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='strategy_adoptions'").fetchone():
+        for r in db.execute("SELECT adoption_id,strategy_version,status,body FROM strategy_adoptions WHERE status!='failed'"):
+            ref=json.loads(r['body']).get('writeCapability') or {}
+            if match(ref.get('id'),ref.get('version')) and (not iid or ref.get('instance_id')==iid):
+                found.append(dict(kind='strategy_adoption',id=r['adoption_id'],version=r['strategy_version'],
+                                  status=r['status'],instance_id=ref.get('instance_id'),readonly=True))
     return found
 
-def impact(h,cid,v=None):
+def impact(h,cid,v=None,iid=None,aid=None):
     init(h)
     with closing(connect(h)) as db:
-        found=refs(db,cid,v)
+        if aid is not None:
+            require(iid and v and get(db,'binding',key(cid,v,iid)).get('auth_id')==aid,'认证绑定已变化，请刷新。')
+        found=refs(db,cid,v,iid)
         rows=[_row_cap(r) for r in db.execute('SELECT * FROM cc_capabilities WHERE id=? ORDER BY version DESC',(cid,))]
         target=next((r for r in rows if v is None or r['version']==v),None)
         require(target,'能力版本不存在。')
         prior=next((r for r in rows if r['version']<target['version']),None)
         diff=[k for k,x in signature(target).items() if prior and signature(prior)[k]!=x]
         return dict(capability_id=cid,references=found,differences=diff,
-                    previous=prior and prior['version'],previous_refs=refs(db,cid,prior['version']) if prior else [],
+                    previous=prior and prior['version'],previous_refs=refs(db,cid,prior['version'],iid) if prior else [],
                     deletable=not found and target['state']=='draft' and target['registration']!='builtin',
-                    coverage='本机编排资源、路由及实例绑定，外部引用未核实')
+                    coverage='本机资源引用、自动化任务及模板、策略采纳、路由和实例绑定。间接引用为可能影响，外部系统和未登记引用未核实')
 
 def routes(db):
     result=[]
@@ -292,7 +311,7 @@ def prevent_replay(db,cid,v,iid):
     require(not waiting,'实例测试尚未核实。','REVIEW_REQUIRED',409)
     for row in db.execute("SELECT payload FROM cc_config WHERE kind='call' AND json_extract(payload,'$.status') IN ('running','unknown')"):
         x=json.loads(row[0])
-        if x['status'] in ('running','unknown') and any((a['capability_id'],a['capability_version'],a['instance_id'])==(cid,v,iid) for a in x['attempts']):
+        if x['status'] in ('running','unknown') and any((a['capability_id'],a['capability_version'],a['instance_id'])==(cid,v,iid) for a in x['attempts'] if a.get('status')!='blocked'):
             raise ApiError(409,'REVIEW_REQUIRED','实例调用未核实，请先核对原回执。')
 
 def available(db,c,iid,testing=False):
@@ -307,6 +326,8 @@ def available(db,c,iid,testing=False):
     if b['auth_id']:
         require(auth and auth['instance_id']==iid and auth['enabled'],'认证已失效。','AUTH_DISABLED',409)
     if c['adapter']=='relational':capability_relational.resolve(POLICY,c['contract'])
+    if c['adapter']=='https' and c['contract'].get('method')=='POST' and '{' not in c['contract']['path']:
+        require(approved_read(inst['endpoint_ref'],c['contract']['path']),'只读 POST 未批准或已撤销。','ORIGIN_DENIED',403)
     if not testing:
         record=db.execute("SELECT * FROM cc_tests WHERE id=? AND capability_id=? AND capability_version=? AND instance_id=? AND status='passed' AND expires>?",
                           (b.get('test_id'),c['id'],c['version'],iid,_now())).fetchone()
@@ -317,7 +338,7 @@ def available(db,c,iid,testing=False):
             import automation_io
             from capability_openapi import fingerprint
             require(proof.get('write_policy')==fingerprint(automation_io.rule(c,inst,auth)),'写入批准已变化，须重新复验。')
-        require(inst['health']=='healthy'  and b.get('expires',0)>_now() and b.get('health')=='healthy'
+        require(inst['health'] in ('healthy','degraded') and b.get('expires',0)>_now() and b.get('health')=='healthy'
                 and (not auth or auth.get('health')=='healthy'),'连接、认证或测试证据待复验。','TARGET_UNAVAILABLE',409)
     return inst,b,auth
 
@@ -354,10 +375,42 @@ def resolve(db,body):
             except ApiError: pass
         return dict(base,status='unavailable',code='TARGET_UNAVAILABLE',reason=error.code)
 
+_PREVIEW_KEY=os.urandom(32)
+
+def confirmation(db,body,choice,owner,until):
+    # Operation and trace uniqueness are enforced when reserving the call in txn().
+    targets=[]
+    for slot in ('target','standby'):
+        t=choice.get(slot)
+        if not t: continue
+        cid,v,iid=t['capability_id'],t['capability_version'],t['instance_id']
+        binding=get(db,'binding',key(cid,v,iid))
+        instance=one(db,'SELECT endpoint_ref,environment FROM cc_instances WHERE id=?',iid)
+        targets.append([cap(db,cid,v)['contract'],binding.get('test_id'),dict(instance)])
+    payload=[ident(body,'operation_id'),ident(body,'trace_id'),owner,until,choice,targets,
+             body.get('instance_id') or None,body.get('params',{}),body.get('inputs',{})]
+    return hmac.digest(_PREVIEW_KEY,_json(payload).encode(),'sha256').hex()
+
 def route_preview(h,body):
     init(h)
     with closing(connect(h)) as db:
-        return resolve(db,body)
+        db.execute('BEGIN')
+        choice=resolve(db,body)
+        if choice['code']!='OK' or not body.get('operation_id'): return choice
+        clean(body)
+        until=_now()+300
+        return dict(choice,expires_at=until,confirmation=confirmation(db,body,choice,body.get('owner'),until))
+
+def verify_preview(db,b,selection,flow):
+    expected=b.get('expected')
+    require(isinstance(expected,dict),'请先预览。','STALE_TARGET',409)
+    choice=dict(expected)
+    proof=choice.pop('confirmation',None)
+    until=choice.pop('expires_at',None)
+    owner=dict(kind=flow.get('owner_kind','cap_flow'),id=flow['id'],version=flow['version']) if flow else None
+    require(choice==selection and type(until) is int and until>_now() and isinstance(proof,str)
+            and proof.isascii() and hmac.compare_digest(proof,confirmation(db,b,selection,owner,until)),
+            '预览过期或请求内容、目标已变化，请重新预览。','STALE_TARGET',409)
 
 def check_directory(directory,ids):
     from types import SimpleNamespace
@@ -398,9 +451,20 @@ def register(db,b,origin='manual'):
                 _json(c),adapter,int(adapter=='write'),origin,now,now))
     return dict(id=cid,version=v,state='draft')
 
-def openapi_items(b):
+def approved_read(origin,path):
+    return origin in POLICY['approved_origins'] and origin+path in POLICY.get('read_post_urls',[])
+
+def classify(item,origin):
+    if origin and item['adapter']=='write' and approved_read(origin,item['contract']['path']):
+        return dict(item,adapter='https')
+    return item
+
+def openapi_items(b,db=None):
     import capability_openapi
-    return capability_openapi.parse(b.get('document'))
+    origin=None
+    if db and b.get('instance_id'):
+        origin=one(db,"SELECT endpoint_ref FROM cc_instances WHERE id=? AND status='active'",ident(b,'instance_id'))['endpoint_ref']
+    return [classify(item,origin) for item in capability_openapi.parse(b.get('document'))]
 
 
 def discovery(h,action,b):
@@ -428,8 +492,7 @@ def discovery(h,action,b):
             if latest:
                 require(latest['registration']=='discovery' and latest['state']!='draft','请先处理同编号草稿或冲突。')
             origin=one(db,"SELECT endpoint_ref FROM cc_instances WHERE id=? AND status='active'",x['instance_id'])['endpoint_ref']
-            if item['adapter']=='write' and origin+item['contract']['path'] in POLICY.get('read_post_urls',[]):
-                item=dict(item,adapter='https')
+            item=classify(item,origin)
             result=register(db,dict(item,previous=latest['version'] if latest else None),'discovery')
             x.update(status='accepted',version=result['version'])
             put(db,'discovery',uid,x)
@@ -566,6 +629,8 @@ def bind(db,c,b):
     require(c['adapter'] in ('catalog','relational','https','write') and (iid=='platform')==(c['adapter'] in ('catalog','relational')),'执行器与实例不匹配。')
     if c['registration']=='discovery':
         require(get(db,'discovery_origin',key(c['id'],c['version'],'')).get('instance_id')==iid,'请选择接口发现时的原实例。')
+    if c['registration']=='openapi' and c['adapter']=='https' and c['contract'].get('method')=='POST':
+        require(get(db,'openapi_origin',key(c['id'],c['version'],'')).get('instance_id')==iid,'只读 POST 须绑定导入时核对的实例。')
     aid=b.get('auth_id') or get(db,'default',iid).get('id','')
     if aid:
         auth=get(db,'auth',aid)
@@ -718,7 +783,9 @@ def https_json(inst,method,path,headers,body=None,progress=None):
     import http.client
     origin=urlsplit(inst['endpoint_ref'])
     with closing(http.client.HTTPSConnection(origin.hostname,origin.port,timeout=POLICY['http_timeout'])) as conn:
-        conn.connect()
+        try: conn.connect()
+        except ConnectionRefusedError: raise
+        except OSError as exc: raise ApiError(502,'CONNECT_FAILED','无法建立安全连接。') from exc
         if progress: progress('access')
         conn.request(method,path,body,headers)
         with conn.getresponse() as res:
@@ -750,7 +817,7 @@ def execute_adapter(h,c,inst,auth,values,progress=None):
         require(method in ('GET','POST'),'只支持 GET 或批准的只读 POST。')
         path,query,data=request_parts(contract,values,method)
         if method=='POST':
-            require(inst['endpoint_ref']+path in POLICY.get('read_post_urls',[]),'未批准此只读 POST 地址。','ORIGIN_DENIED',403)
+            require(approved_read(inst['endpoint_ref'],path),'未批准此只读 POST 地址。','ORIGIN_DENIED',403)
         if progress: progress('credential')
         headers=credential(auth)
         payload=None
@@ -774,7 +841,7 @@ def health(db,iid,binding,auth,code,refresh=False):
         put(db,'binding',key(binding['id'],binding['version'],iid),binding)
         return
     failed=code!='OK'
-    technical=code.startswith(('CONNECT','HTTP_'))
+    technical=code.startswith('CONNECT_')
     is_auth=code.startswith('AUTH_')
     if is_auth and auth:
         auth['health']='unhealthy'
@@ -782,13 +849,22 @@ def health(db,iid,binding,auth,code,refresh=False):
     if not failed and auth:
         auth['health']='healthy'
         put(db,'auth',auth['id'],auth)
-    if technical or not failed:
+    # A received HTTP response breaks a connection failure streak, but does
+    # not by itself reopen a tripped circuit. Only a successful check can.
+    responded=code.startswith('HTTP_') or code=='AUTH_FAILED'
+    if technical or not failed or responded:
         stat=get(db,'health',iid)
         n=stat.get('failures',0)+1 if technical else 0
         state='unhealthy' if n>=config['failure_limit'] else 'degraded' if n else 'healthy'
+        if responded and stat.get('state')=='unhealthy': state='unhealthy'
         if stat.get('state')!=state: _audit(db,'health.'+state,'instance',iid,1,code)
         put(db,'health',iid,dict(failures=n,state=state,checked=now))
         db.execute('UPDATE cc_instances SET health=? WHERE id=?',(state,iid))
+    if technical and not refresh:
+        # A connection refusal never reached the interface. Keep its existing proof until expiry.
+        binding.update(checked=now,reason=code)
+        put(db,'binding',key(binding['id'],binding['version'],iid),binding)
+        return
     binding.update(health='unhealthy' if failed else 'healthy',checked=now,reason=code)
     if failed: binding['expires']=0
     elif refresh: binding['expires']=now+POLICY['evidence_seconds']
@@ -922,24 +998,32 @@ def rotate(h,b):
         if failure:
             _audit(db,'auth.rotation_failed','auth',aid,old['revision'],failure)
         else:
-            _audit(db,'auth.rotate','auth',aid,new['revision'],'账号变更' if old['account']!=new['account'] else '凭据轮换')
+            change='账号变更' if old['account']!=new['account'] else '凭据轮换'
+            _audit(db,'auth.rotate','auth',aid,new['revision'],change+' r'+str(old['revision'])+' → r'+str(new['revision']))
+            for x in bindings:
+                _audit(db,'auth.binding','capability',x['id'],x['version'],x['instance_id']+' '+aid+' r'+str(new['revision']))
     if failure:
         msg='结果未知，请核实回执。' if failure=='UNKNOWN' else '复验未通过。'
         raise ApiError(409,'ROTATION_FAILED','原配置未切换。'+msg+'（'+failure+'）')
     return dict(id=aid,version=new['revision'])
 
-def invoke(h,b,flow=None):
+def invoke(h,b,flow=None,*,fixed=False,resource=""):
     try:
-        return _invoke(h,b,flow)
+        return _invoke(h,b,flow,fixed,resource)
     except ApiError as exc:
-        if exc.code!='REPLAY' and isinstance(b.get('operation_id'),str) and SAFE.fullmatch(b['operation_id']):
+        if exc.code!='REPLAY':
+            def safe_id(k):
+                value=b.get(k)
+                return value if isinstance(value,str) and SAFE.fullmatch(value) else '-'
+            op=safe_id('operation_id')
             with txn(h) as db:
-                if not get(db,'call',b['operation_id']):
-                    _audit(db,'invoke.blocked','capability',ident(b,'standard_id'),version(b,'standard_version'),
-                           ident(b,'trace_id')+' '+exc.code)
+                if not get(db,'call',op):
+                    rev=b.get('standard_version',1)
+                    _audit(db,'invoke.blocked','capability',safe_id('standard_id'),rev if type(rev) is int and 0<rev<=2147483647 else 0,
+                           safe_id('trace_id')+' '+exc.code+' op='+op)
         raise
 
-def _invoke(h,b,flow=None):
+def _invoke(h,b,flow,fixed,resource):
     clean(b)
     op,trace=ident(b,'operation_id'),ident(b,'trace_id')
     require(b.get('confirmed') is True,'请确认本次只读调用。')
@@ -950,11 +1034,16 @@ def _invoke(h,b,flow=None):
             require(live['status']=='active' and json.loads(live['config'])['capability_refs']==flow['capability_refs'],'引用或流程状态已更改，请重新确认。')
         require(not cap(db,ident(b,'standard_id'),version(b,'standard_version'))['external_write'],'写入必须由自动化任务逐项确认。','WRITE_BLOCKED',403)
         selection=resolve(db,b)
-        require(selection==b.get('expected'),'请预览后确认，路由、目标或认证版本已变化。','STALE_TARGET',409)
+        if fixed:
+            require(selection==b.get('expected'),'固定配置目标已变化，请复验。','STALE_TARGET',409)
         require(selection['code']=='OK','路由未命中或目标不可用。',selection['code'],409)
+        if not fixed:
+            verify_preview(db,b,selection,flow)
         t=selection['target']
         cid,v,iid=t['capability_id'],t['capability_version'],t['instance_id']
-        require(not any(x['status'] in ('running','unknown') and x['standard_id']==selection['standard_id'] for x in records(db,'call')),'原调用未核实。','REVIEW_REQUIRED',409)
+        if resource:
+            require(not any(x['status'] in ('running','unknown') and x.get('resource')==resource for x in records(db,'call')),
+                    '共享资源仍有未核实调用。','REVIEW_REQUIRED',409)
         c=cap(db,cid,v)
         inst,binding,auth=available(db,c,iid)
         values=b.get('inputs',{})
@@ -964,7 +1053,7 @@ def _invoke(h,b,flow=None):
         if selection['status']=='fallback':
             attempts.append(dict(status='blocked',reason=selection['reason'],instance_id=route['instance_id'],capability_id=route['capability_id'],capability_version=route['capability_version']))
         attempts.append(dict(t,status='running'))
-        call=dict(operation_id=op,trace_id=trace,session=SESSION,status='running',stamp=_now(),standard_id=selection['standard_id'],
+        call=dict(operation_id=op,trace_id=trace,resource=resource,session=SESSION,status='running',stamp=_now(),standard_id=selection['standard_id'],
                   standard_version=selection['standard_version'],route_id=route['id'],route_version=route['revision'],
                   attempts=attempts,inputs=list(values),source='Agent 编排' if flow else '能力中心',flow_id=flow and flow['id'],flow_version=flow and flow['version'],contract=signature(c))
         from capability_openapi import fingerprint
@@ -973,7 +1062,8 @@ def _invoke(h,b,flow=None):
         if flow and flow.get('owner_kind')=='cap_task':
             call.update(source='自动化任务',task_id=flow['id'],task_version=flow['version'],
                         flow_id=flow['derived_flow'],flow_version=flow['derived_version'])
-        call['snapshot']=dict(route=route,target=t,source=dict(id=cid,name=c['name'],version=v,adapter=c['adapter']),
+        route_meta={k:value for k,value in route.items() if k!='conditions'}
+        call['snapshot']=dict(route=route_meta,target=t,source=dict(id=cid,name=c['name'],version=v,adapter=c['adapter']),
                               instance=dict(id=iid,name=inst['name'],environment=inst['environment']),
                               input_digest=fingerprint(values),params_digest=fingerprint(b.get('params',{})),
                               captured=_now())
@@ -989,6 +1079,7 @@ def _invoke(h,b,flow=None):
             attempts[-1].update(status='failed',reason=code,ms=int((time.monotonic()-start)*1000))
             if binding==get(db,'binding',key(cid,v,iid)):
                 health(db,iid,binding,auth,code)
+                binding=None
             alt=selection['standby']
             try:
                 current=next((x for x in routes(db) if x['id']==route['id']),None)
@@ -1017,7 +1108,7 @@ def _invoke(h,b,flow=None):
             call['snapshot'].update(output_digest=fingerprint(out),actual_target=dict(attempts[-1]))
             attempts[-1]['output_digest']=call['snapshot']['output_digest']
         put(db,'call',op,call)
-        if binding==get(db,'binding',key(cid,v,iid)) and (not auth or auth==get(db,'auth',auth['id'])):
+        if binding and binding==get(db,'binding',key(cid,v,iid)) and (not auth or auth==get(db,'auth',auth['id'])):
             health(db,iid,binding,auth,code)
         _audit(db,'invoke.'+status,'capability',cid,v,trace)
     require(code=='OK','调用未完成，请按追踪号核查 '+trace,code,409)
@@ -1037,6 +1128,9 @@ def snapshot(h):
             c=_row_cap(r)
             if c['registration']=='discovery':
                 c['origin']=get(db,'discovery_origin',key(c['id'],c['version'],''))
+            elif c['registration']=='openapi' and c['adapter']=='https' and c['contract'].get('method')=='POST':
+                origin=get(db,'openapi_origin',key(c['id'],c['version'],''))
+                if origin: c['origin']=dict(origin,operation=c['id'])
             c['replaced_by']=get(db,'replacement',key(c['id'],c['version'],'')).get('version')
             for x in bindings:
                 if x['id']==c['id'] and x['version']==c['version']:
@@ -1100,12 +1194,13 @@ def _write(h,action,b):
     if action in ('test.start','test.progress','test.cancel'): return test_job(h,action,b)
     if action.startswith('sandbox.'): return sandbox(h,action,b)
     if action=='route.preview': return route_preview(h,b)
-    if action=='impact': return impact(h,ident(b,'capability_id'),b.get('version'))
+    if action=='impact': return impact(h,ident(b,'capability_id'),b.get('version'),b.get('instance_id'),b.get('auth_id'))
     if action=='capability.test': return test_capability(h,b)
     if action.startswith('discovery.'): return discovery(h,action,b)
     if action=='auth.rotate': return rotate(h,b)
     if action=='invoke': return invoke(h,b)
-    if action=='openapi.preview': return dict(items=openapi_items(b))
+    if action=='openapi.preview':
+        with closing(connect(h)) as db: return dict(items=openapi_items(b,db))
     with txn(h) as db:
         op=ident(b,'operation_id') if 'operation_id' in b else uuid.uuid4().hex
         require(not get(db,'op',op),'操作已受理，请刷新。','REPLAY',409)
@@ -1114,7 +1209,13 @@ def _write(h,action,b):
         elif action=='capability.register': out=register(db,b)
         elif action=='openapi.import':
             selected=b['selected']
-            items=[register(db,x,'openapi') for x in openapi_items(b) if x['id'] in selected]
+            items=[]
+            for x in openapi_items(b,db):
+                if x['id'] not in selected: continue
+                require(b.get('adapters',{}).get(x['id'],x['adapter'])==x['adapter'],'批准状态变化，请重新预览。')
+                items.append(register(db,x,'openapi'))
+                if x['adapter']=='https' and x['contract']['method']=='POST':
+                    put(db,'openapi_origin',key(x['id'],1,''),dict(instance_id=b['instance_id']))
             require(items and len(items)==len(selected),'请核对勾选的接口。')
             out=dict(id=op,items=items)
             for x in items: _audit(db,action,'capability',x['id'],1,op)
