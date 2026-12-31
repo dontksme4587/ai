@@ -1478,7 +1478,7 @@ async function sourceTrial(binding=false,preview=false){
   const model=(await resp.json()).models.find(r=>r.model_id===path[15].id&&r.version===path[8])
   if(!model)throw Error('当前路径版本已变化。')
   const {model_id,version,path_id,catalog_revision,bindings}=model
-  const ret=await ModelSamples.view('verify',{pin:{model_id,version,path_id,catalog_revision,bindings},cfg,unit,graph:binding?G:null,operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})
+  const ret=await ModelSamples.view('verify',{pin:{model_id,version,path_id,catalog_revision,bindings},cfg,unit,graph:binding?G:null,confirmed:true,operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})
   if(!ret && owner===M && !binding && $('result7'))$('result7').innerHTML=hint('本次未取得可确认的结果，请重新试算。')
   if(!ret||owner!==M||snapshot!==JSON.stringify([cfg,G,binding?metric[11]:M.verifyUnit]))return
   const text=ret.value+' '+ret.unit+' · 全范围 · '+(cfg.dim||'整体')+' · 输入 '+ret.count+' 行 · '+path[0]+' v'+version+(ret.sources?' · '+ret.sources:'')+' · 追踪号 '+ret.trace
