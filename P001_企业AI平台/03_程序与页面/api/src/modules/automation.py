@@ -1,5 +1,5 @@
 """Durable local scheduler. Never store source records or synthesize downstream success."""
-import hashlib, hmac, json, os, time, uuid, threading, logging, operator
+import hashlib, hmac, json, os, sqlite3, time, uuid, threading, logging, operator
 from itertools import islice
 from heapq import nsmallest
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +13,8 @@ from capability_center import get, put, records
 from fetch_methods import catalog
 
 TASK,TPL,CAL='automated','task_template','calendar'
+FLOWS=('flow','cap_flow')
+FINAL=('completed','failed','partial')
 LIVE=('running','stopping','unknown')
 WAIT=('waiting','queued','retry','blocked')
 LOG=logging.getLogger(__name__)
@@ -35,6 +37,15 @@ def init(h):
                             put(db,'write_item',x['operation_id'],x)
                     move(db,j,aio.status(j['items']),'服务中断，请核对逐项回执')
                 else:move(db,j,'unknown','服务中断，请核对原回执')
+        # Recover the gap between downstream commit and scheduler commit, including legacy accepted jobs.
+        for j in jobs(db,('accepted','unknown')):
+            if j['dest']['kind'] not in FLOWS or not j['attempts']:continue
+            r=receipt(db,j)
+            if r.get('state') in FINAL or j['state']=='accepted':
+                state=r.get('state') if r.get('state') in FINAL else 'unknown'
+                j.update(business=r.get('business','unknown'),ended=j.get('ended') or now())
+                j['attempts'][-1].update(state=state,code=r.get('code'),ended=j['ended'])
+                move(db,j,state,r.get('code') or ('请核对原回执' if state=='unknown' else ''))
         for j in jobs(db,('unknown',)):
             if j.get('processing') and j['processing']!=co.SESSION:
                 j.pop('processing')
@@ -372,15 +383,37 @@ def claim(db,stamp):
         return move(db,j,'running'),t
 
 def receipt(db,j):
+    if j['dest']['kind'] not in FLOWS:return read_receipt(db,j)
+    try:return read_receipt(db,j)
+    except (sqlite3.Error,ValueError,KeyError,TypeError) as exc:
+        LOG.warning('流程回执读取失败 %s %s',j['id'],type(exc).__name__)
+        return dict(state='unknown',code='原回执暂不可读，请稍后重新核对')
+
+def read_receipt(db,j):
     a=j['attempts'][-1]
     op=a['operation_id']
-    if j['dest']['kind']=='flow':
-        row=next((x for x in co.receipts(db) if x['operation_id']==op),None)
-        if row:return dict(state='accepted',business=row['status'],code=row.get('error'))
+    d=j['dest']
+    if d['kind'] in FLOWS:
+        if d['kind']=='flow':
+            row=db.execute('SELECT * FROM receipts WHERE operation=?',(op,)).fetchone()
+            if not row:return {}
+            r=dict(json.loads(row['summary']),trace_id=row['trace'],operation_id=row['operation'],
+                   status=row['status'],session=row['session'])
+            session=co.SESSION
+            code=r.get('error')
+        else:
+            r=get(db,'call',op)
+            if not r:return {}
+            session=cc.SESSION
+            code=(r.get('attempts') or [{}])[-1].get('reason')
+        if (r.get('operation_id'),r.get('trace_id'),r.get('flow_id'),r.get('flow_version'))!=(op,a['trace_id'],d['id'],d['version']):
+            return dict(state='unknown',code='回执标识与执行尝试不符')
+        status=r['status']
+        if status=='running' and r.get('session')!=session:status='unknown'
+        return dict(state=status if status in FINAL+('running',) else 'unknown',business=status,code=code)
     else:
         r=get(db,'call',op)
         if r:
-            if j['dest']['kind']=='cap_flow':return dict(state='accepted',business=r['status'],code=r['attempts'][-1].get('reason'))
             return dict(state=r['status'],code=r['attempts'][-1].get('reason'))
     return {}
 
@@ -464,17 +497,22 @@ def perform(h,j,t):
         if r and d['kind']!='history':
             state=r['state'] if r['state']!='running' else 'unknown'
             code=r.get('code') or code
-        current.update(items=items,ended=now(),business=r.get('business',state))
+        if d['kind'] in FLOWS:
+            if not r and state=='accepted':
+                state,code='unknown','调用返回后未找到对应回执'
+            elif not r and state=='failed':
+                code=code or '派发失败'
+        current.update(items=items,ended=now(),business=r.get('business','unknown' if d['kind'] in FLOWS else state))
         attempts=current['attempts']
         attempts[-1].update(ended=now(),state=state,code=code)
-        if state=='failed' and code in CFG['retryable'] and len(attempts)<t['attempts'] and current['state']!='stopping':
+        if state=='failed' and not (d['kind'] in FLOWS and r) and code in CFG['retryable'] and len(attempts)<t['attempts'] and current['state']!='stopping':
             factor={'fixed':1,'linear':len(attempts),'exponential':2**(len(attempts)-1)}[t['delay']]
             current['retry_at']=now()+CFG['retry_seconds']*factor
             state='retry'
         if state in ('failed','partial') and j.get('recovery') and t.get('stop_on_failure') and not j.get('node'):
             change(db,TASK,t,'paused')
             put(db,'pause_info',t['id'],dict(at=now(),cycle=uid()))
-        move(db,current,state,code or ('仅表示流程已受理' if state=='accepted' else ''))
+        move(db,current,state,code or '')
 
 def tick(h,pool=None):
     with ledger(h) as db:
@@ -623,13 +661,20 @@ def intervene(db,b,j,apply):
         r=receipt(db,j)
         if j['dest']['kind']=='history':require(b.get('decision') in ('failed','cancelled'),'来源时点和证据未核验，不能判定成功。');r={}
         require(r.get('state')!='running','下游仍在运行。')
+        if j['dest']['kind'] in FLOWS and r and 'business' not in r:
+            raise ApiError(422,'RECEIPT_UNAVAILABLE',r['code'])
         require(not j.get('node',{}).get('flow_run_id') or j.get('attempts'),'请先核对节点操作号。')
-        decision=r.get('state') if r.get('state') in ('completed','failed','accepted') else b.get('decision')
-        require(decision in ('completed','failed','accepted','cancelled'),'请确认核查结论。')
+        decision=r.get('state') if r.get('state') in FINAL else b.get('decision')
+        require(decision in ('completed','failed','cancelled') or (decision=='partial' and j['dest']['kind'] in FLOWS),'请确认核查结论。')
+        if j['dest']['kind'] in FLOWS and r.get('state') in FINAL:
+            require(not b.get('decision') or b['decision']==decision,'原回执已确认：'+{'completed':'执行完成','failed':'执行失败','partial':'部分完成'}[decision]+'，请重新核对。')
         if apply:
             if r.get('state')=='unknown' and j['dest']['kind']=='capability':
                 require(get(db,'call',j['attempts'][-1]['operation_id']).get('status')!='unknown','请先在统一能力中心核实原调用。')
-            j.update(evidence=b['evidence'],business=r.get('business',decision),reviewed=True)
+            if j['dest']['kind'] in FLOWS:
+                j['ended']=j.get('ended') or now()
+                j['attempts'][-1].update(state=decision,ended=j['ended'])
+            j.update(evidence=b['evidence'],business=decision,reviewed=True)
             move(db,j,decision,b['reason'])
     else:
         t=get(db,'action_owner',j['id']) if j.get('node') else pick(db,TASK,dict(id=j['task'],version=j['version']))

@@ -145,8 +145,92 @@ class Auto(unittest.TestCase):
         self.act('run',key='0',**t)
         a.tick(self.h)
         job=self.act('read')['jobs'][0]
-        self.assertEqual((job['state'],job['business']),('accepted','completed'))
+        self.assertEqual((job['state'],job['business']),('completed','completed'))
         self.assertFalse(self.act('check',command='retry',ids=[job['id']])['results'][0]['allowed'])
+        # Previous versions persisted accepted even when the real call had completed.
+        with co.ledger(self.h) as db:
+            job['attempts'][-1]['state']='accepted'
+            a.move(db,job,'accepted')
+        a.init(self.h)
+        restored=self.act('read')['jobs'][0]
+        self.assertEqual(restored['state'],'completed')
+        self.assertEqual(restored['attempts'][0]['state'],'completed')
+        a.init(self.h)
+        self.assertEqual(self.act('read')['jobs'][0],restored)
+
+    def test_flow_restart_receipt_fixtures(self):
+        # Isolated orchestration ledger fixtures, not an external workflow.
+        task=self.make()
+        self.act('run',key='0',**task)
+        with co.ledger(self.h) as db:
+            j,_=a.claim(db,a.now())
+            attempt=j['attempts'][0]
+            op=attempt['operation_id']
+            j.update(session='lost',dest=dict(kind='flow',id='f',version=2))
+            a.move(db,j,'running')
+            db.execute('INSERT INTO receipts VALUES(?,?,?,?,?,?,?)',
+                       (op,attempt['trace_id'],a.now(),'sig','lost','running',co.encode(dict(flow_id='f',flow_version=2))))
+        def read():return self.act('read')['jobs'][0]
+        from unittest.mock import patch
+        import sqlite3
+        with patch.object(a,'read_receipt',side_effect=sqlite3.OperationalError('temporary')):
+            a.init(self.h)
+            self.assertEqual(read()['state'],'unknown')
+            self.assertFalse(self.act('check',command='review',ids=[j['id']],evidence='待查',decision='failed')['results'][0]['allowed'])
+        a.init(self.h)
+        a.tick(self.h)
+        self.assertEqual(read()['state'],'unknown')
+        self.assertFalse(self.act('check',command='retry',ids=[j['id']])['results'][0]['allowed'])
+        with co.ledger(self.h) as db:
+            db.execute("UPDATE receipts SET trace='wrong',status='completed' WHERE operation=?",(op,))
+            self.assertEqual(a.receipt(db,j)['state'],'unknown')
+            db.execute("UPDATE receipts SET trace=?,session=?,status='running' WHERE operation=?",(attempt['trace_id'],co.SESSION,op))
+        review=dict(command='review',ids=[j['id']],evidence='原流程凭证',decision='completed')
+        self.assertFalse(self.act('check',**review)['results'][0]['allowed'])
+        with co.ledger(self.h) as db:
+            db.execute("UPDATE receipts SET status='partial' WHERE operation=?",(op,))
+        self.assertFalse(self.act('check',**review)['results'][0]['allowed'])
+        self.checked(**dict(review,decision='partial'))
+        self.assertEqual(read()['state'],'partial')
+        self.assertEqual(len(read()['attempts']),1)
+        self.assertFalse(self.act('check',**review)['results'][0]['allowed'])
+
+    def check_cap_flow_fault(self,fault,expected):
+        from unittest.mock import patch
+        cc=a.cc
+        fields=dict(id='FAULT.READ',version=1)
+        cc._write(self.h,'capability.register',dict(name='隔离只读',adapter='catalog',contract=cc.CATALOG,**fields))
+        for action in ('binding.create','capability.test'):
+            cc._write(self.h,action,dict(**fields,instance_id='platform'))
+        cc._write(self.h,'capability.publish',dict(**fields,confirmed=True))
+        f=co.capability_flow(self.h,dict(action='derive',capability_id=fields['id'],name='隔离流程',version=1,instance_id='platform'))
+        for action in ('validate','publish','enable'):co.capability_flow(self.h,dict(f,action=action))
+        task=self.make(target=dict(kind='cap_flow',id=f['id'],version=1),inputs={})
+        self.act('run',key='0',**task)
+        with patch.object(cc,'execute_adapter',side_effect=fault):
+            a.tick(self.h)
+        def read():return self.act('read')['jobs'][0]
+        j=read()
+        self.assertEqual((j['state'],j['business']),(expected,expected))
+        with co.ledger(self.h) as db:
+            op=j['attempts'][0]['operation_id']
+            self.assertEqual(cc.get(db,'call',op)['status'],expected)
+            j['session']='previous'
+            a.move(db,j,'running')
+        a.init(self.h)
+        before=read()
+        a.init(self.h)
+        a.tick(self.h)
+        self.assertEqual(before,read())
+        self.assertEqual(before['state'],expected)
+        self.assertEqual(len(before['attempts']),1)
+
+    def test_cap_flow_failure(self):
+        self.check_cap_flow_fault(ValueError('invalid output'),'failed')
+
+    def test_cap_flow_timeout(self):
+        self.check_cap_flow_fault(TimeoutError(),'unknown')
+
     def test_condition_and_unknown(self):
         t=self.make(triggers=[dict(kind='condition',event='catalog',field='revision',op='ge',value=0)])
         b=dict(t,key='0',event='catalog',fields={'revision':a.catalog(self.h.engine.data_dir)['revision']},action='trigger',operation_id='evt01')

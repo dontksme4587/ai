@@ -362,6 +362,28 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         forbidden=make_task('不可补跑',current=False)
         dbfile=Path(data)/'coordination.sqlite'
         assert dbfile.is_file()
+        fid=make_task('下游只读验证',target=dict(kind='cap_flow',id=target['id'],version=target['version']),inputs={})
+        auto('run',id=fid,version=1,key='0')
+        for _ in range(40):
+            row=next(x for x in snapshot()['jobs'] if x['task']==fid)
+            if row['state']=='completed':break
+            time.sleep(.5)
+        assert row['state']==row['business']=='completed',row
+        attempt,=row['attempts']
+        with closing(sqlite3.connect(dbfile)) as db:
+            assert json.loads(db.execute('SELECT body FROM auto_jobs WHERE id=?',(row['id'],)).fetchone()[0])==row
+            call=json.loads(db.execute("SELECT payload FROM cc_config WHERE kind='call' AND id=?",(attempt['operation_id'],)).fetchone()[0])
+            assert (call['flow_id'],call['flow_version'],call['trace_id'],call['status'])==(target['id'],target['version'],attempt['trace_id'],'completed')
+        page.reload()
+        click('运行管理')
+        page.get_by_label('任务',exact=True).select_option(fid)
+        expect(page.locator('.aut tbody')).to_contain_text('下游只读调用已完成')
+        click('查看详情')
+        expect(d).to_contain_text('下游只读调用已完成')
+        expect(d).to_contain_text(attempt['trace_id'])
+        ok("关闭")
+        assert not errors,errors
+        print('PASS downstream',row['id'],attempt['operation_id'],call['status'])
         with closing(sqlite3.connect(dbfile,timeout=10)) as db:
             def job(key):
                 return json.loads(db.execute('SELECT body FROM auto_jobs WHERE id=?',(key,)).fetchone()[0])

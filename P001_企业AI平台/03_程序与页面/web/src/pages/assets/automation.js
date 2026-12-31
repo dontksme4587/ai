@@ -656,7 +656,7 @@ function inspect(j){
  const attempts=j.attempts||[]
  hint(p,'本期运行记录 · '+(attempts.length?attempts.length+' 次尝试':'尚无运行记录'))
  hint(p,'计划 '+fmt(j.origin)+' → 排期 '+fmt(j.at)+' → 排队 '+fmt(j.queued)+' → 派发 '+fmt(j.dispatched)+' → 开始 '+fmt(j.started)+' → 结束 '+fmt(j.ended))
- if(j.state==='accepted')hint(p,'已受理仅指流程触发成功。流程执行结果 · '+label(j.business))
+ if(flowResult(j)!=='—')hint(p,flowResult(j))
  if(j.period)detail(p,'原期次与来源证据',j.period).open=true
  if(j.dest.kind==='write')writeItems(d,j)
  else if(j.items.length){
@@ -697,6 +697,18 @@ function inspect(j){
  if(['queued','running','stopping'].includes(j.state))btn(a,'查看执行进度',()=>{d.close();tab='runs';runFilter=j.state;query=j.id;render(u,S,legacy)})
  if(j.state==='completed')btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='completed';query=j.id;render(u,S,legacy)})
 }
+function flowResult(j){
+ if(!['flow','cap_flow'].includes(j.dest.kind)||!j.attempts?.length)return '—'
+ if(j.reviewed)return '人工核实 · '+label(j.business)
+ if(j.state==='accepted'||(j.state==='unknown'&&j.business==='running'))return '下游已受理，等待最终结果。请按追踪号核对原回执'
+ if(j.state==='unknown')return '最终结果暂时无法确认，请核对原回执，勿重复派发'
+ if(['running','stopping'].includes(j.state))return '已派发，等待下游回执'
+ if(j.state==='completed'&&j.business==='completed')return j.dest.kind==='cap_flow'?'下游只读调用已完成':'下游流程已完成'
+ if(j.business==='failed')return '下游执行失败'
+ if(j.business==='partial')return '下游部分完成，请查看原回执'
+ if(['failed','retry'].includes(j.state))return '派发失败，未取得下游执行回执'
+ return '—'
+}
 function review(list,cmd){
  if(!list.length)throw Error('请先选择记录。')
  const text={recover:'补跑',cancel:'取消或请求终止',retry:'重试失败项',review:'核实未知结果'}[cmd]
@@ -708,7 +720,7 @@ function review(list,cmd){
  const why=field(p,'操作原因')
  const writes=cmd==='retry'&&list.some(j=>j.dest.kind==='write')&&check(div(p),'确认按原操作号重试明确可重试的写入项，拒绝、已完成和未知项不重发')
  const current=cmd==='recover'&&list.some(j=>j.dest.kind!=='history')&&check(div(p),'确认按当前数据补跑，不作为历史复现')
- const ev=cmd==='review'&&field(p,'原回执或核查依据'),decision=ev&&select(p,'核查结论',[['','请选择'],'completed','failed','cancelled'])
+ const ev=cmd==='review'&&field(p,'原回执或核查依据'),decision=ev&&select(p,'核查结论',[['','请选择'],'completed','failed',...(['flow','cap_flow'].includes(list[0].dest.kind)?['partial']:[]),'cancelled'])
  const box=div(p,'inner'),foot=div(d.foot)
  const body=()=>({command:cmd,retry_writes:writes?.checked,ids:list.map(x=>x.id),use_current:current?.checked,evidence:ev?.value,decision:decision?.value})
  const show=r=>{
@@ -769,7 +781,7 @@ function runs(p){
    boxes.push(cb);cb.ariaLabel='选择 '+x.name;cb.onchange=()=>{if(cb.checked)chosen.add(x.id);else chosen.delete(x.id);count()}
    for(const v of [x.name+' v'+x.version+taskHint(x),label(x.trigger),fmt(x.origin),fmt(x.started)])el(tr,'td',v)
    tag(el(tr,'td'),x.state)
-   el(tr,'td',['flow','cap_flow'].includes(x.dest.kind)?label(x.business):'—');el(tr,'td',x.note||'—')
+   el(tr,'td',flowResult(x));el(tr,'td',x.note||'—')
    btn(el(tr,'td'),'查看详情',()=>inspect(x))
   }
  }
