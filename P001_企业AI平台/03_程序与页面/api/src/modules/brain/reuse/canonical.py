@@ -13,6 +13,7 @@
 import hashlib
 import json
 import re
+from decimal import Decimal, InvalidOperation
 
 CANON_VERSION = "canon-phase1-1.0"
 NUM_RE = re.compile(r"^[+-]?\d{1,3}(,\d{3})*(\.\d+)?$|^[+-]?\d+(\.\d+)?$")
@@ -28,8 +29,9 @@ def _parse_number(s: str):
     else:
         s = s.replace(",", "")
     try:
-        return float(s)
-    except ValueError:
+        number = Decimal(s)
+        return number if number.is_finite() else None
+    except InvalidOperation:
         return None
 
 
@@ -47,7 +49,8 @@ def normalize_cell(value, declared_type: str = "", scale=None) -> str:
         if declared_type in INT_TYPES or scale == 0:
             return str(int(round(f)))
         if scale is None:
-            return "%g" % f
+            text = str(f)
+            return text.rstrip("0").rstrip(".") if "." in text and "E" not in text else text
         return f"{f:.{scale}f}"
     return s
 

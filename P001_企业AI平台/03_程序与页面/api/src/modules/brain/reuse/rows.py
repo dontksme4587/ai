@@ -10,6 +10,8 @@
   · 有效行口径：valid_rows = total - bad - duplicate - conflict（≥0）。
 """
 import hashlib
+import json
+from decimal import Decimal, InvalidOperation
 import re
 from datetime import datetime
 
@@ -34,9 +36,8 @@ def _valid_date(value: str) -> bool:
 def _number_ok(value: str) -> bool:
     s = value.replace(",", "")
     try:
-        float(s)
-        return True
-    except ValueError:
+        return Decimal(s).is_finite()
+    except InvalidOperation:
         return False
 
 
@@ -79,10 +80,17 @@ def classify(header_unique: list, body: list, mapping: list, header_row: int) ->
             bad.append({"row_no": row_no, "key": list(key), "reasons": reasons, "cells": cells})
             continue
 
+        # 未配置关联键时仅按整行判重，不能把所有行判成同一业务键。
+        values = [None if i >= len(row) or row[i] is None else cells[u]
+                  for i, u in enumerate(header_unique)]
+        if not keys:
+            key = tuple(values)
+        original = [getattr(v, "raw", v) for v in row]
         row_hash = hashlib.sha256(
-            "\t".join(cells[u] for u in header_unique).encode("utf-8")).hexdigest()
-        rec = {"row_no": row_no, "key": list(key), "cells": cells, "row_hash": row_hash}
-        by_key.setdefault(key, []).append(rec)
+            json.dumps(values, ensure_ascii=False).encode("utf-8")).hexdigest()
+        rec = {"row_no": row_no, "key": list(key), "cells": cells, "row_hash": row_hash, "raw_cells": original}
+        if row_hash not in seen_hash:
+            by_key.setdefault(key, []).append(rec)
         seen_hash.setdefault(row_hash, []).append(rec)
         if key not in valid:
             valid[key] = rec

@@ -61,6 +61,15 @@ class Engine:
                 "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
                 "file_name": file_name}
 
+    @staticmethod
+    def _header(value, default):
+        # UI 与持久化均从 1 计数；兼容显式 0 指向首行。
+        if value is None:
+            return default
+        if type(value) is not int or value < 0:
+            raise ApiError(400, "BAD_HEADER_ROW", "标题行必须为非负整数")
+        return max(1, value)
+
     def _parse_sheet(self, up: dict, sheet_index: int, header_row: int) -> dict:
         if up["fmt"] == "xlsx":
             return file_reader.read_xlsx(up["raw"], sheet_index, header_row)
@@ -105,7 +114,7 @@ class Engine:
                     grid = file_reader.read_xlsx_grid(up["raw"], s["sheet_index"])["grid"]
                     auto = file_reader.detect_auto_header(grid)
                     hr_req = req_by_idx.get(s["sheet_index"], {}).get("header_row")
-                    hr = hr_req or auto["auto_header_row"]
+                    hr = self._header(hr_req, auto["auto_header_row"])
                     header = file_reader._extract_header(grid, hr)
                     body_rows = file_reader._drop_blank_rows(grid[hr:])
                     if not body_rows:
@@ -114,13 +123,15 @@ class Engine:
                     raise _fr(e)
                 out_sheets.append(self._preview_sheet(s["sheet_index"], s["sheet_name"],
                                                      header, body_rows, hr, auto["candidates"]))
+                out_sheets[-1]["auto_header_row"] = auto["auto_header_row"]
         else:
             try:
-                pr = file_reader.read_csv(up["raw"], 1)
+                hr = self._header(req_by_idx.get(0, {}).get("header_row"), 1)
+                pr = file_reader.read_csv(up["raw"], hr)
             except file_reader.FileReadError as e:
                 raise _fr(e)
             stem = Path(up["file_name"]).stem
-            out_sheets.append(self._preview_sheet(0, "", pr["header"], pr["body"], 1, [1],
+            out_sheets.append(self._preview_sheet(0, "", pr["header"], pr["body"], hr, [hr],
                                                  table_name=stem))
 
         return {"file_name": up["file_name"], "file_format": up["fmt"], "size": up["size"],
@@ -168,7 +179,7 @@ class Engine:
         parsed = []
         for t in tables:
             si = t["sheet_index"]
-            hr = t.get("header_row")
+            hr = self._header(t.get("header_row"), None)
             if up["fmt"] == "csv" and si != 0:
                 raise ApiError(400, "BAD_SHEET", "CSV 仅能选择第 1 张工作表（sheet_index=0）")
             try:
@@ -376,7 +387,8 @@ class Engine:
                 cells_list = [cu.get(unique[i], "") for i in range(len(version["columns"]))]
                 # cells 按原名兼容；重名列同名会碰撞，按列位置区分请用 cells_list（负责人集成修正）
                 cells_out = {version["columns"][i]: cells_list[i] for i in range(len(version["columns"]))}
-                out.append({"row_no": row["row_no"], "cells": cells_out, "cells_list": cells_list})
+                out.append({"row_no": row["row_no"], "cells": cells_out, "cells_list": cells_list,
+                             "raw_cells_list": row.get("raw_cells")})
             return out
         except (OSError, json.JSONDecodeError, KeyError):
             return []
@@ -444,7 +456,7 @@ class Engine:
             raise ApiError(400, "BAD_REQUEST", "字段映射必须覆盖当前全部列且 pos 不重复")
 
         new_mapping = []
-        for f in fields:
+        for f in sorted(fields, key=lambda item: item["pos"]):
             pos = f["pos"]
             existing = next(m for m in old_mapping if m["pos"] == pos)
             label = str(f.get("label") or "").strip()
@@ -470,9 +482,10 @@ class Engine:
         update = {"mapping": new_mapping, "mapping_version": new_mv, "mapping_status": mstatus,
                   "updated_at": now_str()}
 
-        cur = self.store.get_version(tid, t["current_version"]) if t.get("current_version") else None
+        label = t.get("pending_version") or t.get("current_version")
+        cur = self.store.get_version(tid, label) if label else None
         recalc_note = ""
-        if not t.get("pending_version") and cur and cur["status"] == "usable":
+        if cur and cur["status"] in ("usable", "pending_review"):
             suffix = Path(cur["file_name"]).suffix.lower()
             blob = self.data_dir / "blobs" / f"{cur['raw_sha256']}{suffix}"
             if blob.is_file():
@@ -503,7 +516,7 @@ class Engine:
                                f"有效 {c0['valid_rows']} / 共 {c0['total_rows']} 行，"
                                f"冲突 {c0['conflict_rows']}，重复 {c0['duplicate_rows']}，坏行 {c0['bad_rows']}")
             else:
-                recalc_note = "；原始文件缺失，未重算当前版本快照（仅保存映射）"
+                raise ApiError(409, "MISSING_BLOB", "原始文件缺失，无法重算，映射未保存")
 
         notice = ""
         if t.get("pending_version"):
@@ -618,7 +631,7 @@ class Engine:
         if src['kind'] == 'SAP':
             raise ApiError(409,'SAP_METADATA','SAP 仅配置字段，不同步业务记录。')
         up = self._parse_upload(body)
-        header_row = body.get("header_row") or t["header_row"]
+        header_row = self._header(body.get("header_row"), t["header_row"])
         if up["fmt"] == "xlsx":
             try:
                 sheets = file_reader.list_xlsx_sheets(up["raw"])
@@ -780,6 +793,10 @@ class Engine:
         for row in data["rows"]:
             cells_u = row["cells"]  # 行明细按列位唯一键存储
             key = tuple(cells_u.get(k, "") for k in key_cols)
+            if not key:
+                original = row.get("raw_cells", [cells_u.get(k) for k in unique])
+                key = tuple(None if i >= len(original) or original[i] is None else cells_u[k]
+                            for i, k in enumerate(unique))
             valid[key] = {"cells": cells_u, "row_no": row["row_no"]}
         return valid
 
@@ -836,7 +853,8 @@ class Engine:
             cells_list = [cu.get(unique[i], "") for i in range(len(v["columns"]))]
             # cells 按原名兼容；重名列同名会碰撞，按列位置区分请用 cells_list（负责人集成修正）
             cells_out = {v["columns"][i]: cells_list[i] for i in range(len(v["columns"]))}
-            rows_out.append({"row_no": row["row_no"], "cells": cells_out, "cells_list": cells_list})
+            rows_out.append({"row_no": row["row_no"], "cells": cells_out, "cells_list": cells_list,
+                             "raw_cells_list": row.get("raw_cells")})
         return {"version": self._version_obj(v), "columns": v["columns"],
                 "mapping": v["mapping_snapshot"], "rows": rows_out,
                 "total_rows": len(rows_all), "truncated": len(rows_all) > limit,
@@ -862,7 +880,7 @@ class Engine:
             rec = res["valid"][key]
             # 行明细按列位唯一键存储，避免重名列（如两个「备注」）在字典中同名碰撞
             cells = {unique[i]: rec["cells"][unique[i]] for i in range(len(columns))}
-            rows_out.append({"row_no": rec["row_no"], "cells": cells})
+            rows_out.append({"row_no": rec["row_no"], "cells": cells, "raw_cells": rec["raw_cells"]})
         p = self.data_dir / "rows" / tid / f"{label}.json"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"version_label": label, "columns": columns,

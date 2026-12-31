@@ -7,8 +7,9 @@
 适配：
   · 列出工作簿全部工作表（按 workbook.xml 顺序与名称，经 rels 定位目标 XML）；
   · 按 sheet 读取网格 + 指定 header_row 提取表头（合并单元格向上回填、空列名回退 _colN）；
-  · 标题行自动探测（前 10 行，非空单元格数最多、同义词命中优先、并列取最早）。
+  · 标题行自动探测（前 10 行，按非空列数兼顾结构化字段名、同义词命中优先、并列取最早）。
 """
+from datetime import datetime, timedelta
 import csv
 import io
 import re
@@ -98,10 +99,47 @@ def list_xlsx_sheets(raw: bytes) -> list:
     return sheets
 
 
+class _ExcelDate(str):
+    """解析值用于既有校验，序列值留作原文回放。"""
+    def __new__(cls, value, raw):
+        obj = super().__new__(cls, value)
+        obj.raw = raw
+        return obj
+
+
+def _date_styles(zf):
+    if "xl/styles.xml" not in zf.namelist():
+        return set()
+    root = ET.fromstring(zf.read("xl/styles.xml"))
+    formats = {x.get("numFmtId"): x.get("formatCode", "") for x in root.iter(f"{NS}numFmt")}
+    styles = set()
+    for i, xf in enumerate(root.findall(f"{NS}cellXfs/{NS}xf")):
+        fmt = xf.get("numFmtId", "0")
+        code = re.sub(r'"[^"]*"|\\.|\[[^]]*\]', '', formats.get(fmt, "").split(";")[0])
+        if fmt in {"14", "15", "16", "17", "22"} or re.search("[yd]", code, re.I):
+            styles.add(str(i))
+    return styles
+
+
+def _excel_date(raw, mac):
+    try:
+        days = float(raw)
+        if days < 0 or (not mac and 60 <= days < 61):
+            return raw  # Excel 虚构的 1900-02-29 不作有效日期
+        base = datetime(1904, 1, 1) if mac else datetime(1899, 12, 30)
+        dt = base + timedelta(days=days + int(not mac and days < 60))
+        return _ExcelDate(dt.isoformat() if dt.time() != datetime.min.time() else dt.date().isoformat(), raw)
+    except (ValueError, OverflowError):
+        return raw
+
+
 def _sheet_grid(zf: zipfile.ZipFile, target: str, shared: list) -> list:
     if target not in zf.namelist():
         raise FileReadError("BAD_FILE", f"工作表目标文件不存在：{target}")
     root = ET.fromstring(zf.read(target))
+    styles = _date_styles(zf)
+    props = ET.fromstring(zf.read("xl/workbook.xml")).find(f"{NS}workbookPr")
+    mac = props is not None and props.get("date1904") in ("1", "true")
     grid = []
     max_col = 0
     for row in root.iter(f"{NS}row"):
@@ -119,6 +157,8 @@ def _sheet_grid(zf: zipfile.ZipFile, target: str, shared: list) -> list:
             else:
                 v = c.find(f"{NS}v")
                 cells[ci] = v.text if (v is not None and v.text is not None) else None
+                if cells[ci] and t in (None, "n") and c.get("s", "0") in styles:
+                    cells[ci] = _excel_date(cells[ci], mac)
         grid.append([cells.get(i) for i in range(max_col + 1)])
     grid = [r + [None] * (max_col + 1 - len(r)) for r in grid]
     return grid
@@ -218,7 +258,10 @@ def detect_auto_header(grid: list) -> dict:
             continue
         candidates.append(ri + 1)
         hits = _synonym_hits(nonempty)
-        key = (len(nonempty), hits, -ri)
+        # 多个结构化字段名可弥补一列缺标题，避免更满的样本行挤掉字段行。
+        identifiers = sum(bool(re.fullmatch(r"[A-Za-z]\w*_[A-Za-z]\w*", v)) for v in nonempty)
+        structured = identifiers >= 2 and identifiers * 2 > len(nonempty)
+        key = (len(nonempty) + int(structured), hits, structured, -ri)
         if best_key is None or key > best_key:
             best_key, best_row = key, ri + 1
     if not candidates:
