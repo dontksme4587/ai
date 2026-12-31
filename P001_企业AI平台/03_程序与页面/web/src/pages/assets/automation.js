@@ -8,6 +8,9 @@ const dict={write:'按引用写入',history:'原期查询',reserved:'待发送',
  draft:'草稿',active:'已启用',paused:'已暂停',archived:'已归档',superseded:'已换版',published:'已发布',frozen:'已冻结',deprecated:'已弃用',merged:'已合并',waiting:'等待排期',queued:'排队中',retry:'等待重试',blocked:'调度阻塞',skipped:'已跳过',expired:'已过期',cancelled:'已取消',stopping:'请求终止中',running:'运行中',accepted:'流程已受理',completed:'已完成',failed:'失败',partial:'部分成功',unknown:'结果未知',missed:'待补跑',catalog:'原生动作',capability:'只读能力',flow:'触发流程'}
 const label=x=>dict[x]||x||'—', key=x=>x.id+'@'+x.version,ref=x=>({id:x.id,version:x.version})
 const attention=['missed','failed','partial','blocked','unknown']
+const scheduleStatusGroups={pending:['waiting'],queued:['queued','retry'],running:['running','stopping'],completed:['completed','accepted'],attention:['missed','paused_gap','blocked','failed','partial','unknown'],closed:['skipped','expired','cancelled']}
+const scheduleStatusLabel={pending:'待执行',queued:'排队中',running:'执行中',completed:'已完成',attention:'需处理',closed:'已跳过或已过期'}
+const scheduleGroup=x=>Object.entries(scheduleStatusGroups).find(([,list])=>list.includes(x))?.[0]||x||'pending'
 const live=['running','stopping','retry','queued','waiting']
 const timestamp=v=>v?Math.floor(new Date(v).getTime()/1000):null
 const local=v=>{const d=new Date(v*1000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
@@ -43,7 +46,7 @@ function dialog(s,side=false){
  d.onclose=()=>d.remove();d.showModal();return d
 }
 function opts(p,items,value,fn){const o=div(p,'opts');items.forEach(([k,s])=>btn(o,s,()=>fn(k),value===k?'chosen':''));return o}
-let u,S,tab='tasks',mode='month',date=today(),zoom=1,runFilter='',focusTask='',query='',privateOnly=false
+let u,S,tab='tasks',mode='month',date=today(),zoom=1,runFilter='',focusTask='',scheduleStatus='',query='',privateOnly=false
 async function commit(d,a,b,reason){
  const r=await api(a,{...b,confirmed:true,reason})
  d.close()
@@ -470,7 +473,11 @@ function writeItems(d,j){
 }
 function inspect(j){
  const d=dialog(j.name,true),p=d.body
- tag(p,j.state);hint(p,j.note)
+ const stateBox=div(p,'schedule-summary');tag(stateBox,j.state);hint(stateBox,j.note||({waiting:'尚未到执行时间',queued:'已进入执行队列',running:'正在执行',completed:'执行已完成',missed:'错过原定执行时间，等待处理',paused_gap:'暂停期间未执行',blocked:'排期被规则或依赖阻塞',failed:'执行失败',unknown:'执行结果尚未确认'}[j.state]||'当前排期状态'))
+ hint(p,'所属任务 · '+j.name+' · v'+j.version+' · 触发方式 '+label(j.trigger))
+ hint(p,'计划执行时间 · '+fmt(j.at)+(j.origin&&j.origin!==j.at?' · 原计划 '+fmt(j.origin):''))
+ const linked=S.jobs.filter(x=>x.task===j.task&&x.version===j.version&&x.id!==j.id&&x.state!=='waiting')
+ hint(p,'运行记录 · '+(linked.length?'已关联 '+linked.length+' 条':'尚未生成运行记录'))
  hint(p,'计划 '+fmt(j.origin)+' → 排期 '+fmt(j.at)+' → 排队 '+fmt(j.queued)+' → 派发 '+fmt(j.dispatched)+' → 开始 '+fmt(j.started)+' → 结束 '+fmt(j.ended))
  if(j.state==='accepted')hint(p,'已受理仅指流程触发成功。流程执行结果 · '+label(j.business))
  if(j.period)detail(p,'原期次与来源证据',j.period).open=true
@@ -489,7 +496,10 @@ function inspect(j){
  }
  detail(p,'执行依据与操作轨迹',j)
  const a=div(d.foot)
+ if(['missed','paused_gap'].includes(j.state))btn(a,'进入补跑预检',()=>{d.close();review([j],'recover')})
  if(j.state==='unknown'&&j.dest.kind!=='write')btn(a,'核对原回执',()=>{d.close();review([j],'review')})
+ if(j.state==='failed')btn(a,'进入重试预检',()=>{d.close();review([j],'retry')})
+ if(j.state==='completed')btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='completed';render(u,S,legacy)})
 }
 function review(list,cmd){
  if(!list.length)throw Error('请先选择记录。')
@@ -576,8 +586,10 @@ async function schedule(p){
  opts(head,[['day','日'],['week','周'],['month','月'],['timeline','时间轴'],['list','列表']],mode,m=>{mode=m;render(u,S,legacy)})
  const r=div(p)
  const filter=select(r,'任务',[['','全部任务'],...S.tasks.map(x=>[x.id,x.name])],focusTask)
+ const statusFilter=select(r,'排期状态',[['','全部状态'],...Object.entries(scheduleStatusLabel).map(([id,name])=>[id,name])],scheduleStatus)
  const change=()=>render(u,S,legacy)
  filter.onchange=()=>{focusTask=filter.value;change()}
+ statusFilter.onchange=()=>{scheduleStatus=statusFilter.value;change()}
  const begin=mode==='month'?date.slice(0,7)+'-01':mode==='week'?plus(date,-((new Date(date+'T00:00').getDay()+6)%7)):date
  const step=mode==='month'?new Date(+begin.slice(0,4),+begin.slice(5,7),0).getDate():mode==='day'?1:7
  btn(r,'上一期',()=>{date=plus(begin,mode==='month'?-1:-step);change()})
@@ -592,6 +604,9 @@ async function schedule(p){
  hint(p,'本机时间 · '+begin+' 至 '+plus(begin,step-1)+' · 点击查看或调整，未来计划可拖至目标日期。')
  const from=timestamp(begin+'T00:00'),to=timestamp(plus(begin,step)+'T00:00')
  const res=await api('plans',{from,to,task:focusTask})
+ const visible=res.slots.filter(x=>!scheduleStatus||scheduleGroup(x.state)===scheduleStatus)
+ const summary=div(p,'schedule-summary-bar')
+ for(const [name,items] of [['排期总数',res.slots],['待执行',res.slots.filter(x=>scheduleGroup(x.state)==='pending')],['执行中',res.slots.filter(x=>scheduleGroup(x.state)==='running')],['需处理',res.slots.filter(x=>scheduleGroup(x.state)==='attention')]]){const b=div(summary,'schedule-summary-item');el(b,'small',name);el(b,'b',String(items.length))}
  if(res.truncated)hint(p,'计划过多，请缩短范围或筛选单个任务。')
  const sc=div(p,'scroll'),body=div(sc,mode==='timeline'?'track':mode==='list'?'inner':'month')
  let drag
@@ -605,14 +620,14 @@ async function schedule(p){
   return b
  }
  if(mode==='list'){
-  if(!res.slots.length)hint(body,'本期无排期。')
-  for(const x of res.slots){const r=div(body);el(r,'b',day(x.at));chip(r,x)}
+  if(!visible.length)hint(body,'本期无符合筛选条件的排期。')
+  for(const x of visible){const r=div(body);el(r,'b',day(x.at));chip(r,x)}
  }else if(mode==='timeline'){
   body.style.width=step*220*zoom+'px';body.style.setProperty('--step',100/step+'%')
   for(let i=0;i<step;i++){const a=el(body,'b',plus(begin,i));a.style.cssText='display:inline-block;width:'+100/step+'%'}
   const lanes=[]
   const pos=v=>100*(v-from)/(to-from)+'%'
-  for(const x of res.slots){
+  for(const x of visible){
    const b=chip(body,x)
    let n=lanes.findIndex(last=>(x.at-last)/(to-from)*step*220*zoom>154)
    if(n<0)n=lanes.length
@@ -631,7 +646,7 @@ async function schedule(p){
    d.ondragover=e=>{e.preventDefault();d.classList.add('over')}
    d.ondragleave=()=>d.classList.remove('over')
    d.ondrop=e=>{e.preventDefault();d.classList.remove('over');if(drag)reschedule(drag,v+local(drag.at).slice(10))}
-   res.slots.filter(x=>day(x.at)===v).forEach(x=>chip(d,x))
+   visible.filter(x=>day(x.at)===v).forEach(x=>chip(d,x))
   }
  }
 }
