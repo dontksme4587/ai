@@ -97,6 +97,7 @@
     if (!n) return 'none';
     return covered(o) === n ? 'complete' : 'partial';
   }
+  function namedField(name) { return !/^_col\d+$/i.test(name); }
   function attrNamesOf(objectId) {
     const c = catalogObject(objectId);
     return c ? (c.attributes || []).map((a) => a.name) : [];
@@ -382,6 +383,12 @@
       const ids=cur.attrs.filter(a=>a.key);
       link.textContent=cur.objects.length<2?(ids.length?'身份标识 · '+ids.map(a=>a.name).join(' + ')+'（可在属性页调整）':''):!ids.length?'请在属性页勾选身份标识，用于匹配多个数据对象。':
         '按身份标识匹配 · '+cur.objects.map(o=>o.name+'（'+ids.map(a=>mapOf(a,o.object_id)?.attr_name||'未映射').join(' + ')+'）').join(' → ');
+    }
+    if(link && cur.objects.length) {
+      const refs=cur.objects.map(o=>o.name+' v'+o.version_no);
+      const skipped=cur.objects.flatMap(o=>attrNamesOf(o.object_id).filter(n=>!namedField(n) &&
+        !cur.attrs.some(a=>mapOf(a,o.object_id)?.attr_name===n)));
+      link.textContent += ' ｜ 来源 '+refs.join('、')+(skipped.length?' ｜ 未自动映射 '+skipped.join('、'):'');
     }
     const tot = $('tot');
     if (tot) tot.textContent = '已映射 ' + covered(cur) + ' / ' + cur.attrs.length + ' 个属性';
@@ -806,7 +813,7 @@
         const on = cur.objects.some((o) => o.object_id === c.id);
         const reason = c.usable ? '' : '<span class="reason">' + esc(c.status_label || '未发布/已停用') + '，不可关联</span>';
         return '<label class="pick"><input type="checkbox" value="' + c.id + '" ' + (on ? 'checked' : '') + ' ' + (c.usable ? '' : 'disabled') + '>' +
-          esc(c.name) + '　<small>' + (c.attr_count || 0) + ' 字段</small> ' + reason + '</label>';
+          esc(c.name) + (c.version_no ? ' v'+esc(c.version_no) : '') + '　<small>' + (c.attr_count ?? c.attributes?.length ?? 0) + ' 字段</small> ' + reason + '</label>';
       }).join('') + '</div>' +
       '<label><input type="checkbox" id="match" checked>新增来源按同名属性预填映射</label>' +
       '<button onclick="mappingView()">取消</button> <button class="primary" id="apply">应用到草稿</button>';
@@ -819,7 +826,7 @@
         if (prefill) {
           ids.forEach((oid) => {
             if (!mapOf(a, oid)) {
-              const cand = attrNamesOf(oid).find((x) => x === a.name || NAMES[x] === a.name);
+              const cand = attrNamesOf(oid).find((x) => namedField(x) && (x === a.name || NAMES[x] === a.name));
               if (cand) {
                 const ver = (cur.objects.find((o) => o.object_id === oid) || {}).version_no || (catalogObject(oid) || {}).version_no;
                 a.mappings.push({ object_id: oid, object_version_no: ver, attr_name: cand,
@@ -1041,6 +1048,7 @@
     const needsSave = dirty || !detailId;
     actionDialog('发布业务对象', '<p>对象名称　<b>' + esc(cur.name) + '</b></p>' +
       '<p>身份标识　' + esc(keys.join(' + ')) + '</p>' +
+      '<p>数据对象　'+esc(cur.objects.map(o=>o.name+' v'+o.version_no).join('、'))+'</p><p>发布后请查看实例核对映射。对象之间的关联键和基数在业务模型中维护。</p>' +
       '<p>已映射 ' + covered(cur) + ' / ' + cur.attrs.length + ' 个属性。</p>' +
       (covered(cur) < cur.attrs.length ? '<p>未映射的属性仅用于定义。</p>' : ''),
       needsSave ? '保存并发布' : '确认发布', async () => {
@@ -1110,7 +1118,7 @@
       objects.sort((a,b)=>Number(b.object_id===primary.value)-Number(a.object_id===primary.value));
       const attrs = [];
       objects.forEach((o) => {
-        attrNamesOf(o.object_id).forEach((fn) => {
+        attrNamesOf(o.object_id).filter(namedField).forEach((fn) => {
           const exist = attrs.find((a) => a.name === fn || NAMES[fn] === a.name);
           if (!exist) attrs.push({ aid: null, name: NAMES[fn] || fn, cat: '基本属性', scope: '待确认',
             scope_manual: false, scope_mode: 'auto', key: false, show: true, mappings: [] });

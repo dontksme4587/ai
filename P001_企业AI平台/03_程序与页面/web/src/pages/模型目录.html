@@ -1382,7 +1382,7 @@ function inspector7(){
  let a=n.args[1],o=c.nodes[a?.[0]];if(o?.k==='obj')s+=pick('截止日期属性',a[1],cols(o.id).filter(f=>['日期','待试算'].includes(kind7(o.id,f))),'let c=cp(M.cfg);c.nodes[selected].args[1][1]=this.value;commit7(c)')}}
  s+=btn('移除节点','remove7('+i+')','link')}
  else s='<h3>从哪里开始？</h3>'+hint('添加数据对象，选择需要的属性。也可以直接引用已有指标，或从公式开始。')+small('节点上的 ＋ 可连接其他步骤。点连线可断开。')
- el.innerHTML=s+'<hr>'+pick('输出分组 · 默认整体',c.dim||'整体',['整体','按业务身份',...dims7(c)],"commit7({...M.cfg,dim:this.selectedIndex?this.value:''})")+btn('试算验证 →','show(2)','primary')}
+ el.innerHTML=s+'<hr>'+small('先核对统计期间和取数路径。不同明细应分别汇总后再计算，避免重复计数。')+pick('输出分组 · 默认整体',c.dim||'整体',['整体','按业务身份',...dims7(c)],"commit7({...M.cfg,dim:this.selectedIndex?this.value:''})")+btn('试算验证 →','show(2)','primary')}
 function refsTree7(r,seen=[]){if(!r||seen.includes(r))return '';return r[15].cfg.nodes.filter(n=>n.k==='ref').map(n=>{let a=ref6(n.id);return '<details><summary>'+E(a[0])+' v'+a[8]+'</summary>'+E(a[5])+refsTree7(a,[...seen,r])+'</details>'}).join('')}
 function upgrade7(i,r){return metrics.filter(x=>x[2]===1&&x[15].variant===r[15].variant&&x!==r).map(x=>btn('切换到 v'+x[8]+' · 仅草稿',"let c=cp(M.cfg);c.nodes["+i+"].id='"+x[15].id+"';commit7(c,'切换引用，需重验')")).join('')}
 function draw7(board,svg){
@@ -1452,7 +1452,8 @@ function needsSource(cfg){
 }
 function verifiedPathUI(){
  const choices=models.filter(r=>r[2]===1)
- return layout('<h3>按已发布业务模型试算</h3>'+small('从已发布路径读取完整范围。只生成试算依据，不进入策略候选。SAP 需要源端 v1.2。')+
+ const formula=expr(M.cfg,[M.cfg.root],true)
+ return layout('<h3>按已发布业务模型试算</h3>'+hint(E(formula+' · 分组：'+(M.cfg.dim||'整体')))+small('按已发布路径全范围试算。请核对来源日期和分组，指标名称中的日期不会自动限制数据。试算不发布指标。SAP 需要源端 v1.2。')+
  '<label>试算路径<select id="verifyModel" onchange="M.verifyModel=this.value;changed7();show(2)"><option value="">请选择已发布业务模型</option>'+
  choices.map(r=>'<option value="'+E(r[15].id)+'" '+(M.verifyModel===r[15].id?'selected':'')+'>'+E(r[0]+' · v'+r[8])+'</option>').join('')+'</select></label>'+
  '<label>输出单位<input maxlength="24" id="verifyUnit" value="'+E(M.verifyUnit||'')+'" oninput="M.verifyUnit=this.value;changed7()"></label>'+
@@ -1470,7 +1471,7 @@ async function sourceTrial(binding=false,preview=false){
   if(binding&&issue(link))throw Error(issue(link))
   if(binding&&[M.fixed,M.def,preview?scope5:null].some(s=>s&&s!=='全部'))throw Error('当前只支持全范围试算。')
   if(!binding&&M.custom)throw Error('请先取消自定义试算输入。')
-  if(binding&&!preview)link.state='待试算'
+  if(binding&&!preview){link.state='待试算';link.verifyTrace=null}
   if(!binding){changed7();M.verifyTrace=null}
   const resp=await fetch('/api/coordination',{cache:'no-store'})
   if(!resp.ok)throw Error('无法读取模型与来源版本。')
@@ -1478,8 +1479,9 @@ async function sourceTrial(binding=false,preview=false){
   if(!model)throw Error('当前路径版本已变化。')
   const {model_id,version,path_id,catalog_revision,bindings}=model
   const ret=await ModelSamples.view('verify',{pin:{model_id,version,path_id,catalog_revision,bindings},cfg,unit,graph:binding?G:null,operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})
+  if(!ret && owner===M && !binding && $('result7'))$('result7').innerHTML=hint('本次未取得可确认的结果，请重新试算。')
   if(!ret||owner!==M||snapshot!==JSON.stringify([cfg,G,binding?metric[11]:M.verifyUnit]))return
-  const text=ret.value+' '+ret.unit+' · 输入 '+ret.count+' 行 · 追踪号 '+ret.trace
+  const text=ret.value+' '+ret.unit+' · 全范围 · '+(cfg.dim||'整体')+' · 输入 '+ret.count+' 行 · '+path[0]+' v'+version+(ret.sources?' · '+ret.sources:'')+' · 追踪号 '+ret.trace
   if(binding){
    if(!preview){link.state='通过';link.verifyTrace=ret.trace}
    output={html:hint(E(text))}
@@ -1786,7 +1788,7 @@ function inspector(){if(selected===null&&!pending)return index9();if(!modeB)retu
  if(!q){z.innerHTML='<h3>对象与关系</h3><p>从左侧添加对象，或选中画布中的对象及关系。</p>';return}
  let a=G.nodes[q.a],b=G.nodes[q.b],v='G.edges['+i+']',mid=q.mid||'',f=fields({name:mid}),set=(title,k,opts,d,extra='')=>pick(title,q[k]||d,opts,v+'.'+k+'=this.value;'+extra+'change()')
  if(!q.keys.length)q.keys=[['','']]
- z.innerHTML=head9()+'<h3>'+E(a.name+' → '+b.name)+'</h3>'+pair(relChoose(q,i),set('基数 *','card',cards4,'1:N'))+set('启用能力 · 默认关联查询','cap',caps(q.label),'关联查询')+set('中间对象 · 空为直接关联','mid',['',...biz8],'',['src','attr','left','right'].map(k=>v+'.'+k+'="";').join(''))+q.keys.map(([l,r],j)=>pair(pick('起点键 *',l,fields(a),v+'.keys['+j+'][0]=this.value;change()'),pick('终点键 *',r,fields(b),v+'.keys['+j+'][1]=this.value;change()'))).join('')+(mid?pair(set('中间起点键 *','left',f,''),set('中间终点键 *','right',f,''))+small('实例键示例 · '+f[0]+' + 版本'):row5(btn('＋ 匹配键',v+'.keys.push(["",""]);change()')+(q.keys.length>1?btn('移除末键',v+'.keys.pop();change()'):'')))+set('属性来源','src',mid?['中间对象','起点','终点']:['起点','终点'],mid?'中间对象':'起点',v+'.attr="";')+set('属性 · 默认不取','attr',['',...(q.src==='终点'?fields(b):q.src==='起点'||!mid?fields(a):f)],'')+small(mid&&(!q.src||q.src==='中间对象')?'中间属性默认作为边属性':'默认对象属性引用，升为边属性须唯一对应')+(q.label==='替代'?warn('默认不逆向、不传递、不换算。'):'');z.innerHTML+=conditions6(q,i)+maintain9([q.a,q.b]);explain62(z)
+ z.innerHTML=head9()+'<h3>'+E(a.name+' → '+b.name)+'</h3>'+small('从一个起点向外连接，每个对象只接收一条入边。多组键需同时匹配，匹配情况请查看实例。')+pair(relChoose(q,i),set('基数 *','card',cards4,'1:N'))+set('启用能力 · 默认关联查询','cap',caps(q.label),'关联查询')+set('中间对象 · 空为直接关联','mid',['',...biz8],'',['src','attr','left','right'].map(k=>v+'.'+k+'="";').join(''))+q.keys.map(([l,r],j)=>pair(pick('起点键 *',l,fields(a),v+'.keys['+j+'][0]=this.value;change()'),pick('终点键 *',r,fields(b),v+'.keys['+j+'][1]=this.value;change()'))).join('')+(mid?pair(set('中间起点键 *','left',f,''),set('中间终点键 *','right',f,''))+small('实例键示例 · '+f[0]+' + 版本'):row5(btn('＋ 匹配键',v+'.keys.push(["",""]);change()')+(q.keys.length>1?btn('移除末键',v+'.keys.pop();change()'):'')))+set('属性来源','src',mid?['中间对象','起点','终点']:['起点','终点'],mid?'中间对象':'起点',v+'.attr="";')+set('属性 · 默认不取','attr',['',...(q.src==='终点'?fields(b):q.src==='起点'||!mid?fields(a):f)],'')+small(mid&&(!q.src||q.src==='中间对象')?'中间属性默认作为边属性':'默认对象属性引用，升为边属性须唯一对应')+(q.label==='替代'?warn('默认不逆向、不传递、不换算。'):'');z.innerHTML+=conditions6(q,i)+maintain9([q.a,q.b]);explain62(z)
 }
 
 function pathNodes(){let a=[];for(let i of M.route){let e=G.edges[i],x=e.a,y=e.b;if(M.dir==='反向')[x,y]=[y,x];if(!a.length)a.push(x);if(a.at(-1)!==x)return [];a.push(y)}return a.length?a:G.nodes.length===1?[0]:[]}

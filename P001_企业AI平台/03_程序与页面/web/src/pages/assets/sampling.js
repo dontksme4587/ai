@@ -125,6 +125,22 @@ const ModelSamples = (() => {
     }
     panel.prepend(head)
   }
+  function showRelations(parent,reports) {
+    for(const r of reports || []) {
+      if(r.rule!=='relation')continue;
+      element(parent,'p',[r.node,r.actual,(r.fields||[]).join('、'),r.advice].filter(Boolean).join(' · '));
+    }
+  }
+
+  function guidance(message) {
+    if(/未映射|映射缺失|未完成映射|属性缺失/.test(message))return '请在业务对象中核对属性与已发布来源版本。';
+    if(/未命中|未完全命中|找不到匹配|无匹配|未找到贯通|没有匹配|零匹配/.test(message))return '请核对两端关联键和筛选范围。无匹配记录不能按零值计算。';
+    if(/多路汇入|循环或不可达|唯一的起点|未连通/.test(message))return '请保留一个起点，按方向逐段连接，每个对象只接收一条入边。';
+    if(/缺失值|无数据|没有数据|无可用数据/.test(message))return '请核对来源版本和缺失字段，空值不等于零。';
+    if(/尚未接入|不支持.*运算/.test(message))return '当前计算能力不支持该公式，不能确认试算。';
+    return '';
+  }
+
   async function view(kind,definition) {
     if(['task','trial','verify','metric'].includes(kind)){
       const ok=await new Promise(resolve=>{
@@ -176,15 +192,26 @@ const ModelSamples = (() => {
       if(quality.length)element(modal,'p',quality.join(' · '));
       toggle.disabled=false;
       const issues=data.problems || [];
-      const failed=data.passed===false||data.notes.some(msg=>msg.startsWith('未通过'));
+      const failed=data.passed===false||data.run_status==='failed'||data.notes.some(msg=>msg.startsWith('未通过'))||
+        data.reports?.some(r=>r.severity==='阻断');
+      showRelations(modal,data.reports);
+      const sources=(data.evidence||[]).filter(x=>x.kind==='file').map(x=>x.name+' '+(x.version||'版本未返回'));
+      if(sources.length)element(modal,'p','来源版本 · '+[...new Set(sources)].join('、'));
       status.textContent=(failed?'校验未通过 · ':'')+data.checked_at+(data.mode==='formal'?' · 正式查询，关闭后清除明细':' · 临时取样，关闭后清除');
-      if(data.verification){
-        heading.textContent='全范围试算 · 不生成正式结果';
+      const trialOK=kind==='verify' && data.mode==='verification' && data.passed===true &&
+        !failed && !data.warning && data.run_status==='completed' && data.trace_id &&
+        data.verification?.value!=null && data.verification.count!=null && Boolean(data.verification.unit);
+      if(kind==='verify')heading.textContent='全范围试算 · 不生成正式结果';
+      if(kind==='verify' && !trialOK && !failed && !data.warning){
+        status.textContent='缺少完整试算回执，暂不能确认。请查看依据后重新试算。';
+        status.className='sample-failed';
+      }
+      if(trialOK){
         if(data.verification.groups?.length)renderRows(modal,{name:'分组试算',formal:true,total:data.verification.groups.length,rows:data.verification.groups.map(x=>({'分组':x.label,'结果':x.value}))});
-        status.textContent=data.checked_at+' · '+data.verification.value+' '+data.verification.unit+' · 关闭后清除明细';
+        status.textContent=data.checked_at+' · 输入 '+data.verification.count+' 行 · '+(definition.cfg?.dim||'整体')+' · '+data.verification.value+' '+data.verification.unit+' · 关闭后清除明细';
         for(const v of data.views)v.formal=true;
       }
-      if(data.mode==='formal'){
+      if(data.mode==='formal' && kind!=='verify'){
         heading.textContent='正式查询结果';
         for(const v of data.views)v.formal=true;
         for(const m of data.metric_summary||[])element(modal,'p',m.name+(m.dimension?' · '+m.dimension+'='+m.group:'')+' · '+m.value+' '+m.unit);
@@ -193,18 +220,20 @@ const ModelSamples = (() => {
         status.textContent='⚠ 未取得实例，暂未验证 · '+data.checked_at+' · '+data.warning;
         status.style.color='#97520a';
       }else if(failed)status.className='sample-failed';
+      if(failed && kind==='verify' && !data.warning)status.textContent='试算未通过，请核对下方原因与来源依据。';
       const methods=Object.values(data.methods||{});
       if(methods.length)element(modal,'p','本次取数 · '+methods.join('、'));
       for(const message of new Set(data.notes.filter(m=>m.startsWith('未通过'))))
-        element(modal,'p',message.slice(5)).className='sample-failed';
+        element(modal,'p',[message.replace(/^未通过[：: ]*/,''),guidance(message)].filter(Boolean).join(' ')).className='sample-failed';
       for(const v of issues)renderRows(modal,v,true);
       for(const message of new Set(data.notes.filter(m=>!m.startsWith('未通过'))))
         element(modal,'p',message);
       for(const v of data.views)renderRows(modal,v);
-      if(data.verification)return {...data.verification,trace:data.trace_id};
+      if(trialOK)return {...data.verification,trace:data.trace_id,sources:sources.join('、')};
     } catch(e){
       if(!modal.open)return;
-      status.textContent=e.message;
+      status.textContent=[e.message,guidance(e.message)].filter(Boolean).join(' ');
+      showRelations(modal,e.details?.reports);
       status.className='sample-failed';
       showEvidence(panel,e.evidence);showTrace(panel,e.details);
       if(e.evidence?.length)element(panel,'p','仅列出失败前已收到的取样依据。');

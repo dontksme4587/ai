@@ -392,7 +392,8 @@
     const head = '<div class="row"><span class="tag ' + statusTagCls(o) + '">' + esc(o.status_label) + '</span>' +
       '<small>' + esc(originLabel(o)) + ' · v' + (o.latest_version_no || 1) + '</small>' +
       (o.based_on_published ? '<small class="warn">已发布 v' + (o.published_version_no || '') + ' 仍生效</small>' : '') +
-      '<span class="push muted-list">来源：' + esc(o.source_name || '') + '　主表：' + esc(o.main_table_name || '') + '</span></div>';
+      '<span class="push muted-list">来源：' + esc(o.source_name || '') + '　主表：' + esc(o.main_table_name || '') + '</span></div>' +
+      '<small>当前来源 · '+esc(sourceSummary(d.definition?.main_table_id || o.main_table_id))+'</small>';
     const tabsHtml = '<section class="bar tabs">' + tabs.map((x, k) =>
       '<button type="button" class="' + (k === detailTab ? 'sel' : '') + '" data-tab="' + k + '">' + x + '</button>').join('') + '</section>';
     const body = head + '<a class="link" target="_blank" rel="noopener" href="/知识库.html?type=data&asset='+encodeURIComponent(o.id)+'">知识引用</a>' + tabsHtml + '<div id="paneBody"></div>' + detailActionBar(o);
@@ -484,7 +485,7 @@
     attrs.forEach((a) => {
       const info = attrMappingInfo(a);
       const inheritTag = (a.origin === 'inherit' || a.from_parent_aid) ? ' <span class="tag blue">继承自父对象</span>' : '';
-      html += '<tr><td>' + esc(a.code || '—') + '</td><td><b>' + esc(a.name) + '</b></td><td>' + esc(info.table) + '</td><td>' + esc(info.field) + '</td>' +
+      html += '<tr><td>' + esc(a.code || '—') + '</td><td><b>' + esc(a.name) + '</b>' + (a.unique_key ? ' · 唯一键' : '') + '</td><td>' + esc(info.table) + '</td><td>' + esc(info.field) + '</td>' +
         '<td><span class="tag ' + info.cls + '">' + esc(info.label) + '</span>' + inheritTag + '</td></tr>';
     });
     html += '</table></div>';
@@ -1970,9 +1971,9 @@
 
     html += '<div class="bar"><h3 style="margin:0">属性映射</h3>' +
       '<button type="button" id="autoMap" class="primary"' + (!e.mainTableId ? ' disabled' : '') + '>自动映射</button>' +
-      '<button type="button" id="manualMap">人工维护</button><small id="mapNote" role="status">自动映射按主键倒序取 100 条，补齐有值字段。人工维护不限。</small></div>' +
+      '<button type="button" id="manualMap">人工维护</button><small id="mapNote" role="status">按样本补齐有值字段。多选组成唯一键，无标题列请人工核对。</small></div>' +
       '<div class="attr-row sample-head"><b>唯一键</b><b>属性编码</b><b>属性描述</b><b>来源表.字段 · 字段描述</b><b>操作</b></div>' +
-      '<div id="attrRows"></div>' +
+      '<small id="sourceKeys"></small><div id="attrRows"></div>' +
       '<div id="problem" role="status"></div>' +
       '<div class="foot"><button type="button" id="keysBtn">建议唯一键</button><button type="button" id="sampleBtn">查看实例</button><button type="button" id="validateBtn">配置检查</button>' +
       '<button type="button" class="primary" id="saveBtn">校验并保存草稿</button></div></form>';
@@ -2016,16 +2017,31 @@
       (t.fields || []).forEach((f) => {
         const val = t.id + ':' + f.pos;
         const sel = attr.mapping && attr.mapping.type === 'direct' && attr.mapping.table_id === t.id && attr.mapping.pos === f.pos ? ' selected' : '';
-        html += '<option value="' + esc(val) + '"' + sel + '>' + esc(t.table_name + '.' + sourceText(f)) + '</option>';
+        html += '<option value="' + esc(val) + '"' + sel + '>' + esc(t.table_name + '.' + sourceText(f) + (f.role ? ' · '+f.role : '')) + '</option>';
       });
     });
     html += '<option value="expr"' + (attr.mapping && attr.mapping.type === 'expression' ? ' selected' : '') + '>派生表达式…</option>';
     return html;
   }
 
+  function sourceSummary(id) {
+    const t = tableById(id);
+    if (!t) return '请选择来源主表';
+    const keys = keyFieldsOf(t).map(k => k.label).join(' + ');
+    return [t.table_name, t.current_version, t.usable ? '来源就绪' : t.unavailable_reason,
+      t.mapping_version && '来源映射 '+t.mapping_version, '源表键 '+(keys || '未提供')].filter(Boolean).join(' · ');
+  }
+
+  function updateKeys() {
+    const keys = editor.attrs.filter(a=>a.unique_key).map(a=>a.name || a.code || '未命名');
+    $('sourceKeys').textContent = sourceSummary(editor.mainTableId)+' ｜ 对象唯一键 '+(keys.join(' + ') || '未选')+
+      (keys.length>1?'（共同识别一行）':'');
+  }
+
   function renderAttrRows() {
     const box = $('attrRows');
     if (!box) return;
+    updateKeys();
     const e = editor;
     let html = '';
     e.attrs.forEach((a, idx) => {
@@ -2046,6 +2062,7 @@
     box.querySelectorAll('[data-unique]').forEach(el => el.onchange = () => {
       e.attrs[+el.dataset.unique].unique_key = el.checked;
       e.manualKey = true;
+      updateKeys();
       $('mapNote').textContent='人工指定唯一键 · 已选 '+e.attrs.filter(a=>a.unique_key).length+' 项';
     });
     box.querySelectorAll('.map-sel').forEach((sel) => {
@@ -2080,6 +2097,7 @@
       inp.oninput = () => {
         const a = e.attrs[Number(inp.closest('.attr-row').dataset.idx)];
         a.name = inp.value.trim();
+        updateKeys();
       };
     });
     box.querySelectorAll('[data-del]').forEach((btn) => {
@@ -2136,7 +2154,9 @@
         const before=e.attrs.length;
         const mapped=new Set(e.attrs.filter(a=>a.mapping?.type==='direct').map(a=>a.mapping.table_id+':'+a.mapping.pos));
         let empty=0;
+        const unnamed=[];
         if(!only)joinedTables().forEach(t=>t.fields.forEach(f=>{
+          if(/^_col\d+$/i.test(f.raw) && !mapped.has(t.id+':'+f.pos)){unnamed.push(f.raw);return;}
           if(!data.warning && !data.tables[t.id].counts[f.pos]){empty++;return;}
           if(mapped.has(t.id+':'+f.pos))return;
           const a={origin:'own'};
@@ -2151,7 +2171,7 @@
           }else hint='未能映射完整主键，请人工勾选唯一键';
         }
         renderAttrRows();
-        note.textContent=(only?'':(data.notes.length?data.notes.join('；')+'。':'')+'新增 '+(e.attrs.length-before)+' 项，样本全空 '+empty+' 项。')+hint;
+        note.textContent=(only?'':(data.notes.length?data.notes.join('；')+'。':'')+'新增 '+(e.attrs.length-before)+' 项，样本全空 '+empty+' 项。')+hint+(unnamed.length?'。未自动映射 '+unnamed.join('、')+'，原字段保留，请人工确认。':'');
       } catch(err){note.textContent=err.message;BrainDialog.notice(err.message);}
       finally {form.inert=false;}
     }
@@ -2438,7 +2458,7 @@
     v = v.validation;
     const blocked = !v.ok;
     const children = impact.children || [];
-    let html = '<div id="confirmPath"></div>';
+    let html = '<div id="confirmPath"></div><p>'+esc(sourceSummary(detailData.definition.main_table_id))+'</p><p>发布后可用「查看实例」核对实际取数。</p>';
     html += '<section class="box"><h3 style="margin:0 0 8px">发布前校验</h3>' + renderValidation(v) + '</section>';
     html += '<section class="box"><h3 style="margin:0 0 6px">影响范围</h3>';
     if (children.length) {
