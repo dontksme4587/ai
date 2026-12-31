@@ -70,6 +70,9 @@ class Integrations(unittest.TestCase):
         self.runcc('instance.activate',id='local')
 
     def runcc(self,action,**b):return cc._write(self.h,action,b)
+    def checked(self,**fields):
+        proof=self.act('check',**fields)['proof']
+        return self.act('batch',proof=proof,**fields)
     def act(self,action,**b):return a.handle(self.h,dict(action=action,operation_id=uuid.uuid4().hex,reason='隔离核验',confirmed=True,**b))
     def register(self,cid,path,inputs,outputs,values):
         write=cid=='WRITE'
@@ -110,7 +113,7 @@ class Integrations(unittest.TestCase):
         a.tick(self.h)
         job=self.act('read')['jobs'][0]
         self.assertEqual(job['state'],'partial',job)
-        self.act('batch',command='retry',ids=[j['id']],retry_writes=True)
+        self.checked(command='retry',ids=[j['id']],retry_writes=True)
         a.tick(self.h)
         self.assertEqual(self.act('read')['jobs'][0]['state'],'completed')
         ops=self.server.sent
@@ -128,7 +131,7 @@ class Integrations(unittest.TestCase):
         a.tick(self.h)
         gap=self.act('read')['jobs'][0]
         self.assertEqual(gap['state'],'missed')
-        self.act('batch',ids=[gap['id']],command='recover')
+        self.checked(ids=[gap['id']],command='recover')
         a.tick(self.h)
         done=self.act('read')['jobs'][0]
         self.assertEqual(done['period']['as_of'],first,done)
@@ -145,7 +148,7 @@ class Integrations(unittest.TestCase):
     def test_cancel_releases_only_unsent(self):
         fields=self.prepare(['catalog-v1'])
         job=self.act('run',**fields)
-        self.act('batch',command='cancel',ids=[job['id']])
+        self.checked(command='cancel',ids=[job['id']])
         self.assertEqual(self.act('run',**fields)['state'],'queued')
         self.assertFalse(self.server.sent)
         with patch.dict(cc.POLICY,automation_writes={}):

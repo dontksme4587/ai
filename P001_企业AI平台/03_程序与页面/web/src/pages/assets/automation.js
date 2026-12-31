@@ -461,6 +461,62 @@ function taskHint(j){
  const t=ownerOf(j)
  return t?' · 任务'+label(taskState(t)):''
 }
+function periodLabel(j){
+ const seconds=String(new Date(j.at*1000).getSeconds()).padStart(2,'0')
+ return fmt(j.at)+':'+seconds+' · '+j.id.slice(0,8)
+}
+function recoveryDialog(t,initial){
+ const d=dialog('恢复任务 · '+t.name),p=d.body
+ const source={generated:'暂停期间新增',waiting:'已生成未入队',queued:'已入队',retry:'原重试',blocked:'阻塞'}
+ let discard=false
+ function draw(r,first=true){
+  p.replaceChildren();d.foot.replaceChildren();el(d.foot,'p','','error')
+  const c=r.counts,bar=div(p),picks=[]
+  hint(bar,'待处理 '+c.total+' 期 · 可补 '+c.eligible+' · 已分批确认 '+c.reserved+' · 已过期 '+c.expired+' · 其他不可补 '+c.unavailable)
+  hint(p,'已入队 '+c.queued+' · 已生成未入队 '+c.waiting+' · 重试 '+c.retry+' · 阻塞 '+c.blocked+' · 新增遗漏 '+c.generated)
+  hint(p,'运行中 '+c.running+' 期不重复派发，保留已生成的未来排期 '+c.future+' 期，后续按原规则调度。')
+  hint(p,(r.complete?'完整预览':'部分明细')+' · 当前展示 '+r.gaps.length+' 期，未展示 '+r.unshown+' 期。每批最多 '+S.config.batch+' 期。')
+  for(const [why,n] of Object.entries(r.reasons))hint(p,why+' · '+n+' 期')
+  hint(p,'补跑使用'+(t.dest.kind==='history'?'原计划时间':'当前数据，不还原历史')+'。已确认批次在恢复后才入队，未选择及预览后新增的遗漏不自动执行。')
+  const tools=div(p),list=div(p,'inner'),choice=el(p,'p')
+  if(r.stale)hint(p,'已确认的期次发生变化，请选择不补跑后恢复，再核对明细。')
+  const selected=()=>picks.filter(([cb])=>cb.checked).map(([,id])=>id)
+  function update(){
+   choice.textContent='恢复时补跑 '+(discard?0:c.reserved+selected().length)+' 期'+(discard?'（放弃前面已选批次）':'')
+  }
+  for(const x of r.gaps){
+   const cb=check(div(list),periodLabel(x)+' · '+source[x.source]+(x.problem?' · '+x.problem:''))
+   cb.disabled=!!x.problem||r.stale
+   if(!cb.disabled){picks.push([cb,x.id]);cb.onchange=()=>{discard=false;update()}}
+  }
+  const set=fn=>{picks.forEach(([cb],i)=>cb.checked=fn(i));update()}
+  btn(tools,'不补跑',()=>{discard=true;set(()=>false)})
+  if(first&&picks.length)btn(tools,'仅最近可补一期',()=>{discard=false;set(i=>i===0)})
+  if(picks.length)btn(tools,r.complete?'全部可补':'选中本页可补项',()=>{discard=false;set(()=>true)})
+  if(r.more)btn(tools,'下一页',()=>load(r.more))
+  btn(tools,'刷新预检',()=>load())
+  async function load(before){
+   if(selected().length)throw Error('请先确认本批，或取消勾选后再翻页或刷新。')
+   draw(await api('resume_preview',{...ref(t),before}),!before)
+  }
+  detail(p,'目标与触发规则',{target:t.dest,inputs:t.inputs,triggers:t.triggers})
+  const batchId=crypto.randomUUID(),enableId=crypto.randomUUID()
+  if(picks.length)btn(d.foot,'确认本批并继续选择',async()=>{
+   const ids=selected()
+   if(!ids.length)throw Error('请先勾选本批期次。')
+   await api('batch',{...ref(t),command:'reserve_recovery',ids,proof:r.proof,operation_id:batchId,confirmed:true,reason:'确认暂停期次，恢复时补跑'})
+   draw(await api('resume_preview',ref(t)))
+  })
+  btn(d.foot,'确认恢复',async()=>{
+   const result=await api('enable',{...ref(t),recover_ids:selected(),discard,proof:r.proof,operation_id:enableId,confirmed:true,reason:'确认恢复及补跑范围'})
+   d.close()
+   try{await u.refresh()}catch(e){u.notice('任务已恢复，刷新失败，请核对最新排期。'+e.message,true);return}
+   u.notice('任务已恢复 · 补跑入队 '+result.recovered.length+' 期 · 不补跑 '+result.skipped+' 期 · 保留已有未来排期 '+result.future+' 期。')
+  },'primary')
+  update()
+ }
+ draw(initial)
+}
 function taskPage(p){
  const r=div(p,'head');el(r,'h2','任务管理')
  const q=field(r,'搜索任务',query)
@@ -495,22 +551,11 @@ function taskPage(p){
     btn(a,'暂停',()=>confirmAction('暂停','pause',ref(t),'暂停后不再发起新执行，已运行的任务保留回执。'))
    }else{
     if(state!=='ended')btn(a,t.status==='paused'?'恢复':'启用',async()=>{
-     const preview=t.status==='paused'?await api('resume_preview',ref(t)):null
-     const d=dialog(preview?'恢复任务':'确认启用'),picks=[]
-     if(preview){
-      const valid=preview.gaps.filter(x=>!x.problem)
-      hint(d.body,'暂停期间错过 '+preview.gaps.length+' 期，可补 '+valid.length+' 期，不可补 '+(preview.gaps.length-valid.length)+' 期。默认只恢复以后调度，勾选后按'+(t.dest.kind==='history'?'原计划时间':'当前数据')+'补跑。')
-      const bar=div(d.body)
-      for(const x of preview.gaps){
-       const cb=check(div(d.body),fmt(x.at)+' '+x.problem)
-       cb.disabled=!!x.problem
-       if(!cb.disabled)picks.push([cb,x.id])
-      }
-      for(const [s,fn] of [['不补跑',()=>false],['仅最近一期',i=>i===picks.length-1],['全部可补',()=>true]])btn(bar,s,()=>picks.forEach(([x],i)=>x.checked=fn(i)))
-     }
+     if(t.status==='paused')return recoveryDialog(t,await api('resume_preview',ref(t)))
+     const d=dialog('确认启用')
      hint(d.body,'启用后将按下列规则发起真实调用，请核对执行范围和触发方式。')
      detail(d.body,'目标与触发规则',{target:t.dest,inputs:t.inputs,triggers:t.triggers}).open=true
-     btn(div(d.foot),preview?'确认恢复':'确认启用',()=>commit(d,'enable',{...ref(t),recover_ids:picks.filter(([c])=>c.checked).map(([,id])=>id)},preview?'恢复及核对期次':'核对后启用'),'primary')
+     btn(div(d.foot),'确认启用',()=>commit(d,'enable',ref(t),'核对后启用'),'primary')
     },'primary')
     btn(a,'编辑',()=>editor('task',t))
    }
@@ -670,20 +715,33 @@ function review(list,cmd){
   box.replaceChildren()
   for(const x of r.results)hint(box,(x.allowed?'✓ ':'✕ ')+x.name+' · '+(x.note||label(x.state)))
  }
- let ok
+ const chosen=new Set()
+ let proof,operationId,ok
+ function invalidate(){
+  proof=null;chosen.clear();ok.disabled=true;box.replaceChildren()
+ }
  btn(foot,'预检',async()=>{
-  ok.disabled=true
+  invalidate()
   const request=body(),r=await api('check',request)
   if(JSON.stringify(request)!==JSON.stringify(body()))return
-  show(r);ok.disabled=!r.results.some(x=>x.allowed)
+  proof=r.proof;operationId=crypto.randomUUID()
+  for(const row of r.results){
+   const j=list.find(x=>x.id===row.id)
+   const cb=check(div(box),row.name+' · '+periodLabel(j)+' · '+(row.note||label(row.state)),row.allowed)
+   cb.disabled=!row.allowed
+   if(row.allowed)chosen.add(row.id)
+   cb.onchange=()=>{if(cb.checked)chosen.add(row.id);else chosen.delete(row.id);ok.disabled=!chosen.size}
+  }
+  ok.disabled=!chosen.size
  })
  ok=btn(foot,'确认'+text,async()=>{
-  const r=await api('batch',{...body(),confirmed:true,reason:why.value})
+  if(!proof||!chosen.size)throw Error('请重新预检并勾选记录。')
+  const r=await api('batch',{...body(),ids:[...chosen],proof,operation_id:operationId,confirmed:true,reason:why.value})
   show(r);foot.replaceChildren();hint(foot,'操作结束，以上为逐项结果。')
   await u.refresh()
  },'primary')
  ok.disabled=true
- p.oninput=()=>ok.disabled=true
+ p.oninput=e=>{if(!box.contains(e.target))invalidate()}
 }
 function runs(p){
  const head=div(p,'head');el(head,'h2','运行管理')

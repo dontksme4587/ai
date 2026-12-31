@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
             req=urllib.request.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
             with urllib.request.urlopen(req,timeout=10) as resp:return json.load(resp)
         def auto(action,**fields):
-            return post('/api/automation/workspace',dict(confirmed=True,operation_id=secrets.token_hex(),reason='隔离验收',action=action,**fields))
+            return post('/api/automation/workspace',dict(confirmed=True,operation_id=fields.pop('operation_id',secrets.token_hex()),reason='隔离验收',action=action,**fields))
         def snapshot():return auto('read')
         def wizard():
             page.locator('.aut').first.get_by_role('button',name='新建任务',exact=True).click()
@@ -503,6 +503,132 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
             expect(page.locator('.aut')).to_contain_text('计划过多')
             expect(slot('其他任务')).to_have_count(limit)
             print('PASS Chrome history vs SQLite',len(rows),limit+1,limit)
+            # Batch safety through the actual HTTP boundary plus a SQLite before/after check.
+            def refuses(action,**fields):
+                try:auto(action,**fields)
+                except urllib.error.HTTPError as err:
+                    assert err.code in (409,422),err
+                    return
+                raise AssertionError('unexpected acceptance: '+action)
+            batch_task=make_task('范围核对','paused')
+            with db:
+                a1=seed(batch_task,now-400,'queued','甲')
+                a2=seed(batch_task,now-300,'queued','乙')
+                a3=seed(batch_task,now-200,'queued','丙')
+            def cancel_check(ids):
+                return auto('check',command='cancel',ids=ids)['proof']
+            def cancel_body(proof,ids):
+                return dict(command='cancel',proof=proof,ids=ids)
+            frozen=cancel_check([a1,a2])
+            refuses('batch',command='cancel',ids=[a1])
+            refuses('batch',**cancel_body(frozen,[a1,a3]))
+            refuses('batch',**cancel_body(dict(frozen,signature='bad'),[a1]))
+            def transition(key,new):
+                with db:
+                    row=job(key)
+                    row['state']=new
+                    db.execute('UPDATE auto_jobs SET state=?,body=? WHERE id=?',(new,json.dumps(row),key))
+            transition(a2,'cancelled')
+            refuses('batch',**cancel_body(frozen,[a1,a2]))
+            assert job(a1)['state']=='queued'
+            mixed=cancel_check([a1,a2])
+            assert list(mixed['allowed'])==[a1]
+            transition(a2,'waiting')
+            refuses('batch',**cancel_body(mixed,[a1,a2]))
+            op=secrets.token_hex()
+            approved=cancel_body(mixed,[a1])
+            auto('batch',operation_id=op,**approved)
+            assert auto('batch',operation_id=op,**approved)['replayed']
+            refuses('batch',operation_id=op,**cancel_body(mixed,[a2]))
+            assert job(a1)['state']=='cancelled' and len(job(a1)['events'])==1
+            assert job(a2)['state']=='waiting'
+            page.reload()
+            click('运行管理')
+            page.get_by_label('任务',exact=True).select_option(batch_task)
+            page.get_by_label('全选',exact=True).check()
+            click('取消或请求终止')
+            val('操作原因','确认只取消一个期次')
+            ok('预检')
+            enabled_rows=d.locator('input[type=checkbox]:enabled')
+            expect(enabled_rows).to_have_count(2)
+            expect(d.locator('input[type=checkbox]:disabled')).to_have_count(1)
+            enabled_rows.last.uncheck()
+            with page.expect_request(lambda r:r.url.endswith('/automation/workspace') and r.post_data_json['action']=='batch') as posted:
+                ok('确认取消或请求终止')
+            expect(d).to_contain_text('操作结束')
+            submitted=posted.value.post_data_json['ids']
+            assert len(submitted)==1 and submitted[0] in (a2,a3)
+            assert [k for k in (a2,a3) if job(k)['state']=='cancelled']==submitted
+            ok('关闭')
+            print('PASS HTTP batch subset, denied then allowed, tampering, scope change, replay / UI shrink')
+            # Advance the pause boundary in the disposable database; normal scan and dispatch remain live.
+            base_time=int(time.time())-86400+6
+            high=make_task('高频恢复核对','paused',start=base_time-864000,
+                           triggers=[dict(kind='interval',first=base_time,seconds=10)])
+            ref_high=dict(id=high,version=1)
+            with db:
+                db.execute("UPDATE cc_config SET payload=json_set(payload,'$.at',?) WHERE kind='pause_info' AND id=?",(base_time,high))
+                db.execute("UPDATE cc_config SET payload=json_set(payload,'$.next',?) WHERE kind='time_cursor' AND id=?",(base_time,high+'.1.0'))
+                done=seed(high,base_time-100,'completed','已完成',['completed'])
+                queued=seed(high,base_time-90,'queued','暂停前入队')
+                waiting=seed(high,base_time-80,'waiting','提前生成')
+                overdue=seed(high,base_time-8*86400,'queued','过期')
+                future=seed(high,now+4000,'waiting','未来')
+                running=seed(high,base_time-60,'running','执行中',['running'])
+            old=auto('resume_preview',**ref_high)
+            assert old['counts']['running']==1 and old['counts']['expired']==1
+            transition(running,'completed')
+            refuses('enable',**ref_high,proof=old['proof'])
+            preview=auto('resume_preview',**ref_high)
+            counts=preview['counts']
+            expected=(preview['proof']['stamp']-base_time)//10+1
+            assert counts['generated']==expected and expected>=8640
+            assert counts['total']==expected+3 and counts['eligible']==expected+2
+            assert counts['expired']==1 and counts['future']==1 and counts['queued']==2 and counts['waiting']==1
+            assert not preview['complete'] and preview['unshown']==counts['total']-20
+            keys=list(preview['proof']['allowed'])
+            assert len(keys)==20
+            def reserve(ids):
+                return dict(ref_high,command='reserve_recovery',proof=preview['proof'],ids=ids)
+            refuses('batch',**reserve([keys[0],done]))
+            refuses('batch',**reserve(keys+[overdue]))
+            auto('batch',**reserve(keys[:1]))
+            assert not db.execute('SELECT 1 FROM auto_jobs WHERE id=?',(keys[0],)).fetchone()
+            page.reload()
+            high_card=page.locator('.deck > .box').filter(has_text='高频恢复核对')
+            high_card.get_by_role('button',name='恢复',exact=True).click()
+            expect(d).to_contain_text('部分明细')
+            expect(d).to_contain_text('已分批确认 1')
+            expect(d.get_by_role('button',name='全部可补')).to_have_count(0)
+            expect(d.locator('input[type=checkbox]')).to_have_count(20)
+            d.locator('input[type=checkbox]').first.check()
+            with page.expect_request(lambda r:r.url.endswith('/automation/workspace') and r.post_data_json.get('command')=='reserve_recovery') as req:
+                ok('确认本批并继续选择')
+            expect(d).to_contain_text('已分批确认 2')
+            second=req.value.post_data_json['ids'][0]
+            assert second!=keys[0]
+            ok('关闭')
+            high_card.get_by_role('button',name='恢复',exact=True).click()
+            expect(d).to_contain_text('已分批确认 2')
+            with page.expect_response(lambda r:r.url.endswith('/automation/workspace') and r.request.post_data_json['action']=='enable') as enabled_response:
+                ok('确认恢复')
+            result=enabled_response.value.json()
+            assert set(result['recovered'])=={keys[0],second}
+            expect(page.locator('#notice')).to_contain_text('补跑入队 2',timeout=20000)
+            for _ in range(90):
+                if all(job(k)['state']=='completed' for k in result['recovered']):break
+                time.sleep(.5)
+            for k in result['recovered']:
+                assert job(k)['state']=='completed' and len(job(k)['attempts'])==1
+                assert len(job(k)['interventions'])==1
+            assert all(job(k)['state']=='paused_gap' for k in [queued,waiting])
+            assert job(overdue)['state']=='expired' and job(future)['state']=='waiting'
+            assert all(len(job(k)['attempts'])==1 for k in (done,running))
+            audit=[json.loads(r[0]) for r in db.execute("SELECT payload FROM cc_config WHERE kind='auto_audit' AND json_extract(payload,'$.object')=?",(high,))]
+            assert sum(r['action']=='batch' for r in audit)==2
+            assert any(r['result'].get('recovered')==result['recovered'] for r in audit)
+            assert {r[0] for r in db.execute("SELECT id FROM auto_jobs WHERE task=? AND json_extract(body,'$.recovery')=1",(high,))}==set(result['recovered'])
+            print('PASS mixed high frequency',counts,'shown',len(keys),'unshown',preview['unshown'],'approved',result['recovered'])
         assert not errors,errors
         browser.close()
     except Exception:

@@ -247,7 +247,10 @@ def create(db,t,s,stamp,paused=False):
     old=find(db,s['id'])
     if old:return old
     j=dict(s,created=stamp,events=[],attempts=[],items=[],resource=t['resource'],dest=t['dest'],priority=t['priority'])
-    if paused and not s.get('skip') and not s.get('problem') and s['at']<=stamp:return move(db,j,'paused_gap','暂停期间未执行，默认不补跑')
+    if paused and not s.get('skip'):
+        if stamp-s['at']>CFG['recovery_seconds']:return move(db,j,'expired','暂停期间已过补跑期限')
+        if s.get('problem'):return move(db,j,'skipped',s['problem'])
+        return move(db,j,'paused_gap','暂停期间未执行，未确认补跑')
     if s.get('problem'):return move(db,j,'blocked',s['problem'])
     if s.get('skip') or not active(t,s['at']):return move(db,j,'skipped',s.get('skip','超出任务有效期'))
     if s['at']>stamp:return move(db,j,'waiting','已调整排期')
@@ -304,7 +307,7 @@ def scan(db,stamp):
                 if i>=CFG['scan_limit']:
                     upto=s['origin']
                     break
-                create(db,t,slot(t,tr,s),stamp,s['origin']<cursor.get('resume',0))
+                create(db,t,slot(t,tr,s),stamp,s['at']<cursor.get('resume',0))
             put(db,'time_cursor',key,dict(next=upto,resume=cursor.get('resume',0)))
 
 def owners(db):
@@ -470,7 +473,7 @@ def perform(h,j,t):
             state='retry'
         if state in ('failed','partial') and j.get('recovery') and t.get('stop_on_failure') and not j.get('node'):
             change(db,TASK,t,'paused')
-            put(db,'pause_info',t['id'],dict(at=now()))
+            put(db,'pause_info',t['id'],dict(at=now(),cycle=uid()))
         move(db,current,state,code or ('仅表示流程已受理' if state=='accepted' else ''))
 
 def tick(h,pool=None):
@@ -648,16 +651,173 @@ def intervene(db,b,j,apply):
             enqueue(db,t,j,now())
     return dict(id=j['id'],name=j['name'],state=j['state'],allowed=True)
 
+# The proof is valid only on this service instance. A restart requires a fresh check.
+_PROOF_KEY=os.urandom(32)
+_PROOF_TTL=300
+
+def seal(scope):
+    return dict(scope,signature=hmac.digest(_PROOF_KEY,encode(scope).encode(),'sha256').hex())
+
+def verified(b,kind):
+    proof=b.get('proof')
+    require(isinstance(proof,dict),'请先重新预检。')
+    scope={k:v for k,v in proof.items() if k!='signature'}
+    require(isinstance(proof.get('signature'),str) and hmac.compare_digest(proof['signature'].encode(),seal(scope)['signature'].encode()) and scope.get('kind')==kind and 0<=now()-scope['stamp']<_PROOF_TTL,
+            '预检已过期或签名不一致，请重新预检。')
+    return scope
+
+def selection(ids,allowed=None):
+    require(isinstance(ids,list) and 0<len(ids)<=CFG['batch'] and all(isinstance(k,str) for k in ids)
+            and len(set(ids))==len(ids),'请分批选择不重复的记录。')
+    if allowed is not None:require(set(ids)<=set(allowed),'超出预检通过范围，请重新预检。')
+
 def batch(db,b,apply):
-    require(0<len(b['ids'])<=CFG['batch'],'请分批选择记录。')
+    ids=b['ids']
+    selection(ids)
+    if b.get('command')=='reserve_recovery':
+        require(apply,'请使用恢复预览。')
+        return resume(db,pick(db,TASK,b),b,stage=True)
+    options=digest({k:b.get(k) for k in ('command','retry_writes','use_current','evidence','decision')})
+    if apply:
+        scope=verified(b,'batch')
+        require(scope['options']==options,'处理条件变化，请重新预检。')
+        selection(ids,scope['allowed'])
+    rows=[find(db,k) for k in ids]
+    if b['command']=='recover':rows.sort(key=lambda j:(j or {}).get('at',0))
     result=[]
-    keys=list(dict.fromkeys(b['ids']))
-    if b['command']=='recover':keys.sort(key=lambda k:(find(db,k) or {}).get('at',0))
-    for key in keys:
-        j=find(db,key)
-        try:result.append(intervene(db,b,j,apply))
-        except ApiError as exc:result.append(dict(id=key,name=(j or {}).get('name'),allowed=False,note=str(exc)))
-    return dict(results=result)
+    allowed={}
+    for j in rows:
+        require(j,'找不到记录，请刷新并重新预检。')
+        try:
+            item=intervene(db,b,j,False)
+            evidence=receipt(db,j) if b['command']=='review' else None
+            allowed[j['id']]=digest([j,evidence])
+        except ApiError as exc:
+            item=dict(id=j['id'],name=j['name'],allowed=False,note=str(exc))
+        result.append(item)
+    if not apply:
+        return dict(results=result,proof=seal(dict(kind='batch',stamp=now(),options=options,allowed=allowed)))
+    require(all(allowed.get(k)==scope['allowed'][k] for k in ids),'记录或执行条件变化，请重新预检。')
+    return dict(results=[intervene(db,b,j,True) for j in rows])
+
+def pause_work(db,t,stamp,info,ids=(),before=None):
+    # Count the whole interval, retaining only one page and the explicitly requested slots.
+    rows=resources(db,CAL)
+    known={j['id']:j for j in jobs(db,task=t['id']) if j['version']==t['version']}
+    reserved=info.get('approved',{})
+    requested=set(ids)|set(reserved)
+    selected={}
+    counts=dict(total=0,eligible=0,expired=0,unavailable=0,reserved=0,future=0,running=0,
+                queued=0,waiting=0,retry=0,blocked=0,generated=0)
+    reasons={}
+    reason=''
+    if t['dest']['kind']=='write':reason='写入须单独确认，不能补跑'
+    elif not t['current'] and t['dest']['kind']!='history':reason='未授权当前数据且无历史快照'
+    elif any(j['state']=='unknown' for j in known.values()):reason='请先核实未知结果'
+    elif stopped(stamp):reason='平台停机窗口'
+    elif not t['start']<=stamp or t['end'] and stamp>=t['end']:reason='任务不在有效期'
+    def outstanding():
+        for j in known.values():
+            state=j['state']
+            if state in LIVE[:2]:counts['running']+=1
+            if state not in WAIT:continue
+            if j['at']>stamp:
+                counts['future']+=1
+                continue
+            counts[state]+=1
+            yield j
+        for tr in t['triggers']:
+            if not tr.get('enabled',True) or tr['kind'] not in cal.TIMED:continue
+            cursor=get(db,'time_cursor',f"{t['id']}.{t['version']}.{tr['key']}")
+            start=max(t['start'],cursor.get('next',info['at']),cursor.get('resume',0))
+            end=min(stamp+1,t.get('end') or stamp+1)
+            for s in cal.series(tr,start,end,rows):
+                if s.get('skip'):continue
+                j=slot(t,tr,s)
+                if j['id'] in known:continue
+                if j['at']>stamp:
+                    counts['future']+=1
+                    continue
+                counts['generated']+=1
+                yield j
+    def classify():
+        for j in outstanding():
+            counts['total']+=1
+            k=j['id']
+            problem=reason or j.get('problem','')
+            if stamp-j['at']>CFG['recovery_seconds']:
+                counts['expired']+=1
+                problem='超过补跑期限'
+            else:
+                if j.get('attempts'):problem='已有执行尝试，停止自动重试，需另行核对'
+                elif j.get('state')=='blocked' and not reason:
+                    check=cal.evaluate(t['triggers'][int(j['key'])],j['at'],rows,False)
+                    problem=check.get('problem') or check.get('skip') or ''
+                if problem:counts['unavailable']+=1
+                elif k in reserved:counts['reserved']+=1
+                else:counts['eligible']+=1
+            if problem:reasons[problem]=reasons.get(problem,0)+1
+            if k in requested and not problem:selected[k]=j
+            if k in reserved and not problem:continue
+            rank=[int(bool(problem)),-j['at'],k]
+            if not before or rank>before:yield rank,j,problem
+    batch_size=CFG['batch']
+    window=nsmallest(batch_size+1,classify(),key=lambda item:item[0])
+    page=window[:batch_size]
+    gaps=[dict(id=j['id'],at=j['at'],source=j.get('state','generated'),problem=problem) for _,j,problem in page]
+    unseen=counts['total']-counts['reserved']-len(gaps)
+    proof=seal(dict(kind='resume',stamp=stamp,context=digest([t,info,rows,known]),
+                    allowed={j['id']:digest(j) for _,j,problem in page if not problem}))
+    stale=any(k not in selected or digest(selected[k])!=v for k,v in reserved.items())
+    return dict(gaps=gaps,counts=counts,reasons=reasons,stale=stale,complete=unseen==0,unshown=unseen,
+                more=page[-1][0] if len(window)>batch_size else None,proof=proof),selected,known
+
+def resume(db,t,b,stage=False):
+    require(t['status']=='paused','请重新打开暂停任务。')
+    proof=verified(b,'resume')
+    info=get(db,'pause_info',t['id'])
+    ids=b['ids'] if stage else b.get('recover_ids',[])
+    if ids or stage:selection(ids,proof['allowed'])
+    stamp=now()
+    data,selected,known=pause_work(db,t,stamp,info,ids)
+    require(proof['context']==data['proof']['context'],'排期或暂停状态已变化，请重新预检。')
+    approved=info.get('approved',{})
+    require(not data['stale'] or b.get('discard') is True,'已选批次状态变化，请刷新并放弃失效批次。')
+    if b.get('discard'):
+        require(not stage and not ids,'放弃补跑时不能指定期次。')
+        approved={}
+    require(not set(ids).intersection(approved),'已确认的期次不可重复加入。')
+    chosen={**approved,**{k:proof['allowed'][k] for k in ids}}
+    require(all(k in selected and digest(selected[k])==v for k,v in chosen.items()),'期次已过期或条件变化，请重新预检。')
+    require(len(chosen)<=t['limit'],'超出任务队列上限，请缩小范围，恢复后再分批处理。')
+    if stage:
+        require(destination(db,t)==t['dest'],'执行目标变化，请重新核对。')
+        info['approved']=chosen
+        put(db,'pause_info',t['id'],info)
+        return dict(id=t['id'],results=[dict(id=k,allowed=True) for k in ids],reserved=len(chosen))
+    # Quiesce old queue rows before reactivating. Future slots and in-flight work stay untouched.
+    for j in known.values():
+        if j['state'] not in WAIT or j['at']>stamp:continue
+        if j['dest']['kind']=='write':state='cancelled'
+        elif stamp-j['at']>CFG['recovery_seconds']:state='expired'
+        elif j['attempts']:state='failed'
+        elif j['state']=='blocked' and j['id'] not in chosen:state='skipped'
+        else:state='paused_gap'
+        move(db,j,state,'暂停恢复时停止原排队' if j['id'] in chosen else '暂停恢复未补跑，原排队已停止')
+    change(db,TASK,t,'active')
+    for k in sorted(chosen,key=lambda k:selected[k]['at']):
+        j=selected[k]
+        if k not in known:j=create(db,t,j,stamp,paused=True)
+        intervene(db,dict(command='recover',use_current=True,reason=b['reason']),j,True)
+        require(j['state']=='queued','入队条件已变化，请重新预检。')
+    for tr in t['triggers']:
+        key=f"{t['id']}.{t['version']}.{tr['key']}"
+        cursor=get(db,'time_cursor',key)
+        put(db,'time_cursor',key,dict(next=cursor.get('next',info['at']),resume=stamp+1))
+    put(db,'pause_info',t['id'],dict(at=info['at']))
+    scan(db,stamp)
+    return dict(id=t['id'],version=t['version'],status=t['status'],recovered=list(chosen),
+                skipped=data['counts']['total']-len(chosen),future=data['counts']['future'])
 
 def mutate(db,b,action,external):
     if action=='calendar':
@@ -726,10 +886,12 @@ def mutate(db,b,action,external):
     if action=='pause':
         scan(db,now())
         require(t['status']=='active','任务未启用。')
-        put(db,'pause_info',t['id'],dict(at=now()))
+        put(db,'pause_info',t['id'],dict(at=now(),cycle=uid()))
         return change(db,TASK,t,'paused')
     require(t['status'] in ('draft','paused') and (not t['end'] or t['end']>now()),'任务已启用、到期或已换版。')
     require(destination(db,t)==t['dest'],'路由或版本变化，请重新编辑。')
+    if t['status']=='paused':return resume(db,t,b)
+    require(not b.get('recover_ids'),'新草稿没有暂停期次。')
     tpl=pick(db,TPL,t['template'])
     if tpl['status']=='draft':change(db,TPL,tpl,'frozen')
     for tr in t['triggers']:
@@ -738,12 +900,6 @@ def mutate(db,b,action,external):
         put(db,'time_cursor',key,dict(next=prev.get('next',now()),resume=now() if prev else 0))
     t=change(db,TASK,t,'active')
     scan(db,now())
-    if b.get('recover_ids'):
-        require((t['current'] or t['dest']['kind']=='history') and len(b['recover_ids'])<=CFG['batch'],'补跑未授权当前口径或超过批量上限。')
-        for k in b['recover_ids']:
-            j=find(db,k)
-            require(j and j['state']=='paused_gap' and j['task']==t['id'] and j['version']==t['version'],'所选期次已变化，请刷新后复核。')
-            intervene(db,dict(command='recover',use_current=True,reason=b['reason']),j,True)
     return t
 
 def handle(h,b,external=False):
@@ -762,16 +918,9 @@ def handle(h,b,external=False):
         if action=='resume_preview':
             t=pick(db,TASK,b)
             require(t['status']=='paused','仅暂停后可预览。')
-            begin=get(db,'pause_info',t['id']).get('at',now())
-            gaps=[]
-            for tr in t['triggers']:
-                if not tr.get('enabled',True):continue
-                for s in islice(cal.series(tr,max(begin,t['start']),min(now()+1,t['end'] or now()+1),resources(db,CAL)),CFG['scan_limit']):
-                    x=slot(t,tr,s)
-                    if find(db,x['id']) or s.get('skip') or s['at']>now():continue
-                    problem=s.get('problem') or ('已过补跑期限' if now()-s['at']>CFG['recovery_seconds'] else '' if t['current'] or t['dest']['kind']=='history' else '缺少原期快照')
-                    gaps.append(dict(id=x['id'],at=s['at'],problem=problem))
-            return dict(gaps=sorted(gaps,key=lambda x:x['at']))
+            info=get(db,'pause_info',t['id'])
+            require(info.get('at') is not None,'暂停时间缺失，请核对暂停记录。')
+            return pause_work(db,t,now(),info,before=b.get('before'))[0]
         if action in ('plans','preview','forecast'):require(cc.cap(db,'TIME.CALENDAR',1)['state']=='published','时间日历能力已停用。')
         if action=='plans':return schedules(db,b)
         if action=='preview':return adjust(db,b,False)
@@ -796,7 +945,7 @@ def handle(h,b,external=False):
         require(external or b.get('confirmed') is True and b.get('reason','').strip(),'请确认操作并填写原因。')
         cc.clean(b)
         result=mutate(db,b,action,external)
-        safe={k:v for k,v in result.items() if k in ('id','status','version','state','results','at','before','conflicts')}
+        safe={k:v for k,v in result.items() if k in ('id','status','version','state','results','at','before','conflicts','reserved','recovered','skipped','future')}
         put(db,'auto_audit',op,dict(operation=op,actor='authenticated-trigger' if external else os.environ.get('USERNAME') or 'local',signature=sig,action=action,stamp=now(),reason='外部触发' if external else b['reason'],object=b.get('id'),result=safe))
         return safe
 

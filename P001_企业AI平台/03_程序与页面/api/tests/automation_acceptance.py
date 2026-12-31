@@ -20,6 +20,9 @@ class Auto(unittest.TestCase):
         self.h=SimpleNamespace(engine=SimpleNamespace(data_dir=Path(d.name)))
         a.init(self.h)
         self.n=0
+    def checked(self,**fields):
+        proof=self.act('check',**fields)['proof']
+        return self.act('batch',proof=proof,**fields)
     def act(self,action,**b):
         self.n+=1
         return a.handle(self.h,dict(dict(action=action,operation_id='req'+str(self.n),confirmed=True,reason='核对目录'),**b))
@@ -62,7 +65,8 @@ class Auto(unittest.TestCase):
         x=self.act('read')['jobs'][0]
         self.assertEqual(x['state'],'completed',x)
         self.assertEqual(len(x['items']),2)
-        self.assertFalse(self.act('batch',command='retry',ids=[j['id']])['results'][0]['allowed'])
+        self.assertFalse(self.act('check',command='retry',ids=[j['id']])['results'][0]['allowed'])
+        with self.assertRaises(ApiError):self.checked(command='retry',ids=[j['id']])
     def test_adjust_and_pause(self):
         first=int(time.time())+900
         t=self.make(triggers=[dict(kind='once',first=first)])
@@ -102,9 +106,10 @@ class Auto(unittest.TestCase):
         with co.ledger(self.h) as db:
             a.put(db,'pause_info',t['id'],dict(at=s))
             a.put(db,'time_cursor',t['id']+'.1.0',dict(next=s,resume=0))
-        gaps=self.act('resume_preview',**t)['gaps']
+        preview=self.act('resume_preview',**t)
+        gaps=preview['gaps']
         self.assertEqual(len(gaps),1)
-        self.act('enable',recover_ids=[gaps[0]['id']],**t)
+        self.act('enable',proof=preview['proof'],recover_ids=[gaps[0]['id']],**t)
         a.tick(self.h)
         j=self.act('read')['jobs'][0]
         self.assertTrue(j['recovery'])
@@ -155,7 +160,7 @@ class Auto(unittest.TestCase):
         a.init(self.h)
         self.assertEqual(self.act('read')['jobs'][0]['state'],'unknown')
         self.assertFalse(self.act('check',command='retry',ids=[j['id']])['results'][0]['allowed'])
-        self.act('batch',command='review',ids=[j['id']],evidence='平台本地无调用回执，隔离巡检在派发前停止',decision='cancelled')
+        self.checked(command='review',ids=[j['id']],evidence='平台本地无调用回执，隔离巡检在派发前停止',decision='cancelled')
         self.assertEqual(self.act('read')['jobs'][0]['state'],'cancelled')
     def test_merge_force_cancel(self):
         t=self.make(policy='merge',allow_loss=True)
@@ -166,7 +171,7 @@ class Auto(unittest.TestCase):
         with co.ledger(self.h) as db:
             job,task=a.claim(db,a.now())
             self.assertIsNone(a.claim(db,a.now()))
-        self.act('batch',command='cancel',ids=[job['id']])
+        self.checked(command='cancel',ids=[job['id']])
         self.assertIn('stopping',[x['state'] for x in self.act('read')['jobs']])
         a.perform(self.h,job,task)
         a.tick(self.h)
@@ -182,7 +187,8 @@ class Auto(unittest.TestCase):
             rows=a.jobs(db)
             self.assertEqual(len(rows),3)
             self.assertEqual([x['state'] for x in rows],['queued','missed','missed'])
-        result=self.act('batch',command='recover',ids=[rows[-1]['id']],use_current=True)
+        result=self.act('check',command='recover',ids=[rows[-1]['id']],use_current=True)
+        with self.assertRaises(ApiError):self.checked(command='recover',ids=[rows[-1]['id']],use_current=True)
         self.assertFalse(result['results'][0]['allowed'])
     def test_task_versions_and_priorities(self):
         low=self.make(priority='low')
@@ -247,5 +253,112 @@ class Auto(unittest.TestCase):
                 result=self.act('plans',task=t['id'],**{'from':start-60,'to':end})
                 self.assertEqual([x['at'] for x in result['slots']],[start-60,start,start+60])
                 self.assertEqual(result['truncated'],truncated)
+
+    def test_batch_signed_subset(self):
+        from unittest.mock import patch
+        t=self.make()
+        ids=[self.act('run',**t,key='0')['id'] for _ in range(3)]
+        body=dict(command='cancel',ids=ids[:2])
+        check=self.act('check',**body)
+        proof=check['proof']
+        def reject(**changes):
+            with self.assertRaises(ApiError):
+                self.act('batch',**dict(body,proof=proof)|changes)
+        reject(proof=None)
+        reject(ids=ids)
+        reject(command='retry')
+        reject(proof=dict(proof,stamp=0))
+        with patch.object(a,'now',return_value=proof['stamp']+a._PROOF_TTL):reject()
+        with co.ledger(self.h) as db:
+            changed=a.find(db,ids[1])
+            a.move(db,changed,'waiting')
+        reject()
+        with co.ledger(self.h) as db:self.assertEqual(a.find(db,ids[0])['state'],'queued')
+        args=dict(body,proof=proof,ids=ids[:1],operation_id='only-first')
+        self.act('batch',**args)
+        self.assertTrue(self.act('batch',**args)['replayed'])
+        reject(operation_id='only-first',ids=ids[1:2])
+        check=self.act('check',**body)
+        self.assertEqual([r['allowed'] for r in check['results']],[False,True])
+        reject(proof=check['proof'])
+
+    def test_long_pause_multiple_batches(self):
+        from unittest.mock import patch
+        stamp=a.now()
+        start=stamp-86399
+        t=self.make(start=start,current=True,triggers=[dict(kind='interval',seconds=10,first=start)])
+        self.act('pause',**t)
+        with co.ledger(self.h) as db:
+            a.put(db,'pause_info',t['id'],dict(at=start))
+            a.put(db,'time_cursor',t['id']+'.1.0',dict(next=start))
+        with patch.object(a,'now',return_value=stamp):
+            def preview():return self.act('resume_preview',**t)
+            p=preview()
+            self.assertEqual((p['counts']['eligible'],len(p['gaps']),p['unshown'],p['complete']),(8640,20,8620,False))
+            self.assertEqual(p['gaps'][0]['at'],stamp-9)
+            next_page=self.act('resume_preview',before=p['more'],**t)
+            ids=list(p['proof']['allowed'])
+            extra=list(next_page['proof']['allowed'])
+            self.assertTrue(set(ids).isdisjoint(extra))
+            with self.assertRaises(ApiError):self.act('enable',recover_ids=ids+extra[:1],proof=p['proof'],**t)
+            self.act('batch',command='reserve_recovery',ids=ids,proof=p['proof'],**t)
+            p=preview()
+            self.assertEqual(p['counts']['reserved'],20)
+            self.assertEqual(p['counts']['eligible'],8620)
+            self.assertEqual(list(p['proof']['allowed']),extra)
+            self.assertFalse(self.act('read')['jobs'])
+            r=self.act('enable',proof=p['proof'],recover_ids=extra[:2],**t)
+            self.assertEqual(len(r['recovered']),22)
+            with co.ledger(self.h) as db:
+                for _ in range(6):a.scan(db,stamp)
+                self.assertEqual(len(a.jobs(db,task=t['id'])),8640)
+                self.assertEqual({j['id'] for j in a.jobs(db,('queued',))},set(ids+extra[:2]))
+                self.assertEqual(len(a.jobs(db,('paused_gap',))),8618)
+
+    def test_decline_pause_queue_and_future(self):
+        from unittest.mock import patch
+        stamp=a.now()
+        with patch.object(a,'now',return_value=stamp):
+            t=self.make(start=stamp-900,current=True,triggers=[dict(kind='manual'),dict(kind='once',first=stamp+500)])
+            self.act('run',**t,key='0')
+            self.act('run',**t,key='0')
+            args=dict(t,key='1',origin=stamp+500,at=stamp+600)
+            self.act('adjust',signature=self.act('preview',**args)['signature'],**args)
+            with co.ledger(self.h) as db:
+                j,owner=a.claim(db,stamp)
+            self.act('pause',**t)
+            p=self.act('resume_preview',**t)
+            self.assertEqual([p['counts'][k] for k in ('queued','running','future')],[1,1,1])
+            with self.assertRaises(ApiError):self.act('enable',**t)
+            a.perform(self.h,j,owner)
+            with self.assertRaises(ApiError):self.act('enable',proof=p['proof'],**t)
+            p=self.act('resume_preview',**t)
+            self.act('enable',proof=p['proof'],recover_ids=[],**t)
+            with co.ledger(self.h) as db:
+                a.scan(db,stamp+500)
+                a.refresh_queue(db,stamp+500)
+                self.assertIsNone(a.claim(db,stamp+500))
+                a.refresh_queue(db,stamp+600)
+                self.assertEqual(a.claim(db,stamp+600)[0]['origin'],stamp+500)
+                self.assertEqual(len(a.jobs(db,('paused_gap',))),1)
+
+    def test_discard_approved_batch(self):
+        t=self.make(current=True)
+        job=self.act('run',**t,key='0')
+        self.act('pause',**t)
+        first=self.act('resume_preview',**t)
+        self.assertTrue(first['complete'])
+        self.act('batch',command='reserve_recovery',ids=[job['id']],proof=first['proof'],**t)
+        with self.assertRaises(ApiError):self.act('enable',proof=first['proof'],**t)
+        fresh=self.act('resume_preview',**t)
+        self.assertEqual(fresh['counts']['reserved'],1)
+        self.assertEqual(fresh['counts']['eligible'],0)
+        result=self.act('enable',discard=True,proof=fresh['proof'],**t)
+        self.assertEqual(result['recovered'],[])
+        a.tick(self.h)
+        with co.ledger(self.h) as db:
+            row=a.find(db,job['id'])
+            self.assertEqual(row['state'],'paused_gap')
+            self.assertFalse(row['attempts'])
 
 if __name__=='__main__':unittest.main()
