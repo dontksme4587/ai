@@ -235,7 +235,7 @@ function showEvidence(){
   '<h3>3. 已发布知识依据</h3>'+(refs.length?'<ul>'+refs.map(k=>'<li><a target="_blank" rel="noopener" href="/知识库.html?history='+encodeURIComponent('entries/'+k.id+'/versions/'+k.version_no)+'">'+esc((k.preferred_name||k.technical_name)+' · '+k.technical_name+' · v'+k.version_no)+'</a>'+(k.definition?'<br><small>'+esc(k.definition)+'</small>':'')+((Array.isArray(k.evidence)&&k.evidence.length)?'<br><small>来源资料：'+esc(k.evidence.map(x=>typeof x==='string'?x:(x.file_name||x.filename||x.source_file||'')).filter(Boolean).join('、'))+'</small>':'')+'</li>').join('')+'</ul>':'<p>未命中已发布知识条目。</p>')+
   '<h3>4. 映射与校验</h3><p>知识条目 → 技术表 → 建设清单</p><p>已由知识依据命中：'+esc((e.grounded_tables||[]).join('、')||'无')+'；未核实：'+esc((e.unverified_tables||[]).join('、')||'无')+'</p>'+ 
   '<h3>5. 生成的建设项</h3><ul>'+renderItems(rows())+'</ul>'+ 
-  '<p><small>生成时间：'+esc(e.generated_at||'未记录')+'。该依据随任务版本保存，可在历史任务中复核。</small></p>'
+  '<p><small>生成时间：'+esc(e.generated_at||'未记录')+'。该依据随清单版本保存，可在历史清单中复核。</small></p>'
  modal('AI创建依据',html)
 }
 $('ai').onclick=safe(analyze)
@@ -284,7 +284,13 @@ function differences(base,next){
 function render(){
  let active=rows().filter(x=>x.selected),ok=active.filter(x=>x.confirmed),done=active.filter(x=>out[x.id]?.state==='done')
  $('version').textContent=(fixed?'确认版 v'+P.rev: P.rev?'修订中 · 基于 v'+P.rev:'讨论稿')+' · '+P.method
- $('origin').textContent=P.task?('来源业务工作 · '+P.task+' · '+(P.sourceName||P.source||'来源未记录')):'独立资产建设 · 未关联业务工作'
+ $('origin').textContent=P.task?'建设清单 · '+(P.sourceName||P.source||'来源未记录'):'独立资产建设'
+ let workLinks=$('work-links')
+ if(!workLinks){workLinks=document.createElement('p');workLinks.id='work-links';$('goal').after(workLinks)}
+ workLinks.textContent='清单用于补建资产，不会启动业务任务。已有资产可直接使用，跨页仅带入已保存的清单版本。 '
+ for(const [title,path] of [['立即查询','/policy.html'],['查看流程','/flow.html'],['配置定时任务','/auto.html']]){
+  const a=document.createElement('a');a.textContent=title;a.href=path+(P.task&&P.rev?'?'+new URLSearchParams({task:P.task,rev:P.rev}):'');a.target='_blank';a.rel='noopener';workLinks.append(a,'　')
+ }
  $('origin').classList.toggle('linked',Boolean(P.task))
  $('heading').textContent=reverse()?'缺口与推荐清单':'建设清单'
  $('count').textContent='已确认 '+ok.length+' / '+active.length+' 项'+(fixed&&!reverse()?'　已完成 '+done.length+' 项':'')
@@ -544,7 +550,7 @@ $('audit').onclick=safe(async()=>{
  })
  if(older)$('restoreDraft').onclick=safe(async()=>{
   const latest=await api('open',{task:base.task,rev:r.latest})
-  if(latest.latest!==r.latest)throw Error('确认版已更新，请重新打开历史任务。')
+  if(latest.latest!==r.latest)throw Error('确认版已更新，请重新打开历史清单。')
   if(P!==base||!select.isConnected)return
   baseline=latest.plan
   P=structuredClone(base)
@@ -563,9 +569,9 @@ $('audit').onclick=safe(async()=>{
 })
 $('history').onclick=safe(async()=>{
  let {versions}=await api('history')
- modal('历史任务',versions.map((v,n)=>'<button class="history" data-n="'+n+'"><b>'+esc(v.goal)+'</b><br>'+esc(v.stamp+' · v'+v.rev+' · '+v.task)+'</button>').join('')||'暂无已确认的正向任务。')
+ modal('历史清单',versions.map((v,n)=>'<button class="history" data-n="'+n+'"><b>'+esc(v.goal)+'</b><br>'+esc(v.stamp+' · v'+v.rev+' · '+v.task)+'</button>').join('')||'暂无已确认的正向任务。')
  for(let b of $('content').querySelectorAll('[data-n]'))b.onclick=safe(async()=>{
-  if((!fixed||reverse())&&rows().length&&!await BrainDialog.ask('离开将放弃未确认的清单，仍要打开历史任务吗？'))return
+  if((!fixed||reverse())&&rows().length&&!await BrainDialog.ask('离开将放弃未确认的清单，仍要打开历史清单吗？'))return
   let v=versions[b.dataset.n]
   C=await api('inventory')
   lockView(await api('open',{task:v.task,rev:v.rev}));close()
@@ -620,7 +626,7 @@ $('work').addEventListener('click',safe(async e=>{
  render()
 }))
 async function reset(direction){
- if((!fixed||reverse())&&(rows().length||P.goal)&&!await BrainDialog.ask('清单尚未持久保存。确定放弃并新建任务吗？'))return
+ if((!fixed||reverse())&&(rows().length||P.goal)&&!await BrainDialog.ask('清单尚未持久保存。确定放弃并新建清单吗？'))return
  $('work').inert=true
  try{C=await api('inventory')}finally{$('work').inert=false}
  baseline=null;remarks=[];P=empty();P.direction=direction;out={};fixed=older=false;open.clear();$('more').value=''

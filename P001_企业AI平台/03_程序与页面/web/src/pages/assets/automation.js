@@ -53,6 +53,8 @@ function detail(p,s,data){const box=el(p,'details');el(box,'summary',s);el(box,'
 function dialog(s,side=false){
  const d=el(document.body,'dialog',null,'aut'+(side?' side':'')),head=div(d,'head')
  el(head,'h2',s);btn(head,'关闭',()=>d.close())
+ const goal=document.querySelector('#work-context strong')?.textContent
+ if(goal)hint(d,goal+' · 仅供核对，不会自动限制执行。')
  d.body=div(d,'inner');d.foot=div(d,'foot');el(d.foot,'p','','error')
  d.onclose=()=>d.remove();d.showModal();return d
 }
@@ -375,6 +377,16 @@ function createWizard(){
   const {kind,id,version,instance_id}=args.target
   return {...args,target:{kind,id,version,instance_id},...(x.template?{template:x.template}:{}),name:values.name,operation_id:operationId,
    reason:'通过新建向导保存自动化任务草稿',confirmed:true,separate:!!values.separate,triggers:[values.rule]}
+ }
+ const from=new URLSearchParams(location.search)
+ if(from.has('flow')){
+  if(saved)hint(d.body,'已恢复浏览器草稿，未覆盖目标。请核对流程及版本。')
+  else{
+   mode='flow'
+   const matches=choices().filter(x=>x.kind===from.get('kind')&&x.id===from.get('flow')&&String(x.version)===from.get('version'))
+   if(matches.length===1)picked=matches[0]
+   else hint(d.body,'指定版本不可用或目标不唯一，请重新选择。')
+  }
  }
  if(step&&(!values.rule||!picked||!choices().some(x=>targetId(x)===targetId(picked)))){step=0;resetTarget()}
  function show(){
@@ -701,11 +713,18 @@ function inspect(j){
   const receipts=j.dest.kind==='flow'?u.data.runs:u.center.calls
   const receipt=a.operation_id&&receipts?.find(r=>r.operation_id===a.operation_id&&(!r.trace_id||r.trace_id===a.trace_id))
   const result=a.state||(!a.ended&&['running','stopping'].includes(j.state)?j.state:'unknown')
-  detail(p,'第 '+(index+1)+' 次 · '+label(result)+' · 追踪号 '+a.trace_id,{尝试:a,回执:receipt||undefined})
-  if(['flow','cap_flow'].includes(j.dest.kind)||j.node?.flow_run_id){
-   const anchor=el(p,'a','查看编排记录')
-   anchor.href='/flow.html?trace_id='+encodeURIComponent(j.node?.flow_run_id||a.trace_id);anchor.target='_blank';anchor.rel='noopener'
+  detail(p,'第 '+(index+1)+' 次 · '+label(result)+' · 查看操作与追踪依据',{尝试:a,回执:receipt||undefined})
+  if(result==='unknown')hint(p,'最终结果待核实，请先核对原操作，勿重复执行。')
+  const link=(title,path,ids)=>{
+   const anchor=el(p,'a',title)
+   anchor.href=u.urlFor(path,ids);anchor.target='_blank';anchor.rel='noopener'
   }
+  const ids={...a.operation_id?{op:a.operation_id}:{},...a.trace_id?{trace_id:a.trace_id}:{}}
+  if(Object.keys(ids).length){
+   if(j.dest.kind==='flow')link('查看本次流程运行','/flow.html',ids)
+   if(['cap_flow','capability'].includes(j.dest.kind))link('核对能力调用与阻断审计','/ucc.html',ids)
+  }
+  if(j.node?.flow_run_id)link('查看上游流程','/flow.html',{op:'node_'+j.id,trace_id:j.node.flow_run_id})
  }
  detail(p,'执行依据与操作轨迹',j)
  const a=div(d.foot)
@@ -920,10 +939,17 @@ async function schedule(p){
   }
  }
 }
-let legacy
+let legacy,located=false
 export function render(tools,state,old){
  ++runRequest;u=tools;S=state;legacy=old
  owners=new Map(S.versions.map(t=>[key(t),t]))
+ const lookup=new URLSearchParams(location.search)
+ if(!located&&lookup.get('attempt')&&lookup.get('trace_id')){
+  located=true;tab='runs'
+  const job=S.jobs.find(x=>x.attempts.some(a=>a.operation_id===lookup.get('attempt')&&a.trace_id===lookup.get('trace_id')))
+  if(job)query=job.id
+  else {query=lookup.get('trace_id');u.notice('没有同时匹配操作和追踪标识的期次，请核实原记录。',true)}
+ }
  u.root.replaceChildren()
  const main=div(u.root,'aut'),h=div(main,'head')
  opts(h,[['tasks','任务管理'],['schedule','调度管理'],['runs','运行管理'],['templates','模板管理']],tab,k=>jump(k))

@@ -6,7 +6,8 @@ const json=o=>JSON.stringify(o,null,2)
 const read=i=>JSON.parse(i.value.trim()||'{}')
 const ref=c=>({id:c.id,version:c.version})
 const label=c=>c.name+' · '+c.id+' v'+c.version
-let mode='能力管理',provider='',query='',filter='',category=''
+const lookup=new URLSearchParams(location.search)
+let mode=lookup.has('op')||lookup.has('trace_id')?'调用记录':'能力管理',provider='',query='',filter='',category=''
 function options(rows){return rows.map(x=>[x.id,x.name+' · '+x.id])}
 function picker(u,parent,title,list,current=''){
  const host=u.el(parent,'label',title)
@@ -509,6 +510,9 @@ function providers(u){
 function calls(u){
  const {center,el,panel,input,action,hint}=u
  const p=panel('调用追溯'),q=input(p,'按操作号、追踪号、实例或能力筛选')
+ const op=lookup.get('op'),trace=lookup.get('trace_id')
+ const note=el(p,'p')
+ q.value=op||trace||''
  const wrap=el(p,'div',null,'ucc-table'),table=el(wrap,'table'),head=el(table,'tr')
  for(const title of ['时间','来源','能力及版本','实际目标','结果','备用切换','详情'])el(head,'th',title)
  const body=el(table,'tbody')
@@ -519,22 +523,25 @@ function calls(u){
  const extra=group(u,p,'未关联调用记录的运行步骤 · 不代表已发出请求')
  q.oninput=()=>{
   body.replaceChildren()
+  const exact=q.value&&q.value===(op||trace)
+  note.textContent=exact?'当前未取得对应调用记录，请核实后再操作，勿重复发送。':''
   log.querySelectorAll('p').forEach(n=>n.remove())
-  for(const a of blocked)if(json(a).includes(q.value.trim()))hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
+  for(const a of blocked)if(exact?(!trace||a.reason?.split(' ')[0]===trace)&&(!op||a.reason?.endsWith(' op='+op)):json(a).includes(q.value.trim()))hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
   log.hidden=!log.querySelector('p');log.open=!!q.value.trim()&&!log.hidden
   extra.querySelectorAll('details').forEach(n=>n.remove())
-  for(const r of receipts)if(json(r).includes(q.value.trim()))expand(u,extra,(r.flow_name||r.kind||'原运行')+' · '+r.trace_id,r)
+  for(const r of receipts)if(!exact&&json(r).includes(q.value.trim()))expand(u,extra,(r.flow_name||r.kind||'原运行')+' · '+r.trace_id,r)
   extra.hidden=!extra.querySelector('details')
   for(const x of rows.sort((a,b)=>b.stamp-a.stamp)){
    const attempts=x.attempts||[],last=x.snapshot?.actual_target||attempts.filter(a=>a.status!=='blocked').at(-1)
    const id=last?.capability_id||x.standard_id,version=last?.capability_version??x.standard_version
    const title=(center.capabilities.find(c=>c.id===id&&c.version===version)?.name||id||'未提供')+(version==null?'':' v'+version)
-   if(!(title+json(x)).includes(q.value.trim()))continue
+   if(exact?((op&&x.operation_id!==op)||(trace&&x.trace_id!==trace)):!(title+json(x)).includes(q.value.trim()))continue
+   note.textContent=''
    const tr=el(body,'tr'),target=targetLabel(last)
    const primary=x.snapshot?.route
    const fallback=attempts.some(a=>a.fallback_reason)||(attempts[0]?.status==='blocked'&&last)
    const switched=fallback?'已切换':primary?.instance_id&&attempts.length===1&&primary.instance_id===last?.instance_id?'未切换':'未提供'
-   const status=x.status==='partial'?'部分完成':name(x.status)||'未提供'
+   const status=x.status==='unknown'?'待核实，请勿重复发送':x.status==='partial'?'部分完成':name(x.status)||'未提供'
    for(const v of [stamp(x.stamp),x.source||'未提供',title,target,status,switched])el(tr,'td',v)
    action(el(tr,'td'),'查看依据',()=>{
     const {content}=dialog(u,'调用依据')
@@ -554,10 +561,9 @@ function calls(u){
     if(receipt)expand(u,content,'原运行回执 · '+root,receipt)
     if(chain.length)expand(u,content,'同一执行链 · '+chain.length+' 条',chain)
     const strategies=u.data.strategies.filter(s=>s.evidence_trace===x.trace_id||s.rules?.some(z=>z.trace_id===root)||s.trace_id===root)
-    function jump(text,path){const a=el(content,'a',text);a.href='/#'+path;a.target='_top'}
-    if(x.task_id)jump('查看任务 '+x.task_id+'　','auto')
-    for(const s of strategies)jump('策略 '+s.name+' v'+s.version+'　','policy')
-    if(x.flow_id){const a=el(content,'a','返回编排');a.href='/#flow';a.target='_top'}
+    if(x.task_id&&x.operation_id&&x.trace_id)el(content,'a','定位自动化运行　').href=u.urlFor('/auto.html',{attempt:x.operation_id,trace_id:x.trace_id})
+    for(const s of strategies)el(content,'a','策略 '+s.name+' v'+s.version+'　').href=u.urlFor('/policy.html',{strategy:s.id,version:s.version})
+    if(x.flow_id&&x.flow_version)el(content,'a','查看能力流程版本').href=u.urlFor('/flow.html',{capFlow:x.flow_id,version:x.flow_version})
     expand(u,content,'原始 JSON',x)
     if(x.status==='unknown'&&x.session)review(u,content,'call',x.operation_id)
    })
@@ -617,10 +623,12 @@ export function taskNodes(u){
 function renderOwners(u,p,items,kind){
  for(const f of items||[]){
   const r=f.capability_refs[0],c=u.card(p,f.name+' v'+f.version+' · '+name(f.status),r.capability_id+' v'+r.capability_version+' → '+(r.instance_id||'按路由'))
+  if(kind==='cap_flow'&&lookup.get('capFlow')===f.id&&lookup.get('version')===String(f.version))requestAnimationFrame(()=>c.scrollIntoView())
   const params=u.input(c,'路由参数 JSON'),args={id:f.id,version:f.version,kind}
   const [cmd,title]={draft:['validate','复验'],validated:['publish','发布'],published:['enable','启用'],active:['disable','停用']}[f.status]
   u.action(c,title,()=>u.save(flowApi,{...args,action:cmd,params:read(params)},'流程状态已更新'))
   if(f.status==='active'){
+   if(kind==='cap_flow')u.el(c,'a','按此版本配置定时任务').href=u.urlFor('/auto.html',{kind,flow:f.id,version:f.version})
    const values=u.input(c,'只读参数 JSON'),confirm=toggle(u,c,'确认向绑定目标发送本次参数')
    let expected,payload,revision=0
    const preview=u.el(c,'pre')

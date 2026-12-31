@@ -54,14 +54,38 @@ function pin(m){
  const {model_id,version,path_id,catalog_revision,bindings}=m
  return {model_id,version,path_id,catalog_revision,bindings}
 }
+const params=new URLSearchParams(location.search)
+const task=params.get('task'),rev=params.get('rev')
+const urlFor=(path,fields={})=>path+'?'+new URLSearchParams({...task&&rev?{task,rev}:{},...fields})
+const stateText=k=>names[k]||({done:'已完成',wait:'等待中',ready:'可处理',stale:'待更新',degraded:'受限',timed_out:'超时',cancelled:'已取消',accepted:'已受理',partial:'部分完成',formal:'正式查询',sample:'取样'}[k]||'状态待核实')
+function evidence(p,title,x){
+ const d=el(p,'details');el(d,'summary',title);el(d,'pre',JSON.stringify(x,null,2));return d
+}
+function context(){
+ document.getElementById('work-context')?.remove()
+ if(!task&&!['policy','flow','auto'].includes(page))return
+ const host=document.createElement('section');host.id='work-context'
+ root.before(host)
+ const plan=guidedOverview.plans?.find(x=>x.task===task&&String(x.rev)===rev)
+ if(task){
+  el(host,'strong',plan?[plan.goal,plan.domain,plan.source,'建设清单 v'+rev].filter(Boolean).join(' · '):'当前未取得指定建设清单，请核实业务范围。')
+  hint(host,'仅供对照。人工决定、禁止写入等要求不会自动成为执行限制，请在启用前核对。')
+ }
+ if(page==='auto')hint(host,params.has('flow')?'点“新建任务”核对所选流程版本与时间。草稿需单独启用，执行结果见运行管理。':'流程启用后可配置定时任务。保存草稿不会触发执行，启用后请到运行管理核对结果。')
+ const bar=row(host)
+ for(const [key,label,path] of [['policy','立即查询与规则推演','/policy.html'],['flow','查看可用流程','/flow.html'],['auto','配置定时任务','/auto.html'],['guided','补建资产','/自动建模.html']]){
+  if(key!==page)el(bar,'a',label).href=urlFor(path)
+ }
+}
 function modelPanel(parent){
  const m=data.models.find(x=>x.model_id===modelId)||data.models[0]
  if(!m){hint(parent,'暂无已发布业务模型，请先在企业大脑完成建模。');return}
  modelId=m.model_id
- select(parent,data.models.map(x=>[x.model_id,x.name+' · v'+x.version]),modelId,v=>{modelId=v;render()},'业务模型')
- hint(parent,'路径 '+m.path_id+' · 方式目录 r'+m.catalog_revision)
+ select(parent,data.models.map(x=>[x.model_id,x.name+' · v'+x.version]),modelId,v=>{modelId=v;resultTrace=null;render()},'业务模型')
+ const details=el(parent,'details');el(details,'summary','来源与取数路径 · '+(m.bindings.map(x=>x.source||'未提供').join('、')||'未提供'))
+ hint(details,'路径 '+m.path_id+' · 方式目录 r'+m.catalog_revision)
  for(const x of m.bindings){
-  const c=card(parent,x.object,(x.parent==null?'起点':'依赖节点 '+(x.parent+1))+' → '+x.method_code+' → '+x.capability_ref+' → '+x.source)
+  const c=card(details,x.object,(x.parent==null?'起点':'依赖节点 '+(x.parent+1))+' → '+x.method_code+' → '+x.capability_ref+' → '+x.source)
   hint(c,[x.plan_id?'取样预编译 '+x.plan_id:null,x.strategy,x.risk.includes('DUPLICATE_SOURCE_TABLE')?'重复表引用，请核对粒度':''].filter(Boolean).join(' · '))
  }
  if(!data.full_sap&&m.bindings.some(x=>x.method_code==='D04.RFC'))hint(parent,'SAP 正式查询 v1.2 未启用。建模取样仍沿用原协议。')
@@ -99,14 +123,19 @@ function planEvidence(container,trace){
 function runs(){
  const p=panel('执行与变更记录')
  const filter=input(p,'按追踪号、操作号或名称筛选')
- filter.value=new URLSearchParams(location.search).get('op')||new URLSearchParams(location.search).get('trace_id')||''
+ filter.value=page==='flow'?params.get('op')||params.get('trace_id')||'':''
  const box=el(p,'div')
  filter.oninput=()=>{
   box.replaceChildren()
-  for(const x of data.runs.filter(x=>JSON.stringify(x).includes(filter.value.trim()))){
+  const exact=page==='flow'&&filter.value&&(filter.value===params.get('op')||filter.value===params.get('trace_id'))
+  const found=data.runs.filter(x=>exact?(!params.get('op')||x.operation_id===params.get('op'))&&(!params.get('trace_id')||x.trace_id===params.get('trace_id')):JSON.stringify(x).includes(filter.value.trim()))
+  if(!found.length)hint(box,'当前返回范围内暂无对应运行记录。')
+  for(const x of found){
    const c=el(box,'details')
-   el(c,'summary',new Date(x.stamp*1000).toLocaleString()+' · '+(x.flow_name||({flow:'流程',task:'任务',strategy:'推演申请',metric:'正式计算'}[x.kind]||x.kind))+' · '+(x.action||'')+' '+(names[x.status]||x.status))
+   if(exact){c.open=true;requestAnimationFrame(()=>c.scrollIntoView())}
+   el(c,'summary',new Date(x.stamp*1000).toLocaleString()+' · '+(x.flow_name||({flow:'流程',task:'任务',strategy:'推演申请',metric:'正式计算',formal:'正式查询',sample:'临时取样'}[x.kind]||x.kind))+' · '+(x.action||'')+' '+(names[x.status]||x.status))
    hint(c,'追踪号 '+x.trace_id+' · 操作号 '+x.operation_id)
+   if(x.trace_id&&data.metrics.some(r=>r.trace_id===x.trace_id))el(c,'a','查看本次正式结果并推演').href=urlFor('/policy.html',{result:x.trace_id})
    if(x.status==='unknown'){
     const line=el(c,'label'),ok=el(line,'input');ok.type='checkbox'
     el(line,'span','我已在来源端核查原执行，确认可以解除防重锁。不会自动重试或标为成功。')
@@ -145,24 +174,25 @@ async function execute(x,isTask){
  notice('本次追踪号 '+ids.trace_id+'，请核对执行记录。')
 }
 function guidedPlans(){
- const p=panel('策略共建任务 · 编排总览')
+ const p=panel('资产建设清单 · 仅表示建设进度，未派发业务任务')
  if(guidedOverview.unavailable){
-  hint(p,'无法读取策略共建任务状态 · '+guidedOverview.unavailable,'error')
+  hint(p,'无法读取建设清单状态 · '+guidedOverview.unavailable,'error')
   return
  }
  if(!guidedOverview.plans?.length){
-  hint(p,'暂无已确认的策略共建任务。请从 AI 自动建模开始提出自然语言建设需求。')
+  hint(p,'暂无已确认的建设清单。请从 AI 自动建模开始提出自然语言建设需求。')
   return
  }
  const labels={completed:'已完成',failed:'失败',running:'执行中',needs_recompute:'需重算',awaiting_execution:'待执行',awaiting_confirmation:'待确认'}
  for(const x of guidedOverview.plans){
   const c=card(p,x.goal+' · '+(labels[x.status]||x.status),x.source+' · '+x.domain+' · v'+x.rev)
-  const count=Object.entries(x.counts||{}).filter(([,n])=>n).map(([k,n])=>k+' '+n).join(' · ')
-  hint(c,'任务 '+x.task+' · '+count)
-  if(x.current)hint(c,'当前节点 '+x.current.stage+' · '+x.current.name+' · '+(x.current.state||'待处理'))
-  if(x.last_event)hint(c,'最近回执 '+x.last_event.state+' · '+(x.last_event.note||'')+' · '+x.last_event.stamp)
+  const count=Object.entries(x.counts||{}).filter(([,n])=>n).map(([k,n])=>stateText(k)+' '+n).join(' · ')
+  hint(c,count)
+  evidence(c,'查看建设状态依据',{标识:x.task,状态:x.status,统计:x.counts,当前节点:x.current,最近记录:x.last_event})
+  if(x.current)hint(c,'当前节点 '+x.current.stage+' · '+x.current.name+' · '+stateText(x.current.state))
+  if(x.last_event)hint(c,'最近建设记录 '+stateText(x.last_event.state)+' · '+(x.last_event.note||'')+' · '+x.last_event.stamp)
   const bar=row(c)
-  action(bar,'打开策略共建任务',()=>{location.href='/自动建模.html?task='+encodeURIComponent(x.task)+'&rev='+x.rev},'primary')
+  action(bar,'打开建设清单',()=>{location.href='/自动建模.html?task='+encodeURIComponent(x.task)+'&rev='+x.rev},'primary')
  }
 }
 function strategyVersions(){
@@ -175,19 +205,19 @@ function strategyVersions(){
  const latest=rows.filter((x,i,list)=>list.findIndex(y=>y.id===x.id)===i)
  for(const x of latest){
   const c=card(p,x.name+' · v'+x.version+' · '+(names[x.status]||x.status),x.decision||'暂无推演摘要')
-  if(x.trace_id)hint(c,'策略依据追踪号 '+x.trace_id)
+  if(x.trace_id)evidence(c,'查看策略依据标识',{追踪号:x.trace_id})
   const bar=row(c)
-  action(bar,'进入策略共建页',()=>{location.href='/policy.html'},'primary')
+  action(bar,'进入策略共建页',()=>{location.href=urlFor('/policy.html',{strategy:x.id,version:x.version})},'primary')
  }
 }
-async function engineTaskCenter(){
- const p=panel('五引擎统一任务中心')
+async function engineTaskCenter(counter){
+ const p=panel('专业任务 · 最近记录')
  let rows=[]
- try{rows=(await coordination('/api/coordination/tasks')).items||[]}catch(e){hint(p,'任务中心暂不可用 · '+e.message,'error');return}
- if(!rows.length){hint(p,'暂无统一引擎任务记录。数据、指标、图谱、分析与推演、策略任务均从契约入口登记。');return}
+ try{rows=(await coordination('/api/coordination/tasks')).items;if(!Array.isArray(rows))throw Error('记录未提供');counter.textContent=String(rows.length)}catch(e){counter.textContent='未提供';hint(p,'任务中心暂不可用 · '+e.message,'error');return}
+ if(!rows.length){hint(p,'暂无专业任务记录。直接查询和流程运行请查看各自回执。');return}
  for(const x of rows){
-  const c=el(p,'details');el(c,'summary',[x.engine,x.purpose,x.status,'第 '+x.attempt+' 次'].join(' · '))
-  hint(c,'任务 '+x.task_id+' · 请求 '+x.request_id+' · 上下文 '+x.context_version)
+  const c=el(p,'details');el(c,'summary',[({data:'数据查询',metric:'指标计算',graph:'关系查询',analysis:'分析推演',strategy:'策略'}[x.engine]||'专业任务'),stateText(x.status),'第 '+x.attempt+' 次'].join(' · '))
+  hint(c,'原始状态 '+x.status+' · 用途 '+x.purpose+' · 任务 '+x.task_id+' · 请求 '+x.request_id+' · 上下文 '+x.context_version)
   if(x.reasons?.length)hint(c,'降级或失败原因 · '+x.reasons.join('；'),'error')
   if(x.result){hint(c,'结果摘要 · '+(x.result.method||'')+' · '+(x.result.recommended?'可形成建议':'仅供参考'))
    if(x.result.evidenceRefs?.length)hint(c,'证据 '+x.result.evidenceRefs.join('、'))
@@ -200,15 +230,16 @@ function workflow(){
  hint(overview,'流程定义决定可复用步骤，流程实例记录一次运行，节点记录步骤状态，下游作业和能力调用保留各自的执行事实。')
  const stats=[
   ['流程定义',Array.isArray(defs)?defs.length:0,'来自标准流程配置'],
-  ['流程实例',Array.isArray(data.runs)?data.runs.filter(x=>x.kind==='flow').length:0,'来自运行记录'],
-  ['引擎任务',Array.isArray(data.engine_tasks)?data.engine_tasks.length:'未提供','来自统一任务接口'],
+  ['普通流程运行',data.runs.filter(x=>x.flow_id&&['formal','sample'].includes(x.kind)).length,'已返回的正式查询及取样'],
+  ['专业任务','读取中','与下方明细一致，最多100条'],
   ['能力调用',Array.isArray(center.calls)?center.calls.length:'未提供','来自能力中心回执']
  ]
+ let counter
  const grid=el(overview,'div',null,'overview-grid')
- for(const [label,value,source] of stats){const c=card(grid,label,String(value));hint(c,source)}
+ for(const [label,value,source] of stats){const c=card(grid,label,String(value));if(label==='专业任务')counter=c.querySelector('p');hint(c,source)}
  hint(overview,'页面只展示接口实际返回的数据。未提供的层级不会被前端推算，也不会与流程状态合并。')
- governance.flowNodes({data,center,el,action,input,select,row,card,hint,panel,notice,save,coordination})
- engineTaskCenter()
+ governance.flowNodes({urlFor,data,center,el,action,input,select,row,card,hint,panel,notice,save,coordination})
+ engineTaskCenter(counter)
  guidedPlans()
  strategyVersions()
  const family=defs.at(-1)
@@ -312,15 +343,17 @@ function workflow(){
   const bar=row(box),name=input(bar,'派生流程名称')
   action(bar,'保存派生草稿',()=>save('/api/flows/versions',{action:'derive',preset:current,fallback:!!fallback?.checked,metric_ids:metricIds(),name:name.value,pin:pin(m)},'已保存草稿'),'primary')
  }
- const list=panel('派生版本')
+ const list=panel('流程版本 · 发布后仍需启用，定时运行请另建任务')
  if(!data.flows.length)hint(list,'尚未派生流程')
  for(const x of data.flows){
-  const c=card(list,x.name+' v'+x.version+' · '+names[x.status],x.preset+' v'+x.template_version+' · '+x.model+' v'+x.pin.version+' · '+x.pin.path_id)
+  const c=card(list,x.name+' v'+x.version+' · '+names[x.status],(x.preset==='FETCH.03'?'临时取样':'正式查询')+' · '+x.model+' v'+x.pin.version)
+  evidence(c,'查看流程来源与版本',{模板:x.preset,版本:x.template_version,路径:x.pin.path_id})
   if(x.metric_ids?.length)hint(c,'锁定指标 '+x.metric_ids.map(id=>data.models.find(m=>m.model_id===x.pin.model_id)?.metrics.find(z=>z.id===id)?.name||id).join('、'))
   if(x.fallback)hint(c,'已确认同版本文件分批备用路径')
   const bar=row(c)
   const [cmd,title]={draft:['validate','校验'],validated:['publish','发布'],published:['enable','启用此版本'],active:['disable','停用']}[x.status]
   action(bar,title,()=>save('/api/flows/versions',{action:cmd,id:x.id,version:x.version},title+'完成'))
+  if(x.status==='active')el(bar,'a','按此版本配置定时任务').href=urlFor('/auto.html',{kind:'flow',flow:x.id,version:x.version})
   if(x.status==='active')action(bar,x.preset==='FETCH.03'?'手动取样并查看依据':'执行正式查询并查看依据',()=>execute(x,false),'primary')
   if(m&&data.flows.find(f=>f.id===x.id)===x){
    const n=input(bar,'修订名称');n.value=x.name
@@ -330,7 +363,7 @@ function workflow(){
  runs()
 }
 let automation,autoState
-function tools(){return {data,center,root,el,action,notice,panel,card,row,hint,input,select,refresh}}
+function tools(){return {urlFor,data,center,root,el,action,notice,panel,card,row,hint,input,select,refresh}}
 function tasks(){
  if(autoState?.config)automation.render(tools(),autoState,legacyTasks)
  else {notice('自动调度服务不可用，请核对依赖后重启开发服务。'+(autoState?.error||''),true);legacyTasks()}
@@ -369,7 +402,7 @@ function legacyTasks(){
 }
 let governance
 function capabilities(){
- governance.renderCenter({data,center,el,action,input,select,row,card,hint,panel,notice,modelPanel,runs,save,coordination,root,reload:async msg=>{
+ governance.renderCenter({urlFor,data,center,el,action,input,select,row,card,hint,panel,notice,modelPanel,runs,save,coordination,root,reload:async msg=>{
   changes.postMessage(page);await refresh();notice(msg)
  }})
 }
@@ -394,47 +427,74 @@ function evidencePicker(parent,want){
  })
  return select(parent,[['',want?'请选择新版成功回执':'补充依据 · 可选能力调用回执'],...options],'',()=>{},'能力回执')
 }
+let resultTrace=params.get('result')
+function resultScope(x){
+ const run=x.trace_id&&data.runs.find(r=>r.trace_id===x.trace_id&&r.request_ids?.includes(x.id))
+ const model=data.models.find(m=>m.model_id===x.pin?.model_id&&m.version===x.pin.version)
+ const windows=run?.calculations?.filter(c=>c.metric===x.name).flatMap(c=>Object.values(c.windows||{}))||[]
+ const times=windows.filter(w=>w?.end).map(w=>w.mode==='balance'?'截至 '+w.end:[w.start,w.end].filter(Boolean).join(' 至 '))
+ return {run,label:[(model?.name||'历史模型')+' v'+(x.pin?.version??'未提供'),x.dimension?x.dimension+' = '+x.group:'分组未提供',times.length?[...new Set(times)].join('、'):'时间窗口未提供'].join(' · ')}
+}
 function policy(){
- const p=panel('正式指标结果')
+ const p=panel('立即查询 · 正式指标')
+ const previous=data.metrics.find(x=>x.trace_id===resultTrace)
+ if(!modelId&&previous?.pin&&data.models.some(m=>m.model_id===previous.pin.model_id&&m.version===previous.pin.version))modelId=previous.pin.model_id
  const m=modelPanel(p)
  if(m?.metrics.length){
+  hint(p,'使用模型已绑定的数据范围。此处不能另选工厂或期间，请核对指标定义与结果分组。')
   const selection=pickMetrics(p,m)
   action(p,'按同一查询计算所选指标',async()=>{
    const ids=selection()
    if(!ids.length)throw Error('请先选择已通过绑定的指标。')
-   if(await ModelSamples.view('metric',{metric_ids:ids,pin:pin(m),operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID()})===false)return
+   const trace_id=crypto.randomUUID()
+   const goal=document.querySelector('#work-context strong')?.textContent
+   if(await ModelSamples.view('metric',{confirmLabel:goal?goal+' · 按模型绑定范围读取，清单不会自动限制查询。':undefined,metric_ids:ids,pin:pin(m),operation_id:crypto.randomUUID(),trace_id})===false)return
+   resultTrace=trace_id
    changes.postMessage(page);await refresh()
   })
  }else hint(p,'当前模型没有绑定指标。建模样本不能作为正式指标结果。')
- const box=panel('发起策略推演'),name=input(box,'推演主题')
- hint(box,'按已完成的正式结果和下方人工条件进行规则推演。只生成草稿，后续各步单独确认。')
+ const currentResults=resultTrace?data.metrics.filter(x=>x.trace_id===resultTrace&&x.status==='completed'):[]
+ if(resultTrace&&!currentResults.length)hint(p,'未取得本次已完成的正式结果，请核对执行记录。下方历史结果不能代表本次查询。')
+ if(currentResults.length)hint(p,'当前返回 '+currentResults.length+' 项正式结果。请核对范围和来源，计算完成不代表已生成策略。')
+ const box=panel('发起规则推演 · 人工设定条件'),name=input(box,'推演主题')
+ hint(box,'以下为规则判断，不是 AI 建议。仅生成策略草稿，采纳和派发需另行核实。')
  const latest=data.strategies.filter((s,i,list)=>list.findIndex(r=>r.id===s.id)===i)
  const parent=select(box,[['','新建策略'],...latest.map(s=>[s.id,'修订 '+s.name+' v'+s.version])],'',()=>{},'新建或修订')
  const menu=el(box,'details'),label=el(menu,'summary','选择指标结果')
  const chosen=new Map()
  if(!data.metrics.length)hint(menu,'暂无已完成的正式指标结果。')
  const conditions=el(box,'div')
- for(const x of data.metrics){
+ if(currentResults.length)menu.open=true
+ for(const x of [...currentResults,...data.metrics.filter(x=>!currentResults.includes(x))]){
+  const {run,label:scope}=resultScope(x)
   const line=el(menu,'label'),check=el(line,'input')
-  check.type='checkbox'
-  el(line,'span',x.name+' v'+x.version+(x.dimension?' · '+x.dimension+'='+x.group:'')+' · '+x.value+' '+x.unit+' · '+(x.checked_at||'未返回时间')+' · '+x.trace_id)
+  check.type='checkbox';check.disabled=x.status!=='completed'||!x.scope||!x.pin
+  if(check.disabled)hint(menu,'结果未完成或缺少模型及范围依据，暂不可用于推演。')
+  el(line,'span',(currentResults.includes(x)?'本次 · ':'')+x.name+' v'+x.version+' · '+x.value+' '+x.unit+' · '+scope+' · '+(x.checked_at||'未返回时间'))
+  evidence(menu,run?'查看来源、范围和计算依据':'当前未取得关联回执，仅展示已返回依据',{结果:x.id,追踪号:x.trace_id,模型:x.pin,范围:x.scope,来源:run?.sources,计算:run?.calculations,缺失:run?.missing})
+  if(run?.missing?.length)hint(menu,'存在未匹配数据，请展开核对后再选择。')
   check.onchange=()=>{
    if(check.checked){
-    const c=card(conditions,x.name+' · '+x.value+' '+x.unit,'范围 '+x.scope+' · 结果号 '+x.id)
+    const other=[...chosen.keys()]
+     if(other.some(y=>y.metric_id===x.metric_id||y.scope!==x.scope||y.pin?.model_id!==x.pin?.model_id||y.pin?.version!==x.pin?.version)){
+      check.checked=false;notice('同一指标只能选一个结果，且模型版本、来源和统计范围须一致。',true);return
+     }
+     const c=card(conditions,x.name+' · '+x.value+' '+x.unit,scope)
     const bar=row(c)
     const op=select(bar,['>=','>','=','<','<='].map(k=>[k,k]),'>=',()=>{},'条件')
     const val=input(bar,'阈值');val.type='number';val.step='any'
     chosen.set(x,{c,op,val})
    }else{chosen.get(x).c.remove();chosen.delete(x)}
-   label.textContent='已选 '+chosen.size+' 项'
+   label.textContent='已选 '+chosen.size+' 项正式结果'
   }
+  if(!check.disabled&&currentResults.length===1&&currentResults[0]===x&&run?.status==='completed'&&!run.missing?.length&&x.scope){check.checked=true;check.onchange()}
  }
  const bar=row(box)
  const combine=select(bar,[['all','全部满足'],['any','任一满足']],'all',()=>{},'组合规则')
  const yes=input(bar,'满足条件时的策略'),no=input(bar,'未满足时的策略')
  const proof=evidencePicker(box)
  action(box,'发起规则推演',()=>{
-  if(!chosen.size)throw Error('先等任务执行完成，并选择指标再推演')
+  if(!chosen.size)throw Error('请先选择已完成的正式指标结果。')
   if(!name.value.trim()||!yes.value.trim()||!no.value.trim())throw Error('请填写主题和两种情况下的策略。')
   const metric_results=[...chosen].map(([x,{op,val}])=>{
    if(!val.value)throw Error('请为每个指标填写阈值。')
@@ -443,12 +503,16 @@ function policy(){
   return save('/api/strategy/runs',{capability_call:proof.value,previous:parent.value,previous_version:latest.find(x=>x.id===parent.value)?.version,name:name.value,metric_results,combine:combine.value,yes:yes.value,no:no.value},'已完成规则推演，等待人工共识。')
  },'primary')
  const list=panel('策略版本与依据')
+ hint(list,'共识、审核和启用只改变策略版本。本页不派发任务。采纳、撤回和实际回执当前未提供，执行待核实。仅有清单不代表已执行，缺少可比数据时效果待评价。')
  const options={draft:[['agree','确认共识']],consensus:[['audit','审核通过'],['reject','退回草稿']],audited:[['finalize','人工定版']],finalized:[['publish','发布']],published:[['enable','启用']],active:[['disable','停用']]}
  for(const x of data.strategies){
   const c=card(list,x.name+' · v'+x.version+' · '+names[x.status],x.decision||'历史申请，尚无推演结果')
+  if(params.get('strategy')===x.id&&params.get('version')===String(x.version))requestAnimationFrame(()=>c.scrollIntoView())
+  if(x.history?.at(-1)?.action==='reject')hint(c,'已退回草稿 · '+(x.history.at(-1).note||'原因未提供'))
   if(!x.rules)continue
   hint(c,(x.combine==='all'?'全部满足':'任一满足')+' → '+x.yes+'，否则 → '+x.no)
-  for(const z of x.rules)hint(c,z.name+' v'+z.version+' · '+z.value+' '+z.operator+' '+z.threshold+' '+z.unit+' · '+(z.hit?'命中':'未命中')+' · '+z.request_id+' · 追踪号 '+z.trace_id)
+  for(const z of x.rules)hint(c,z.name+' v'+z.version+' · '+z.value+' '+z.operator+' '+z.threshold+' '+z.unit+' · '+(z.hit?'命中':'未命中'))
+  evidence(c,'查看推演依据及追踪号',x.rules)
   for(const z of x.rules){
    for(const g of z.knowledge_guards||[]){
     const link=el(c,'a','知识约束 · '+g.id+' v'+g.version+' · '+g.rule_ids.length+' 条规则')
@@ -467,6 +531,7 @@ function policy(){
 }
 function render(){
  root.replaceChildren()
+ context()
  for(const msg of data.errors)el(root,'p',msg,'error')
  ;({flow:workflow,auto:tasks,ucc:capabilities,policy})[page]()
  if(page==='flow'&&autoState?.config)automation.nodes(tools(),autoState)
