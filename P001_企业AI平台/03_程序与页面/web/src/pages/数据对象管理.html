@@ -6,7 +6,7 @@
   <title>数据对象管理 · 企业 AI 策略平台</title>
   <link rel="stylesheet" href="/assets/ingest.css">
   <link rel="stylesheet" href="/assets/dataobject.css">
-</head>
+<style>.workflow-guide{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 14px;padding:9px 12px;border:1px solid #dbe5f4;border-radius:10px;background:#f7faff;color:#667892;font-size:13px}.workflow-guide span,.workflow-guide a{padding:4px 8px;color:inherit;text-decoration:none}.workflow-guide .current{color:#1f5ed8;background:#e8f0ff;border-radius:6px;font-weight:600}</style></head>
 <body>
   <header id="siteHeader"></header>
 
@@ -16,7 +16,7 @@
       <span class="muted wide">定义数据属性、来源与关联</span>
       <button class="primary push" type="button" id="newObjBtn">＋ 新建对象</button>
     </div>
-    <div id="note" role="status"></div>
+    <div id="note" role="status"></div><div class="workflow-guide" aria-label="数据资产建设流程"><a href="/数据接入.html">1 数据接入</a><span class="current">2 数据对象</span><span>3 业务对象</span><span>4 业务模型</span><span>5 指标验证</span><span>6 企业大脑查询</span></div>
     <div id="alertBar" role="alert">
       <span class="alert-msg"></span>
       <button id="retryBtn" type="button">重试</button>
