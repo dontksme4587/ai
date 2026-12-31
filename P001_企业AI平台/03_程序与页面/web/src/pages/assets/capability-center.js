@@ -62,11 +62,42 @@ function manage(u,parent,title,action,body,msg,cls=''){
   }
  },cls)
 }
+function argumentsEditor(u,p,c,title){
+ const schema=c.contract?.inputs
+ if(!schema||Object.values(schema).some(t=>!['string','integer','number','boolean'].includes(t))){
+  const raw=field(u,p,title+' · 高级 JSON','{}',true)
+  return ()=>{
+   try{return read(raw)}catch{throw Error(title+' 请检查 JSON 格式')}
+  }
+ }
+ if(!Object.keys(schema).length){u.hint(p,title+' · 无需填写参数');return ()=>({})}
+ const controls=Object.entries(schema).map(([key,type])=>{
+  const caption=title+' · '+key+'（必填）'
+  const input=type==='boolean'?picker(u,p,caption,[['','请选择'],['true','是'],['false','否']]):field(u,p,caption)
+  input.required=true
+  input.removeAttribute('maxlength')
+  if(type==='integer'||type==='number'){input.type='number';input.step=type==='integer'?'1':'any'}
+  return ()=>{
+   if(!input.value||!input.validity.valid)throw Error('请正确填写 '+caption)
+   const value=type==='boolean'?input.value==='true':type==='string'?input.value:input.valueAsNumber
+   if(type==='integer'&&!Number.isSafeInteger(value))throw Error(key+' 超出安全整数范围')
+   return [key,value]
+  }
+ })
+ return ()=>Object.fromEntries(controls.map(get=>get()))
+}
+const targetLabel=t=>t?[t.capability_id,t.capability_version==null?'':'v'+t.capability_version,t.instance_id].filter(Boolean).join(' · ')||'未提供':'未提供'
 function register(u,p,old){
  const {center,el,action}=u,box=form(u,p)
  const id=field(u,box,'能力编号',old?.id),title=field(u,box,'能力名称',old?.name)
  const adapter=picker(u,box,'实现方式',[['catalog','本机取数方式目录'],['relational','只读关系查询 · SQLite'],['standard','标准契约'],['https','HTTPS 查询 · GET 或批准的 POST'],['write','POST · 写入须单独准入']],old?.adapter)
  const standard=picker(u,box,'所属标准',[['','独立能力'],...options(center.capabilities.filter(x=>x.adapter==='standard'&&x.state==='published'))],old?.standard_id)
+ const description=field(u,box,'用途说明',old?.description||'',true)
+ description.maxLength=500
+ if(old?.state==='draft'){
+  description.readOnly=true
+  u.hint(box,'草稿更新接口暂不支持修改用途说明。可在创建新版时调整。')
+ }
  const cat=field(u,box,'分类',old?.category)
  const spec=field(u,box,'输入输出契约与映射 · JSON',json(old?.contract||center.catalog_contract),true)
  const edit=old?.state==='draft'
@@ -75,7 +106,7 @@ function register(u,p,old){
  u.hint(p,'关系查询填写服务器批准的 query_ref，参数须与登记一致。输入输出为字段名与类型，映射为标准字段名与接口字段名。类型支持 string、integer、number、boolean、array、object。')
  manage(u,p,edit?'保存修改':old?'生成下一版本草稿':'保存草稿',edit?'capability.update':'capability.register',()=>({
   id:id.value,name:title.value,category:cat.value,standard_id:standard.value,adapter:adapter.value,contract:read(spec),
-  ...(edit?{version:old.version}:{previous:old?.version})
+  ...(edit?{version:old.version}:{description:description.value,previous:old?.version})
  }),'草稿已保存','primary')
 }
 function importer(u,p){
@@ -119,13 +150,45 @@ function routeEditor(u,p,c){
   const cond=field(u,box,'匹配条件 · JSON 等值匹配，空对象匹配全部','{}',true)
   manage(u,p,'新增路由','route.create',()=>({id:id.value,standard_id:c.id,standard_version:c.version,...choose(to.value),conditions:read(cond),backup:alt.value?choose(alt.value):undefined}))
  }else hint(p,'暂无通过复验的实现。请将具体能力绑定实例，测试通过后发布。')
- const params=field(u,form(u,p),'路由参数 · JSON','{}',true),result=el(p,'pre')
- let expected
- params.oninput=()=>{expected=null;result.textContent='请重新预览';yes.checked=false}
- action(p,'预览命中规则',async()=>{try{expected=await u.coordination(api,{action:'route.preview',standard_id:c.id,standard_version:c.version,params:read(params)});result.textContent=json(expected);yes.checked=false}catch(e){result.textContent=e.message}})
- const inputs=field(u,form(u,p),'调用参数 · 仅本次发送，不保留正文','{}',true)
- const yes=toggle(u,p,'已核对路由及目标，确认发起本次只读调用')
- manage(u,p,'按路由执行','invoke',()=>({standard_id:c.id,standard_version:c.version,confirmed:yes.checked,params:read(params),inputs:read(inputs),expected}),'已收到调用回执')
+ const params=field(u,form(u,p),'路由条件 · JSON，留空匹配空条件','{}',true)
+ const inputs=argumentsEditor(u,form(u,p),c,'调用参数')
+ const result=el(p,'div')
+ result.setAttribute('aria-live','polite')
+ let revision=0,sequence=0,confirmedPreview
+ const request=()=>({standard_id:c.id,standard_version:c.version,params:read(params),inputs:inputs()})
+ function reset(message){
+  revision++;confirmedPreview=null;yes.checked=false;yes.disabled=true
+  result.textContent=message
+ }
+ action(p,'预览命中规则',()=>{
+  const number=++sequence
+  reset('正在预览第 '+number+' 次路由…')
+  drawer.querySelector('.error').textContent=''
+  const token=revision
+  let payload
+  try{payload=request()}catch(e){reset('请核对路由条件和参数 · '+e.message);return}
+  // 允许新预览替代尚未返回的旧请求，不占用全页操作锁。
+  u.coordination(api,{action:'route.preview',standard_id:c.id,standard_version:c.version,params:payload.params}).then(expected=>{
+   if(token!==revision||!p.isConnected)return
+   result.textContent='第 '+number+' 次预览 · '+name(expected.status)+' · '+targetLabel(expected.target)+(expected.target?.auth_id?' · 认证 '+expected.target.auth_id+' r'+expected.target.auth_version:'')+(expected.reason?' · '+expected.reason:'')
+   expand(u,result,'路由与认证详情',expected)
+   if(expected.code!=='OK'||!expected.target)return
+   confirmedPreview={expected,payload}
+   yes.disabled=false
+  }).catch(e=>{if(token===revision)reset('预览失败 · '+e.message)})
+ })
+ const yes=toggle(u,p,'已核对本次预览、参数和目标，确认只读调用')
+ reset('填写后请预览路由')
+ const dirty=e=>{if(e.target!==yes)reset('输入已变更，请重新预览并确认')}
+ const drawer=p.closest('dialog')
+ drawer.addEventListener('input',dirty)
+ drawer.addEventListener('change',dirty)
+ manage(u,p,'按路由执行','invoke',()=>{
+  if(!confirmedPreview||!yes.checked||json(request())!==json(confirmedPreview.payload))throw Error('请重新预览并确认当前请求')
+  const {expected,payload}=confirmedPreview
+  reset('本次确认已使用，再次调用请重新预览')
+  return {...payload,expected,confirmed:true}
+ },'已收到调用回执')
 }
 function details(u,c){
  const {el,hint,center,action}=u,{content:p,error,d}=dialog(u,label(c))
@@ -162,8 +225,16 @@ function details(u,c){
   try{
    const result=await u.coordination(api,{action:'impact',capability_id:c.id,version:c.version})
    target.replaceChildren()
-   el(target,'pre',json(result))
-   const related=[...u.data.cap_flows.map(f=>({...f,kind:'cap_flow'})),...u.data.cap_tasks.map(f=>({...f,kind:'cap_task'})),...u.data.strategies.filter(f=>f.capability_refs?.length).map(f=>({...f,kind:'strategy'}))].filter(f=>f.status==='active'&&f.capability_refs[0].capability_id===c.id&&f.capability_refs[0].capability_version!==c.version)
+   hint(target,result.coverage||'未提供引用范围')
+   const refs=result.references||[]
+   for(const [label,items] of [['直接引用及绑定',refs.filter(r=>!r.via)],['间接引用',refs.filter(r=>r.via)]]){
+    const section=group(u,target,label+' · '+items.length)
+    for(const r of items)hint(section,r.kind+' · '+r.id+' v'+r.version+' · '+name(r.status)+(r.via?' · 经 '+r.via:''))
+   }
+   hint(target,'只列出接口返回范围，未核实引用不能按无影响处理。升级仅面向下列活动版本的首个能力引用，间接引用请到所属模块核对。')
+   hint(target,result.previous?'与 v'+result.previous+' 的契约差异 · '+(result.differences.join('、')||'未发现'):'无上一版本可比较')
+   expand(u,target,'版本、引用与差异原始记录',result)
+   const related=[...u.data.cap_flows.map(f=>({...f,kind:'cap_flow'})),...u.data.cap_tasks.map(f=>({...f,kind:'cap_task'})),...u.data.strategies.filter(f=>f.capability_refs?.length).map(f=>({...f,kind:'strategy'}))].filter(f=>f.status==='active'&&f.capability_refs?.[0]?.capability_id===c.id&&f.capability_refs[0].capability_version!==c.version)
    if(c.state==='published'&&related.length){
     const picks=related.map(f=>[{kind:f.kind,id:f.id,version:f.version},toggle(u,target,({cap_flow:'流程',cap_task:'任务',strategy:'策略'})[f.kind]+' · '+f.name+' v'+f.version)])
     action(target,'为所选引用生成升级或回滚草稿',async()=>{
@@ -180,9 +251,10 @@ function details(u,c){
   const e=test.evidence
   const t=expand(u,versions,stamp(test.created)+' · '+name(test.status)+' · '+(test.instance_id||'本机')+' · '+e.code,test)
   if(test.mode==='sandbox'&&test.status==='waiting'){
-   const raw=field(u,form(u,t),'重新填写原测试数据确认 · 仅一条','{}',true)
+   const raw=argumentsEditor(u,form(u,t),c,'重新填写原测试数据确认 · 仅一条')
    const yes=toggle(u,t,'已核对上方沙箱目标、数据、清理方法，确认真实发送一条 POST')
-   manage(u,t,'确认执行沙箱写入','sandbox.execute',()=>({...ref(c),test_id:test.id,instance_id:test.instance_id,inputs:read(raw),confirmed:yes.checked}))
+   t.addEventListener('input',e=>{if(e.target!==yes)yes.checked=false})
+   manage(u,t,'确认执行沙箱写入','sandbox.execute',()=>({...ref(c),test_id:test.id,instance_id:test.instance_id,inputs:raw(),confirmed:yes.checked}))
    manage(u,t,'取消未派发操作','sandbox.cancel',{test_id:test.id})
   }
   if(test.mode==='sandbox'&&['reviewed','passed'].includes(test.status)&&!e.cleanup_ref){
@@ -217,9 +289,9 @@ function details(u,c){
   if(failed.length&&job.status!=='running'){
    const retry=group(u,item,'重试失败的只读检查')
    const picks=failed.map(x=>[x.instance_id,toggle(u,retry,x.instance_id)])
-   const args=field(u,retry,'重新填写只读参数','{}',true)
+   const args=argumentsEditor(u,form(u,retry),c,'只读复验参数')
    const yes=toggle(u,retry,'确认仅重新测试所选失败实例')
-   manage(u,retry,'重试所选项','test.start',()=>({...ref(c),retry_of:job.id,instance_ids:picks.filter(x=>x[1].checked).map(x=>x[0]),confirmed:yes.checked,inputs:read(args)}))
+   manage(u,retry,'重试所选项','test.start',()=>({...ref(c),retry_of:job.id,instance_ids:picks.filter(x=>x[1].checked).map(x=>x[0]),confirmed:yes.checked,inputs:args()}))
   }
   if(job.status==='running')manage(u,item,'取消尚未派发的检查','test.cancel',{job_id:job.id})
  }
@@ -231,16 +303,17 @@ function details(u,c){
   const host=group(u,test,'高级 · 可逆沙箱写入')
   hint(host,'生产环境禁止。需服务端批准。准备后到「版本与记录」确认目标、清理办法和数据。')
   const formBox=form(u,host),target=picker(u,formBox,'沙箱实例',bindings.map(x=>[x.instance_id,x.instance_id]))
-  const values=field(u,formBox,'单条沙箱测试数据 · JSON','{}',true)
-  manage(u,host,'准备沙箱测试，不发送','sandbox.prepare',()=>({...ref(c),instance_id:target.value,inputs:read(values)}),'等待确认，请在版本与记录查看')
+  const values=argumentsEditor(u,formBox,c,'单条沙箱测试数据')
+  manage(u,host,'准备沙箱测试，不发送','sandbox.prepare',()=>({...ref(c),instance_id:target.value,inputs:values()}),'等待确认，请在版本与记录查看')
  }
  if(builtin||c.adapter==='standard'||c.external_write)manage(u,test,'检查契约或入口','capability.test',ref(c),'已检查','primary')
  else if(bindings.length){
   const box=form(u,test),inst=picker(u,box,'测试实例',bindings.map(x=>[x.instance_id,x.instance_id]))
-  const inputs=field(u,box,'只读实测参数 · JSON','{}',true)
+  const inputs=argumentsEditor(u,box,c,'只读实测参数')
   const yes=toggle(u,test,'确认只读测试，批量复验将向全部绑定实例发送相同参数')
-  manage(u,test,'全部实例后台复验','test.start',()=>({...ref(c),instance_ids:bindings.map(x=>x.instance_id),confirmed:yes.checked,inputs:read(inputs)}),'已提交，请在能力详情查看进度')
-  manage(u,test,'执行测试','capability.test',()=>({...ref(c),instance_id:inst.value,inputs:read(inputs),confirmed:yes.checked}),'测试已结束','primary')
+  box.oninput=box.onchange=()=>{yes.checked=false}
+  manage(u,test,'全部实例后台复验','test.start',()=>({...ref(c),instance_ids:bindings.map(x=>x.instance_id),confirmed:yes.checked,inputs:inputs()}),'已提交，请在能力详情查看进度')
+  manage(u,test,'执行测试','capability.test',()=>({...ref(c),instance_id:inst.value,inputs:inputs(),confirmed:yes.checked}),'测试已结束','primary')
  }else hint(test,'请先绑定实例。')
 }
 function review(u,p,kind,id){
@@ -249,13 +322,34 @@ function review(u,p,kind,id){
  manage(u,p,'登记核实','review',()=>({kind,id,verified:yes.checked,reference:evidence.value}))
 }
 
+let locateDiscovery
+function discoveryStatus(center,x){
+ if(x.status!=='accepted')return ({pending:'待确认',missing:'源目录已移除',rejected:'已拒绝'})[x.status]||x.status||'未提供'
+ const cap=center.capabilities.find(c=>c.id===x.id&&c.version===x.version)
+ return cap?'已转为 v'+x.version+' · '+name(cap.state):'已接受 · 登记状态未提供'
+}
 function catalog(u){
  const {panel,el,center,input,action,select,row,hint,card}=u
  const p=panel('能力目录 · '+center.capabilities.length+' 个版本')
+ const pending=center.discoveries.filter(x=>x.status==='pending')
+ const discoveries=group(u,p,'外部发现待确认 '+pending.length+' · 已登记草稿 '+center.capabilities.filter(c=>c.state==='draft').length,!!pending.length)
+ if(!pending.length)hint(discoveries,'暂无待确认的外部接口。已登记能力请在下方按状态查看。')
+ const history=group(u,discoveries,'其他发现记录')
+ for(const x of center.discoveries){
+  const inst=center.instances.find(i=>i.id===x.instance_id)
+  const pr=center.providers.find(i=>i.id===x.provider_id)
+  const line=row(x.status==='pending'?discoveries:history)
+  hint(line,[pr?.name||x.provider_id,inst?.name||x.instance_id,x.operation,x.source==='upload'?'上传目录':x.source,discoveryStatus(center,x)].join(' · '))
+  if(pr&&inst&&inst.provider_id===pr.id)action(line,'定位原实例',()=>{
+   provider=pr.id;locateDiscovery=x;mode='提供方管理';u.root.replaceChildren();renderCenter(u)
+  })
+  else hint(line,'原提供方或实例不可用，请刷新核对。')
+ }
+ if(!history.querySelector('div'))history.remove()
  const bar=row(p),q=input(bar,'按名称、编号或用途搜索')
  q.value=query
  const filters=['draft','pending','published','disabled']
- select(bar,[['','全部状态'],...filters.map(k=>[k,name(k)])],filter,v=>{filter=v;draw()},'状态')
+ select(bar,[['','全部登记状态'],...filters.map(k=>[k,name(k)])],filter,v=>{filter=v;draw()},'状态')
  select(bar,[['','全部分类'],...[...new Set(center.capabilities.map(x=>x.category))].map(x=>[x,x])],category,v=>{category=v;draw()},'分类')
  const buttons=row(p)
  const add=group(u,buttons,'＋ 登记能力')
@@ -265,9 +359,9 @@ function catalog(u){
  function draw(){
   grid.replaceChildren()
   for(const c of center.capabilities){
-   if((filter&&c.state!==filter)||(category&&c.category!==category)||!(label(c)+' '+c.description).toLowerCase().includes(query.toLowerCase()))continue
-   const item=card(grid,c.name,c.id+' · v'+c.version+' · '+(c.replaced_by?'已被 v'+c.replaced_by+' 替代 · ':'')+name(c.state))
-   hint(item,c.category+' · '+(c.description||'无说明'))
+   if((filter&&c.state!==filter)||(category&&c.category!==category)||![label(c),c.description,c.contract?.meaning,c.contract?.scope].join(' ').toLowerCase().includes(query.toLowerCase()))continue
+   const item=card(grid,c.name,c.description||c.contract?.meaning||'用途未提供')
+   hint(item,c.category+' · '+c.id+' · v'+c.version+' · '+(c.replaced_by?'已被 v'+c.replaced_by+' 替代 · ':'')+name(c.state))
    const bindings=center.bindings.filter(x=>x.id===c.id&&x.version===c.version)
    hint(item,c.registration==='builtin'?(c.adapter?'平台内置 · '+c.adapter:'执行器未接入'):'已准入 '+bindings.filter(x=>x.ready).length+' / '+bindings.length+' 个实例')
    const latest=center.tests.find(x=>x.capability_id===c.id&&x.capability_version===c.version)
@@ -313,13 +407,21 @@ function providers(u){
   if(!a)return manage(u,parent,'添加认证','auth.create',()=>({instance_id:x.id,id:id.value,account:user.value,ref:cred.value,scheme:scheme.value}))
   const affected=u.center.bindings.filter(z=>z.auth_id===a.id)
   expand(u,parent,'影响的能力与引用',affected.map(z=>({...z,flows:u.data.cap_flows.filter(f=>f.capability_refs.some(r=>r.capability_id===z.id&&r.capability_version===z.version)).map(f=>f.name)})))
+  u.hint(parent,'仅列出当前认证绑定及可见流程，其他下游引用未核实。更换默认认证不会替换已有绑定。')
+  if(!affected.length)u.hint(parent,'尚无绑定，无法执行轮换复验。')
+  for(const z of affected){
+   const cap=u.center.capabilities.find(k=>k.id===z.id&&k.version===z.version)
+   const reason=!cap?'能力版本未提供':cap.state==='disabled'?'能力已停用':cap.adapter!=='https'?'仅支持 HTTPS 只读复验':x.status!=='active'?'实例未启用':''
+   u.hint(parent,z.id+' v'+z.version+' · '+(reason?'阻断轮换 · '+reason:'符合类型要求，仍需服务端复验'))
+  }
   const checks=affected.map(z=>{
    const c=u.center.capabilities.find(k=>k.id===z.id&&k.version===z.version)
-   if(!Object.keys(c?.contract?.inputs||{}).length)return null
-   return [z.id+'@'+z.version+'@'+z.instance_id,field(u,host,z.id+' v'+z.version+' · 临时复验参数 JSON',json(Object.fromEntries(Object.keys(c.contract.inputs).map(k=>[k,null]))),true)]
+   if(!Object.keys(c?.contract?.inputs||{}).length||c.adapter!=='https'||c.state==='disabled')return null
+   return [z.id+'@'+z.version+'@'+z.instance_id,argumentsEditor(u,host,c,z.id+' v'+z.version+' · 复验参数')]
   }).filter(Boolean)
   const yes=toggle(u,parent,'确认用新凭据对受影响的能力逐项只读复验'),account=toggle(u,parent,'涉及更换技术账号，已确认影响')
-  manage(u,parent,'复验并切换','auth.rotate',()=>({id:id.value,account:user.value,ref:cred.value,confirmed:yes.checked,account_confirmed:account.checked,verification_inputs:Object.fromEntries(checks.map(([k,f])=>[k,read(f)]))}))
+  host.oninput=host.onchange=()=>{yes.checked=false;account.checked=false}
+  manage(u,parent,'复验并切换','auth.rotate',()=>({id:id.value,account:user.value,ref:cred.value,confirmed:yes.checked,account_confirmed:account.checked,verification_inputs:Object.fromEntries(checks.map(([k,f])=>[k,f()]))}))
  }
  function draw(){
   right.replaceChildren();left.querySelectorAll(':scope > button').forEach(n=>n.remove())
@@ -342,6 +444,11 @@ function providers(u){
   }
   for(const x of center.instances.filter(i=>i.provider_id===pr.id)){
    const c=card(right,x.name+' · '+x.id,name(x.status)+' · 健康检查 '+name(x.health)+' · '+x.environment+' '+x.endpoint_ref)
+   const locating=locateDiscovery?.instance_id===x.id
+   if(locating){
+    c.tabIndex=-1;c.focus()
+    if(x.status!=='active')hint(c,'实例尚未启用，启用后才能处理发现记录。')
+   }
    if(x.id==='platform'){hint(c,'本机能力按实际入口检查，外部数据源沿用数据接入的连接配置。');continue}
    hint(c,'连续异常 '+(x.connection.failures||0)+' 次 · 最近检查 '+stamp(x.connection.checked))
    manage(u,c,x.status==='active'?'停用实例':'启用实例',x.status==='active'?'instance.disable':'instance.activate',{id:x.id})
@@ -358,7 +465,12 @@ function providers(u){
     const sync=center.sync.find(v=>v.id===x.id)
     if(sync)hint(groupBox,'上次同步 '+stamp(sync.stamp)+' · '+name(sync.status)+' '+(sync.code||''))
     for(const found of center.discoveries.filter(v=>v.instance_id===x.id)){
-     const row=expand(u,groupBox,found.operation+' '+(found.source_version||'')+' · '+(found.status==='accepted'?'已登记 v'+found.version:found.status==='missing'?'目录中已消失，需核对':'待确认'),found.item)
+     const row=group(u,groupBox,found.operation+' '+(found.source_version||'')+' · '+discoveryStatus(center,found))
+     expand(u,row,'接口定义与原始映射',found.item)
+     if(locating&&found.id===locateDiscovery.id){
+      groupBox.open=row.open=true
+      row.querySelector('summary').focus()
+     }
      hint(row,found.source+' · '+stamp(found.seen))
      if(found.status==='pending'){
       const yes=toggle(u,row,'已核对接口、版本和来源')
@@ -375,23 +487,44 @@ function providers(u){
    }
   }
  }
- draw()
+ draw();locateDiscovery=null
 }
 function calls(u){
  const {center,el,panel,input,action,hint}=u
  const p=panel('调用追溯'),q=input(p,'按追踪号、实例或能力筛选')
  const wrap=el(p,'div',null,'ucc-table'),table=el(wrap,'table'),head=el(table,'tr')
- for(const title of ['时间','来源','能力及版本','实例','结果','耗时','追踪号'])el(head,'th',title)
+ for(const title of ['时间','来源','能力及版本','实际目标','结果','备用切换','详情'])el(head,'th',title)
  const body=el(table,'tbody')
- const rows=[...center.calls,...u.data.runs.filter(r=>r.events?.some(e=>e.step==='09')&&!center.calls.some(c=>c.root_trace===r.trace_id&&c.standard_id===r.events.find(e=>e.step==='09').method)).map(r=>({...r,source:r.flow_name||r.kind,attempts:r.events.filter(e=>e.step==='09').map(e=>({capability_id:e.method,capability_version:r.pin.bindings.find(b=>b.source_id===e.source_id)?.capability_version||1,instance_id:e.source_id}))}))]
+ const rows=[...center.calls]
+ const receipts=u.data.runs.filter(r=>r.events?.some(e=>e.step==='09'&&!rows.some(c=>c.root_trace===r.trace_id&&c.standard_id===e.method)))
+ const extra=group(u,p,'未关联调用记录的运行步骤 · 不代表已发出请求')
  q.oninput=()=>{
   body.replaceChildren()
+  extra.querySelectorAll('details').forEach(n=>n.remove())
+  for(const r of receipts)if(json(r).includes(q.value.trim()))expand(u,extra,(r.flow_name||r.kind||'原运行')+' · '+r.trace_id,r)
+  extra.hidden=!extra.querySelector('details')
   for(const x of rows.sort((a,b)=>b.stamp-a.stamp)){
-   if(!json(x).includes(q.value.trim()))continue
-   const tr=el(body,'tr'),last=x.attempts.at(-1)
-   for(const v of [stamp(x.stamp),x.source,last.capability_id+' v'+last.capability_version,last.instance_id,name(x.status),x.elapsed_ms==null?'—':x.elapsed_ms+' ms'])el(tr,'td',v)
-   action(el(tr,'td'),x.trace_id,()=>{
+   const attempts=x.attempts||[],last=x.snapshot?.actual_target||attempts.filter(a=>a.status!=='blocked').at(-1)
+   const id=last?.capability_id||x.standard_id,version=last?.capability_version??x.standard_version
+   const title=(center.capabilities.find(c=>c.id===id&&c.version===version)?.name||id||'未提供')+(version==null?'':' v'+version)
+   if(!(title+json(x)).includes(q.value.trim()))continue
+   const tr=el(body,'tr'),target=targetLabel(last)
+   const primary=x.snapshot?.route
+   const fallback=attempts.some(a=>a.fallback_reason)||(attempts[0]?.status==='blocked'&&last)
+   const switched=fallback?'已切换':primary?.instance_id&&attempts.length===1&&primary.instance_id===last?.instance_id?'未切换':'未提供'
+   const status=x.status==='partial'?'部分完成':name(x.status)||'未提供'
+   for(const v of [stamp(x.stamp),x.source||'未提供',title,target,status,switched])el(tr,'td',v)
+   action(el(tr,'td'),'查看依据',()=>{
     const {content}=dialog(u,'调用依据')
+    el(content,'strong',title+' · '+status)
+    hint(content,'实际目标 '+target+' · 备用切换 '+switched)
+    const reason=attempts.filter(a=>a.reason&&a.reason!=='OK').at(-1)?.reason||last?.fallback_reason||x.reason
+    if(reason||['failed','unknown','blocked'].includes(x.status))hint(content,'异常原因 · '+(reason||'未提供')+(x.status==='unknown'?'。请按追踪号核实原操作，勿重复发送。':'。请核对尝试记录与实例状态。'))
+    const attemptsBox=group(u,content,'首选目标、尝试与输入输出摘要')
+    hint(attemptsBox,'首选 '+targetLabel(x.snapshot?.route)+' · 实际 '+target)
+    attempts.forEach((a,i)=>hint(attemptsBox,(i+1)+' · '+targetLabel(a)+' · '+(name(a.status)||'未提供')+' '+(a.reason||a.fallback_reason||'')))
+    hint(attemptsBox,'操作号 '+(x.operation_id||'未提供')+' · 追踪号 '+(x.trace_id||'未提供')+' · 耗时 '+(x.elapsed_ms==null?'未提供':x.elapsed_ms+' ms'))
+    hint(attemptsBox,'输入字段 '+(x.inputs?.join?.('、')??'未提供')+' · 输出字段 '+(x.outputs?.join?.('、')??'未提供'))
     hint(content,x.snapshot?'只读回放 · 本次执行元数据，未保存业务正文。':'历史快照缺失，仅展示现存回执。')
     const root=x.root_trace||x.trace_id
     const chain=rows.filter(t=>(t.root_trace||t.trace_id)===root&&t!==x)
@@ -403,12 +536,17 @@ function calls(u){
     if(x.task_id)jump('查看任务 '+x.task_id+'　','auto')
     for(const s of strategies)jump('策略 '+s.name+' v'+s.version+'　','policy')
     if(x.flow_id){const a=el(content,'a','返回编排');a.href='/#flow';a.target='_top'}
-    el(content,'pre',json(x))
+    expand(u,content,'原始 JSON',x)
     if(x.status==='unknown'&&x.session)review(u,content,'call',x.operation_id)
    })
   }
   if(!body.children.length)el(el(body,'tr'),'td','暂无匹配的调用')
  };q.oninput()
+ const blocked=center.audit.filter(a=>a.action==='invoke.blocked')
+ if(blocked.length){
+  const log=group(u,p,'调用前阻断 · 仅审计，未生成调用记录 '+blocked.length+' 条')
+  for(const a of blocked)hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
+ }
  const audit=group(u,p,'管理操作与测试记录')
  for(const x of center.audit)hint(audit,stamp(x.stamp)+' · '+x.action+' · '+x.entity_id+' v'+x.version+' · '+x.reason)
  u.runs()
@@ -417,7 +555,7 @@ export function renderCenter(u){
  const nav=u.el(u.root,'nav');nav.id='ucc-nav'
  if(u.center.unavailable){u.el(u.root,'p','能力中心读取失败 · '+u.center.unavailable,'error');return}
  const menus={'能力管理':catalog,'提供方管理':providers,'调用记录':calls}
- for(const k of Object.keys(menus))u.action(nav,k,()=>{mode=k;u.root.replaceChildren();renderCenter(u)},mode===k?'primary':'')
+ for(const k of Object.keys(menus))u.action(nav,k,async()=>{if(k==='能力管理')u.center=await u.coordination(api);mode=k;u.root.replaceChildren();renderCenter(u)},mode===k?'primary':'')
  menus[mode](u)
 }
 export function flowNodes(u){
