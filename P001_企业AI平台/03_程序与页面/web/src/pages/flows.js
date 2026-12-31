@@ -196,6 +196,17 @@ async function engineTaskCenter(){
  }
 }
 function workflow(){
+ const overview=panel('运行分层')
+ hint(overview,'流程定义决定可复用步骤，流程实例记录一次运行，节点记录步骤状态，下游作业和能力调用保留各自的执行事实。')
+ const stats=[
+  ['流程定义',Array.isArray(defs)?defs.length:0,'来自标准流程配置'],
+  ['流程实例',Array.isArray(data.runs)?data.runs.filter(x=>x.kind==='flow').length:0,'来自运行记录'],
+  ['引擎任务',Array.isArray(data.engine_tasks)?data.engine_tasks.length:'未提供','来自统一任务接口'],
+  ['能力调用',Array.isArray(center.calls)?center.calls.length:'未提供','来自能力中心回执']
+ ]
+ const grid=el(overview,'div',null,'overview-grid')
+ for(const [label,value,source] of stats){const c=card(grid,label,String(value));hint(c,source)}
+ hint(overview,'页面只展示接口实际返回的数据。未提供的层级不会被前端推算，也不会与流程状态合并。')
  governance.flowNodes({data,center,el,action,input,select,row,card,hint,panel,notice,save,coordination})
  engineTaskCenter()
  guidedPlans()

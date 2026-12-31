@@ -6,6 +6,9 @@ body {margin:0;background:#eef4fb;color:#172b48;font-family:"Microsoft YaHei UI"
 h1 {font-size:32px;margin:0 0 10px}
 p {color:#667c9b;margin:0 0 28px;font-size:15px}
 #steps,.stage {display:grid;justify-items:center}
+.home-guide {display:flex;flex-direction:column;gap:4px;margin:0 0 22px;padding:14px 16px;border:1px solid #d8e5f7;border-radius:12px;background:#fff;color:#214374;max-width:680px}
+.home-guide strong {font-size:15px}
+.home-guide span {color:#627998}
 .stage {width:100%;position:relative}
 .stage+.stage {margin-top:30px}
 .stage+.stage::before {content:"↓";position:absolute;top:-29px;color:#7997c2;font-size:21px}

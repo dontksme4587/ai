@@ -284,6 +284,8 @@ function differences(base,next){
 function render(){
  let active=rows().filter(x=>x.selected),ok=active.filter(x=>x.confirmed),done=active.filter(x=>out[x.id]?.state==='done')
  $('version').textContent=(fixed?'确认版 v'+P.rev: P.rev?'修订中 · 基于 v'+P.rev:'讨论稿')+' · '+P.method
+ $('origin').textContent=P.task?('来源业务工作 · '+P.task+' · '+(P.sourceName||P.source||'来源未记录')):'独立资产建设 · 未关联业务工作'
+ $('origin').classList.toggle('linked',Boolean(P.task))
  $('heading').textContent=reverse()?'缺口与推荐清单':'建设清单'
  $('count').textContent='已确认 '+ok.length+' / '+active.length+' 项'+(fixed&&!reverse()?'　已完成 '+done.length+' 项':'')
  for(let id of ['goal','src','domain','forward','reverse','ai'])$(id).disabled=fixed
