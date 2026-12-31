@@ -46,20 +46,97 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         def click(title):button(page,title)
         def ok(title):button(d,title)
         def val(title,text):d.get_by_label(title,exact=True).fill(text)
-        def create():
+        def post(path,body):
+            req=urllib.request.Request(base+path,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+            with urllib.request.urlopen(req,timeout=10) as resp:return json.load(resp)
+        def auto(action,**fields):
+            return post('/api/automation/workspace',dict(confirmed=True,operation_id=secrets.token_hex(),reason='隔离验收',action=action,**fields))
+        def snapshot():return auto('read')
+        def wizard():
             page.locator('.aut').first.get_by_role('button',name='新建任务',exact=True).click()
-            val('任务名称','核对内置执行目录')
-            d.locator('summary').first.click()
-            d.get_by_role('checkbox',name='参数化 SQL',exact=False).check()
-            d.get_by_role('checkbox',name='文件快照取样',exact=False).check()
-            ok('＋ 添加触发器')
-            d.get_by_label('触发类型',exact=True).last.select_option('daily')
-            val('执行时间','09:00')
-            ok('预览排期')
-            expect(d).to_contain_text('每天 ·')
-            ok('保存草稿')
-            expect(page.locator('.deck')).to_contain_text('核对内置执行目录')
-        create()
+        def choose(text):
+            val('希望系统完成什么工作',text)
+            d.locator('.wizard-body button').filter(has_text=text).last.click()
+            ok('下一步')
+        def save_ui(name):
+            with page.expect_request(lambda r:r.url.endswith('/automation/workspace') and r.post_data_json.get('action')=='task') as req:
+                ok('保存草稿')
+            expect(page.locator('dialog[open]')).to_have_count(0)
+            expect(page.locator('.deck')).to_contain_text(name)
+            body=req.value.post_data_json
+            assert body['reason'] and body['confirmed'] and body['name']==name
+            rows=[x for x in snapshot()['tasks'] if x['name']==name]
+            assert len(rows)==1 and rows[0]['status']=='draft'
+            row=rows[0]
+            assert all(row['triggers'][0][k]==v for k,v in body['triggers'][0].items())
+            assert row['inputs']==body['inputs']
+            print('PASS draft',name,body['triggers'],row['id'],flush=True)
+            return row,body
+        from datetime import datetime,timedelta
+        from zoneinfo import ZoneInfo
+        zone=ZoneInfo('Asia/Shanghai')
+        today=datetime.now(zone).date()
+        auto('calendar',calendar=dict(id='weekday',name='验收日历',zone=zone.key,start=str(today),
+             end=str(today+timedelta(days=60)),weekdays=[1,2,3,4,5],exceptions={}))
+        cid=dict(id='CHECK.METHODS',version=1)
+        def cc(action,**fields):
+            return post('/api/capability-center',dict(action=action,**cid,**fields))
+        cc('capability.register',name='目录读取测试',adapter='catalog',
+           contract=dict(meaning='读取取数方式目录',scope='当前平台',unit='条',inputs={},
+                         outputs={'items':'array','revision':'integer'},errors=['UNAVAILABLE'],version=1))
+        for action in ['binding.create','capability.test']:cc(action,instance_id='platform')
+        cc('capability.publish',confirmed=True)
+        for n in range(8):
+            flow=post('/api/flows/capabilities',dict(action='derive',capability_id=cid['id'],version=1,
+                      instance_id='platform',name='同名校验' if n in (2,3) else '核查流程'+str(n)))
+            for action in ['validate','publish','enable']:
+                post('/api/flows/capabilities',dict(flow,action=action))
+        flows=read_api('/api/coordination')['cap_flows']
+        target=next(x for x in flows[5:] if x['name']!='同名校验')
+        page.reload()
+        wizard()
+        for mode in ['从模板创建','描述工作']:
+            ok('选择已有流程')
+            d.locator('button').filter(has_text=target['name']).click()
+            ok(mode)
+            ok('下一步')
+            expect(d).to_contain_text('请重新选择')
+            expect(d.get_by_label('任务名称')).to_have_count(0)
+        val('希望系统完成什么工作','不存在的zzz目标')
+        expect(d).to_contain_text('没有找到合适能力')
+        ok('下一步')
+        expect(d.get_by_label('任务名称')).to_have_count(0)
+        val('希望系统完成什么工作','同名校验')
+        same=d.locator('button').filter(has_text='同名校验')
+        expect(same).to_have_count(2)
+        assert same.nth(0).inner_text()!=same.nth(1).inner_text()
+        ok('下一步')
+        expect(d.get_by_label('任务名称')).to_have_count(0)
+        choose(target['name'])
+        expect(d).to_contain_text(target['id'])
+        ok('上一步')
+        print('PASS mode reset / no match / ambiguity / beyond five')
+        choose('适配器')
+        val('任务名称','核对内置执行目录')
+        d.locator('summary').first.click()
+        d.get_by_role('checkbox',name='参数化 SQL',exact=False).check()
+        d.get_by_role('checkbox',name='文件快照取样',exact=False).check()
+        ok('下一步')
+        manual,body=save_ui('核对内置执行目录')
+        assert manual['triggers'][0]['kind']=='manual'
+        assert post('/api/automation/workspace',body)['replayed']
+        assert len(snapshot()['tasks'])==1
+        page.reload()
+        expect(page.locator('.deck')).to_contain_text('核对内置执行目录')
+        click('编辑')
+        ok('＋ 添加触发器')
+        d.get_by_label('触发类型',exact=True).last.select_option('daily')
+        val('执行时间','09:00')
+        ok('预览排期')
+        expect(d).to_contain_text('每天 ·')
+        ok('保存为新版本')
+        expect(page.locator('dialog[open]')).to_have_count(0)
+        expect(page.locator('.deck')).to_contain_text('09:00')
         page.locator('.deck').get_by_role('button',name='启用',exact=True).click()
         ok('确认启用')
         click('立即执行')
@@ -67,11 +144,12 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         click('运行管理')
         expect(page.locator('.aut tbody')).to_contain_text('核对内置执行目录')
         for i in range(15):
-            if '部分成功' in page.locator('.aut tbody').inner_text():break
+            if '部分完成' in page.locator('.aut tbody').inner_text():break
             time.sleep(1)
             click('刷新回执')
             page.wait_for_timeout(180)
-        expect(page.locator('.aut tbody')).to_contain_text('部分成功')
+        expect(page.locator('.aut tbody')).to_contain_text('部分完成')
+        assert any(j['state']=='partial' and j['task']==manual['id'] for j in snapshot()['jobs'])
         click('查看详情')
         expect(d).to_contain_text('未接执行适配器')
         expect(d).to_contain_text('文件快照取样')
@@ -144,6 +222,125 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as pw:
         assert len([x for x in finished if x['id']==result['id']])==1
         save('pause',**task)
         print('PASS authenticated endpoint / real background timer / replay / pause')
+        page.goto(base+'/auto.html')
+        for kind in ['weekly','daily','workday','event','once']:
+            name='周期验收'+kind
+            wizard()
+            if kind=='weekly':
+                ok('从模板创建')
+                d.locator('button').filter(has_text='适配器检查').click()
+                ok('下一步')
+                d.locator('summary').first.click()
+                d.get_by_role('checkbox',name='参数化 SQL',exact=False).check()
+                d.get_by_role('checkbox',name='文件快照取样',exact=False).uncheck()
+            else:
+                choose('适配器')
+                d.get_by_label('已有同目标模板',exact=False).check()
+            val('任务名称',name)
+            d.get_by_label('触发方式',exact=True).select_option(kind)
+            if kind=='event':
+                val('事件名','库存变化')
+            elif kind=='once':
+                future=int(time.time()//60)*60+7200
+                val('首次时间（本机）',datetime.fromtimestamp(future).isoformat(timespec='minutes'))
+            else:
+                val('执行时间','09:00')
+                if kind=='weekly':val('星期（1至7，逗号分隔）','2,4')
+                if kind=='workday':d.get_by_label('日历',exact=True).select_option('weekday')
+            ok('下一步')
+            if kind=='weekly':
+                page.reload()
+                wizard()
+                expect(d).to_contain_text('已恢复')
+                expect(d).to_contain_text(name)
+                expect(d).to_contain_text('星期 2、4')
+                expect(d).to_contain_text('09:00')
+                ok('上一步')
+                expect(d.get_by_label('执行时间',exact=True)).to_have_value('09:00')
+                name+='修订'
+                val('任务名称',name)
+                ok('下一步')
+            if kind=='workday':expect(d).to_contain_text('验收日历')
+            if kind=='event':expect(d).to_contain_text('库存变化')
+            row,req=save_ui(name)
+            rule=req['triggers'][0]
+            assert rule['kind']==kind and rule['zone']==zone.key
+            if kind=='weekly':
+                assert rule['weekdays']==[2,4] and req['template']==row['template']
+                assert len(row['inputs']['methods'])==1
+                page.locator('.deck').get_by_role('button',name='编辑',exact=True).first.click()
+                d.locator('summary').first.click()
+                expect(d.get_by_role('checkbox',name='文件快照取样',exact=False)).not_to_be_checked()
+                expect(d.get_by_role('checkbox',name='参数化 SQL',exact=False)).to_be_checked()
+                ok('关闭')
+            if kind=='workday':assert rule['calendar']=='weekday'
+            if kind=='event':assert rule['event']=='库存变化'
+            if kind=='once':assert rule['first']==future
+            if kind in ('daily','weekly','workday'):assert rule['at']=='09:00'
+            page.reload()
+            expect(page.locator('.deck')).to_contain_text(name)
+            def plans():
+                start=int(time.time())+1
+                return auto('plans',task=row['id'],**{'from':start,'to':start+7*86400})['slots']
+            assert not plans()
+            auto('enable',id=row['id'],version=row['version'])
+            slots=plans()
+            if kind=='event':
+                assert not slots
+                j=request(dict(operation_id=secrets.token_hex(),id=row['id'],version=1,key='0',event='库存变化'),True,True)
+                assert any(x['id']==j['id'] and x['task']==row['id'] for x in snapshot()['jobs'])
+            elif kind=='once':
+                assert [x['at'] for x in slots]==[future]
+            else:
+                dates=[datetime.fromtimestamp(x['at'],zone) for x in slots if not x.get('skip')]
+                assert all(d.strftime('%H:%M')=='09:00' for d in dates)
+                expected={'weekly':[2,4],'daily':list(range(1,8)),'workday':[1,2,3,4,5]}[kind]
+                assert sorted(d.isoweekday() for d in dates)==expected,dates
+            print('PASS schedule / event',kind,len(slots))
+        page.reload()
+        expect(page.locator('.deck')).to_contain_text('周期验收weekly修订')
+        expect(page.locator('.deck')).to_contain_text('库存变化')
+        expect(page.locator('.deck')).to_contain_text('验收日历')
+        assert not errors,errors
+        # Use the same real published read-only capability for all three paths.
+        wizard()
+        choose('CHECK.METHODS')
+        val('任务名称','直接读取')
+        val('实例编号（留空按已发布路由）','platform')
+        val('路由条件 JSON','{"site":"east"}')
+        ok('下一步')
+        expect(d.get_by_role('button',name='保存草稿')).to_be_enabled()
+        # Simulate a lost HTTP reply after a real commit, then retry via the same dialog.
+        def lose_reply(route):
+            assert route.request.post_data_json['action']=='task'
+            assert route.fetch().ok
+            route.abort()
+        page.route('**/api/automation/workspace',lose_reply,times=1)
+        ok('保存草稿')
+        expect(d).to_contain_text('服务连接中断')
+        expect(d).to_contain_text('直接读取')
+        direct,first=save_ui('直接读取')
+        assert direct['route']=={'site':'east'} and direct['dest']['id']==cid['id']
+        auto('template',public=True,name='目录版本模板',target=first['target'],inputs={},route={'site':'west'})
+        page.reload()
+        wizard()
+        ok('从模板创建')
+        d.locator('button').filter(has_text='目录版本模板').click()
+        ok('下一步')
+        val('任务名称','模板读取')
+        val('路由条件 JSON','{"site":"east"}')
+        ok('下一步')
+        via,second=save_ui('模板读取')
+        assert via['route']==direct['route'] and via['dest']==direct['dest']
+        page.locator('.deck').get_by_role('button',name='编辑',exact=True).first.click()
+        expect(d.get_by_label('路由条件 JSON')).to_have_value('{"site":"east"}')
+        val('路由条件 JSON','{"site":"north"}')
+        ok('保存为新版本')
+        expect(page.locator('dialog[open]')).to_have_count(0)
+        edited=next(x for x in snapshot()['tasks'] if x['id']==via['id'])
+        assert edited['version']==2 and edited['route']=={'site':'north'} and edited['dest']==via['dest']
+        print('PASS committed response loss / same capability direct, template and edit')
+        assert not errors,errors
         browser.close()
     except Exception:
         print('ERRORS',errors,page.locator('body').inner_text()[-660:])

@@ -13,8 +13,19 @@ const scheduleStatusLabel={pending:'待执行',queued:'排队中或等待重试'
 const scheduleGroup=x=>Object.entries(scheduleStatusGroups).find(([,list])=>list.includes(x))?.[0]||x||'pending'
 const live=['running','stopping','retry','queued','waiting']
 const timestamp=v=>v?Math.floor(new Date(v).getTime()/1000):null
-const local=v=>{const d=new Date(v*1000);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-const fmt=v=>v?local(v).replace('T',' '):'—',day=v=>local(v).slice(0,10),today=()=>day(Date.now()/1000)
+const local=v=>{
+ const d=new Date(v*1000)
+ if(!Number.isFinite(d.getTime()))return ''
+ const shifted=new Date(d.getTime()-d.getTimezoneOffset()*60000)
+ return Number.isFinite(shifted.getTime())?shifted.toISOString().slice(0,16):''
+}
+function fmt(v){
+ if(v==null||v==='')return '—'
+ if(typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(v))return v
+ if(typeof v==='string'&&/^\d{4}-\d\d-\d\dT/.test(v))v=Date.parse(v)/1000
+ return typeof v==='number'&&local(v).replace('T',' ')||'时间格式异常'
+}
+const day=v=>local(v).slice(0,10),today=()=>day(Date.now()/1000)
 const plus=(v,n)=>{let d=new Date(v+'T00:00');d.setDate(d.getDate()+n);return day(+d/1000)}
 function el(p,tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;p.append(e);return e}
 const div=(p,c='bar')=>el(p,'div',null,c),hint=(p,s)=>el(p,'p',s)
@@ -47,10 +58,16 @@ function dialog(s,side=false){
 }
 function opts(p,items,value,fn){const o=div(p,'opts');items.forEach(([k,s])=>btn(o,s,()=>fn(k),value===k?'chosen':''));return o}
 let u,S,tab='tasks',mode='month',date=today(),zoom=1,runFilter='',focusTask='',scheduleStatus='',query='',privateOnly=false
-async function commit(d,a,b,reason){
+async function commit(d,a,b,reason,onSaved){
  const r=await api(a,{...b,confirmed:true,reason})
+ onSaved?.()
  d.close()
- await u.refresh();u.notice('已记录操作 · '+reason+(r.state?' · '+label(r.state):''))
+ const message=onSaved?'任务已保存为草稿，未参与调度。':'已记录操作 · '+reason+(r.state?' · '+label(r.state):'')
+ try{await u.refresh()}catch(e){
+  if(!onSaved)throw e
+  u.notice(message+' 列表刷新失败，请刷新查看。'+e.message,true);return r
+ }
+ u.notice(message)
  return r
 }
 function confirmAction(s,a,b,summary,force=false){
@@ -107,9 +124,11 @@ function boundCapabilities(kind){
  return result
 }
 const boundKey=x=>key(x)+'@'+x.instance_id
-function trigger(p,t={kind:'manual'}){
- const c=div(p,'box'),r=div(c,'head'),k=select(r,'触发类型',S.config.triggers,t.kind),on=check(r,'开启',t.enabled!==false)
- btn(r,'移除',()=>c.remove())
+function trigger(p,t={kind:'manual'},wizard=false){
+ const c=div(p,'box'),r=div(c,'head')
+ const k=select(r,wizard?'触发方式':'触发类型',wizard?S.config.triggers.filter(x=>['manual','once','daily','weekly','workday','event'].includes(x)):S.config.triggers,t.kind)
+ const on=wizard?null:check(r,'开启',t.enabled!==false)
+ if(!wizard)btn(r,'移除',()=>c.remove())
  const area=div(c,'grid')
  k.onchange=()=>{
   area.replaceChildren()
@@ -140,7 +159,7 @@ function trigger(p,t={kind:'manual'}){
   }
   if(kind!=='manual'){
    const cs=[...new Map(S.calendars.map(x=>[x.id,x.name])).entries()]
-   const cal=select(area,'日历',[['','不使用日历'],...cs],t.calendar||S.config.calendar_default)
+   const cal=select(area,'日历',[['','不使用日历'],...cs],t.calendar||(wizard&&kind!=='workday'?'':S.config.calendar_default))
    read.calendar=()=>cal.value
    const versions=select(area,'日历版本',[['','按目标日生效版本']],'' )
    function fillVersions(){
@@ -149,17 +168,58 @@ function trigger(p,t={kind:'manual'}){
    }
    fillVersions()
    read.calendar_version=()=>+versions.value||null
-   const z=f('zone','时区',S.config.timezone)
+   const z=f('zone','时区',S.calendars.find(x=>x.id===cal.value)?.zone||S.config.timezone)
    cal.onchange=()=>{fillVersions();z.value=S.calendars.find(x=>x.id===cal.value)?.zone||S.config.timezone}
-   if(kind!=='workday'){const only=check(area,'限工作日',t.work_only);read.work_only=()=>only.checked}
-   if(!['condition','event','api','workday'].includes(kind)){const sh=check(area,'非工作日顺延',t.shift);read.shift=()=>sh.checked}
-   f('window','允许时段 HH:mm-HH:mm')
-   const exclude=f('exclude','排除日期（逗号分隔）');read.exclude=()=>exclude.value.split(/[,，\s]+/).filter(Boolean)
+   if(wizard){
+    if(kind!=='workday'){cal.parentElement.hidden=true;versions.parentElement.hidden=true;cal.value='';versions.value=''}
+    if(kind==='once')z.parentElement.hidden=true
+   }else{
+    if(kind!=='workday'){const only=check(area,'限工作日',t.work_only);read.work_only=()=>only.checked}
+    if(!['condition','event','api','workday'].includes(kind)){const sh=check(area,'非工作日顺延',t.shift);read.shift=()=>sh.checked}
+    f('window','允许时段 HH:mm-HH:mm')
+    const exclude=f('exclude','排除日期（逗号分隔）');read.exclude=()=>exclude.value.split(/[,，\s]+/).filter(Boolean)
+   }
   }
-  f('intent','合并意图编号（可选）')
-  c.read=()=>Object.fromEntries([...Object.entries(read).map(([k,v])=>[k,typeof v==='function'?v():v]),['enabled',on.checked]])
+  if(!wizard)f('intent','合并意图编号（可选）')
+  c.read=()=>Object.fromEntries([...Object.entries(read).map(([k,v])=>[k,typeof v==='function'?v():v]),['enabled',on?.checked??true]])
  }
  k.onchange()
+ return c
+}
+function taskTargets(task=true){
+ return [{kind:'catalog',name:'核对取数方式与执行适配器'},...boundCapabilities('history'),...(task?boundCapabilities('write'):[]),...u.data.flows.filter(x=>x.status==='active').map(x=>({...ref(x),kind:'flow',name:x.name,description:x.description})),
+ ...u.data.cap_flows.filter(x=>x.status==='active').map(x=>({...ref(x),kind:'cap_flow',name:x.name,description:x.description})),
+ ...(u.center.capabilities||[]).filter(x=>x.registration!=='builtin'&&x.state==='published'&&!x.external_write).map(x=>({...ref(x),kind:'capability',name:x.name}))]
+}
+function targetFields(box,dest,v,tpl,target,clearInstance=false){
+ if(dest.kind==='catalog'){
+  const list=el(box,'details')
+  el(list,'summary','选择核对范围 · 留空时检查整个目录')
+  const checks=S.methods.map(x=>[x.code,check(list,x.name+' · '+(x.adapter||'未接适配器'),v.inputs?.methods?.includes(x.code))])
+  return ()=>({target:dest,inputs:{methods:checks.filter(x=>x[1].checked).map(x=>x[0])}})
+ }else if(dest.kind==='write'){
+  hint(box,'只允许手动执行。每行填写一个含版本的业务引用，最多 '+S.config.write_limit+' 条。请勿输入业务正文或密钥。')
+  const refs=field(box,'业务引用（每行一条）',(v.inputs?.references||[]).join('\n'),'area')
+  return ()=>({target:dest,inputs:{references:refs.value.split(/\s+/).filter(Boolean)}})
+ }else if(dest.kind==='history'){
+  hint(box,'按原计划时间自动传入 as_of，返回时点和证据编号必须通过核验。请勿开启按当前数据补跑。')
+  detail(box,'输入契约',u.center.capabilities.find(x=>key(x)===key(dest)).contract.inputs)
+  const other=field(box,'其他参数 JSON',JSON.stringify(v.inputs||{}),'area')
+  return ()=>({target:dest,inputs:JSON.parse(other.value)})
+ }else if(dest.kind==='flow'){
+  hint(box,'只跟踪流程受理，业务结果单独展示。启用后按已发布版本访问其真实来源。')
+  return ()=>({target:dest})
+ }else{
+  const link=dest.kind==='cap_flow'&&u.data.cap_flows.find(x=>key(x)===key(dest)).capability_refs[0]
+  const cap=u.center.capabilities.find(x=>link?x.id===link.capability_id&&x.version===link.capability_version:key(x)===key(dest))
+  if(link)hint(box,'实例由流程版本锁定。仅记录触发受理，实际结果由能力流程返回。')
+  detail(box,'查看输入契约',cap.contract.inputs)
+  const inst=field(box,'实例编号（留空按已发布路由）',clearInstance?'':target?.instance_id)
+  inst.disabled=!!tpl||!!link
+  if(link)inst.parentElement.hidden=true
+  const params=field(box,'路由条件 JSON',JSON.stringify(v.route||{})),inputs=field(box,'执行参数 JSON',JSON.stringify(v.inputs||{}),'area')
+  return ()=>({target:{...dest,instance_id:inst.value},inputs:JSON.parse(inputs.value),route:JSON.parse(params.value)})
+ }
 }
 function editor(type,old=null,reuse=null){
  const task=type==='task',title=(old?'编辑':'新建')+(task?'任务':'模板')
@@ -176,9 +236,7 @@ function editor(type,old=null,reuse=null){
  const templates=S.templates.filter(x=>x.status==='published'||old?.template&&key(old.template)===key(x))
  const temp=task?select(r,'引用模板',[['','直接指定执行目标'],...templates.map(x=>[key(x),x.name+' v'+x.version])],reuse?key(reuse):old?.template?key(old.template):''):null
  const desc=!task&&field(p,'用途说明',old?.description)
- const targets=[{kind:'catalog',name:'核对取数方式与执行适配器'},...boundCapabilities('history'),...(task?boundCapabilities('write'):[]),...u.data.flows.filter(x=>x.status==='active').map(x=>({...ref(x),kind:'flow',name:x.name})),
- ...u.data.cap_flows.filter(x=>x.status==='active').map(x=>({...ref(x),kind:'cap_flow',name:x.name})),
- ...(u.center.capabilities||[]).filter(x=>x.registration!=='builtin'&&x.state==='published'&&!x.external_write).map(x=>({...ref(x),kind:'capability',name:x.name}))]
+ const targets=taskTargets(task)
  const host=div(p,'inner')
  let readTarget
  function choose(initial){
@@ -190,35 +248,9 @@ function editor(type,old=null,reuse=null){
   const box=div(host,'inner')
   function args(first){
    box.replaceChildren()
-   const dest=targets[+sel.value],v=tpl||(task?reuse:null)||old||{}
-   if(dest.kind==='catalog'){
-    const list=el(box,'details')
-    el(list,'summary','选择核对范围 · 留空时检查整个目录')
-    const checks=S.methods.map(x=>[x.code,check(list,x.name+' · '+(x.adapter||'未接适配器'),v.inputs?.methods?.includes(x.code))])
-    readTarget=()=>({target:dest,inputs:{methods:checks.filter(x=>x[1].checked).map(x=>x[0])}})
-   }else if(dest.kind==='write'){
-    hint(box,'只允许手动执行。每行填写一个含版本的业务引用，最多 '+S.config.write_limit+' 条。请勿输入业务正文或密钥。')
-    const refs=field(box,'业务引用（每行一条）',(v.inputs?.references||[]).join('\n'),'area')
-    readTarget=()=>({target:dest,inputs:{references:refs.value.split(/\s+/).filter(Boolean)}})
-   }else if(dest.kind==='history'){
-    hint(box,'按原计划时间自动传入 as_of，返回时点和证据编号必须通过核验。请勿开启按当前数据补跑。')
-    detail(box,'输入契约',u.center.capabilities.find(x=>key(x)===key(dest)).contract.inputs)
-    const other=field(box,'其他参数 JSON',JSON.stringify(v.inputs||{}),'area')
-    readTarget=()=>({target:dest,inputs:JSON.parse(other.value)})
-   }else if(dest.kind==='flow'){
-    hint(box,'只跟踪流程受理，业务结果单独展示。启用后按已发布版本访问其真实来源。')
-    readTarget=()=>({target:dest})
-   }else{
-    const link=dest.kind==='cap_flow'&&u.data.cap_flows.find(x=>key(x)===key(dest)).capability_refs[0]
-    const cap=u.center.capabilities.find(x=>link?x.id===link.capability_id&&x.version===link.capability_version:key(x)===key(dest))
-    if(link)hint(box,'实例由流程版本锁定。仅记录触发受理，实际结果由能力流程返回。')
-    detail(box,'查看输入契约',cap.contract.inputs)
-    const inst=field(box,'实例编号（留空按已发布路由）',!task&&reuse?'':target?.instance_id)
-    inst.disabled=!!tpl||!!link
-    if(link)inst.parentElement.hidden=true
-    const params=field(box,'路由条件 JSON',JSON.stringify(v.route||{})),inputs=field(box,'执行参数 JSON',JSON.stringify(v.inputs||{}),'area')
-    readTarget=()=>({target:{...dest,instance_id:inst.value},inputs:JSON.parse(inputs.value),route:JSON.parse(params.value)})
-   }
+   const dest=targets[+sel.value]
+   const defaults=initial&&task&&old?old:tpl||(task?reuse:null)||old||{}
+   readTarget=targetFields(box,dest,first?defaults:{},!!tpl,first?target:null,!task&&reuse)
   }
   if((tpl||initial&&target)&&idx<0){hint(box,'原目标已不可用，请重新选模板。');readTarget=()=>{throw Error('原目标不可用')};return}
   sel.onchange=()=>args(false);args(true)
@@ -265,69 +297,150 @@ function editor(type,old=null,reuse=null){
 function jump(k,filter='',id=''){
  tab=k;runFilter=filter;focusTask=id;query='';render(u,S,legacy)
 }
+function targetText(x){
+ const link=x.kind==='cap_flow'&&u.data.cap_flows.find(f=>key(f)===key(x))?.capability_refs?.[0]
+ const cap=u.center.capabilities.find(c=>link?c.id===link.capability_id&&c.version===link.capability_version:key(c)===key(x))
+ return [x.name,x.id,x.description,cap?.name,cap?.description,cap?.usage,cap?.contract?.meaning,link?.capability_id].filter(Boolean).join(' ')
+}
+const targetId=x=>JSON.stringify([x.kind,x.id,x.version,x.instance_id||'',x.template?.id,x.template?.version])
 function createWizard(){
- const d=dialog('创建自动化任务',true),p=d.body
- const steps=div(p,'wizard-steps'),body=div(p,'wizard-body'),foot=div(d,'foot')
+ const d=dialog('创建自动化任务',true),steps=div(d.body,'wizard-steps'),body=div(d.body,'wizard-body'),foot=d.foot
  const draftKey='p001.automation.create.draft'
- let saved=null;try{saved=JSON.parse(localStorage.getItem(draftKey)||'null')}catch(_){saved=null}
- let step=Math.min(2,saved?.step||0), mode=saved?.mode||'describe', picked=saved?.picked||null, values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',event:'',weekly:'1,2,3,4,5',confirmed:new Set(),...(saved?.values||{})}
- let operationId=saved?.operationId||sessionStorage.getItem('p001.automation.create.operation')||crypto.randomUUID();sessionStorage.setItem('p001.automation.create.operation',operationId)
- const persist=()=>{try{localStorage.setItem(draftKey,JSON.stringify({step,mode,picked,operationId,values:{...values,name:values.name?.value||values.name}}))}catch(_){};sessionStorage.setItem('p001.automation.create.operation',operationId)}
- const clearDraft=()=>{localStorage.removeItem(draftKey);sessionStorage.removeItem('p001.automation.create.operation')}
- const payload=()=>({confirmed:true,operation_id:operationId,name:values.name?.value||values.name,target:{kind:picked.kind,id:picked.id,version:picked.version},...(picked.template?{template:picked.template}:{}),triggers:[{kind:values.trigger,enabled:true,...(values.when?{first:timestamp(values.when)}:{})}],status:'draft'})
- const showStep=()=>{
-  steps.replaceChildren();[['做什么','目标与能力'],['何时执行','触发安排'],['检查并启用','确认结果']].forEach((x,i)=>{const n=el(steps,'span',(i+1)+' '+x[0],i===step?'current':i<step?'done':'');hint(n,x[1])})
+ let saved
+ try{saved=JSON.parse(localStorage.getItem(draftKey))}catch{saved=null}
+ let step=saved?.step||0,mode=saved?.mode||'describe',picked=saved?.picked
+ let values=saved?.values||{},operationId=saved?.operationId||crypto.randomUUID()
+ const persist=()=>{
+  try{localStorage.setItem(draftKey,JSON.stringify({step,mode,picked,operationId,values}))}
+  catch{foot.querySelector('.error').textContent='浏览器无法暂存，请勿刷新。'}
+ }
+ const clearDraft=()=>{
+  try{if(JSON.parse(localStorage.getItem(draftKey))?.operationId===operationId)localStorage.removeItem(draftKey)}
+  catch{u.notice('无法清除浏览器暂存，请核对任务列表。',true)}
+ }
+ const resetTarget=()=>{picked=null;values={intent:values.intent||''}}
+ function choices(){
+  const all=taskTargets()
+  if(mode==='flow')return all.filter(x=>['flow','cap_flow'].includes(x.kind))
+  if(mode==='template')return S.templates.filter(t=>t.status==='published').flatMap(t=>{
+   const x=all.find(a=>a.kind===t.target.kind&&a.id===t.target.id&&a.version===t.target.version&&(!a.instance_id||a.instance_id===t.target.instance_id))
+   return x?[{...x,instance_id:t.target.instance_id,template:ref(t),templateName:t.name}]:[]
+  })
+  const words=(values.intent||'').toLowerCase().split(/[\s，。；、,]+/).filter(Boolean)
+  return words.length?all.filter(x=>{
+   const text=targetText(x).toLowerCase()
+   return words.every(w=>text.includes(w)||w.length>=2&&[x.name,x.id].some(n=>n&&w.includes(n.toLowerCase())))
+  }):[]
+ }
+ function current(){
+  const x=picked&&choices().find(item=>targetId(item)===targetId(picked))
+  if(!x)throw Error('请重新选择当前方式下可用的执行目标。')
+  return x
+ }
+ function payload(){
+  const x=current(),args=values.args
+  if(!args||targetId({...args.target,instance_id:x.kind==='capability'&&!x.template?'':args.target.instance_id,template:x.template})!==targetId(x))throw Error('执行目标已变化，请返回重新配置。')
+  const {kind,id,version,instance_id}=args.target
+  return {...args,target:{kind,id,version,instance_id},...(x.template?{template:x.template}:{}),name:values.name,operation_id:operationId,
+   reason:'通过新建向导保存自动化任务草稿',confirmed:true,separate:!!values.separate,triggers:[values.rule]}
+ }
+ if(step&&(!values.rule||!picked||!choices().some(x=>targetId(x)===targetId(picked)))){step=0;resetTarget()}
+ function show(){
+  body.oninput=body.onchange=null
+  steps.replaceChildren()
+  ;['做什么','何时执行','检查并保存草稿'].forEach((s,i)=>el(steps,'span',(i+1)+' '+s,i===step?'current':i<step?'done':''))
   body.replaceChildren();foot.replaceChildren();el(foot,'p','','error')
   if(saved){
-   const resume=div(body,'resume-notice');el(resume,'span','已恢复上次未完成的创建内容。');btn(resume,'放弃并重新开始',()=>{clearDraft();saved=null;step=0;mode='describe';picked=null;values={name:'',intent:'',trigger:'manual',when:'',timezone:S.config.timezone,calendar:'',event:'',weekly:'1,2,3,4,5',confirmed:new Set()};operationId=crypto.randomUUID();persist();showStep()})
+   const bar=div(body,'resume-notice');el(bar,'span','已恢复上次未完成的创建内容。')
+   btn(bar,'放弃并重新开始',()=>{clearDraft();saved=null;step=0;mode='describe';values={};picked=null;operationId=crypto.randomUUID();show()})
   }
   if(step===0){
-   el(body,'h3','选择创建方式'); const ways=div(body,'wizard-ways')
-   ;[['describe','描述工作','用业务语言描述希望系统完成的工作'],['flow','选择已有流程','从已注册且当前可用的流程中选择'],['template','从模板创建','继承已发布模板并重新校验']].forEach(([k,t,desc])=>{const b=btn(ways,t,()=>{mode=k;persist();showStep()},mode===k?'chosen':'');hint(b,desc)})
-   if(mode==='describe'){
-    values.intent=field(body,'希望系统完成什么工作',values.intent,'area').value
-    const intent=body.querySelector('textarea');intent.oninput=()=>{values.intent=intent.value;persist()}
-    hint(body,'系统只会匹配当前已注册的流程和能力，不会凭空创建可执行能力。')
-    const matches=[...u.data.flows.filter(x=>x.status==='active'),...u.data.cap_flows.filter(x=>x.status==='active')]
-    if(values.intent){el(body,'h4','可匹配候选'); matches.slice(0,5).forEach(x=>{const b=btn(body,(x.name||x.id)+' · v'+x.version,()=>{picked={kind:x.kind||'flow',...ref(x),name:x.name};persist();showStep()},picked?.id===x.id?'chosen':'');hint(b,'适用范围：已注册流程 · 状态：可用')})}
-   } else if(mode==='flow'){
-    const list=[...u.data.flows.filter(x=>x.status==='active'),...u.data.cap_flows.filter(x=>x.status==='active')];
-    list.forEach(x=>{const b=btn(body,(x.name||x.id)+' · v'+x.version,()=>{picked={kind:x.kind||'flow',...ref(x),name:x.name};persist();showStep()},picked?.id===x.id?'chosen':'');hint(b,'当前可用 · 版本 '+x.version)})
-    if(!list.length)hint(body,'当前没有可执行流程。')
-   } else {
-    const list=S.templates.filter(x=>x.status==='published');
-    list.forEach(x=>{const b=btn(body,x.name+' · v'+x.version,()=>{picked={kind:x.target.kind,...ref(x.target),name:x.name,template:ref(x)};persist();showStep()},picked?.template?.id===x.id?'chosen':'');hint(b,x.description||'已发布模板')})
-    if(!list.length)hint(body,'当前没有已发布模板。')
+   el(body,'h3','选择创建方式')
+   const ways=div(body,'wizard-ways')
+   for(const [k,s] of [['describe','描述工作'],['flow','选择已有流程'],['template','从模板创建']]){
+    const b=btn(ways,s,()=>{if(mode!==k){mode=k;resetTarget();values.intent='';persist();show()}},mode===k?'chosen':'')
+    b.setAttribute('aria-pressed',String(mode===k))
    }
-   if(picked)hint(body,'已选择：'+picked.name+' · '+(picked.kind||'能力')+' · v'+(picked.version||'—'))
-   btn(foot,'下一步',()=>{if(!picked)throw Error(mode==='describe'?'请先选择匹配候选':'请选择一个目标');step=1;showStep()},'primary')
-  } else if(step===1){
-   el(body,'h3','安排执行');
-   values.name=field(body,'任务名称',(values.name?.value||values.name)||picked?.name||''); values.name.oninput=()=>persist();
-   values.trigger=select(body,'触发方式',[['manual','手动触发'],['once','指定时间'],['daily','每天'],['weekly','每周'],['workday','工作日'],['event','事件触发']],values.trigger).value
-   const trigger=body.querySelector('select');trigger.onchange=()=>{values.trigger=trigger.value;persist();showStep()}
-   if(['once','daily','weekly','workday'].includes(values.trigger)){values.when=field(body,'执行时间',values.when,values.trigger==='once'?'datetime-local':'time');const x=body.querySelectorAll('input');x[x.length-1].oninput=e=>{values.when=e.target.value;persist()}}
-   if(values.trigger==='weekly'){const x=field(body,'星期（1至7，逗号分隔）',values.weekly);x.oninput=()=>{values.weekly=x.value;persist()}}
-   if(values.trigger==='event'){const x=field(body,'事件名称',values.event);x.oninput=()=>{values.event=x.value;persist()}}
-   const advanced=el(body,'details');el(advanced,'summary','高级执行配置（可选）');hint(advanced,'队列、并行、重试等技术参数沿用现有默认值，本轮不要求普通用户直接维护。')
-   btn(foot,'上一步',()=>{step=0;showStep()});btn(foot,'下一步',()=>{if(!values.name.value?.trim())throw Error('请填写任务名称');step=2;persist();showStep()},'primary')
-  } else {
-   el(body,'h3','检查并启用');
-   const summary={任务名称:values.name.value,执行目标:picked,触发方式:values.trigger,执行时间:values.when||'—',时区:values.timezone}
-   detail(body,'创建摘要',summary).open=true
-   const result=div(body,'validation');hint(result,'正在调用后端校验…')
-   const save=btn(foot,'保存草稿',async()=>{await api('task',payload());clearDraft();d.close();await u.refresh();u.notice('任务已保存为草稿，未参与调度。')},'primary'); save.disabled=true
-   btn(foot,'上一步',()=>{step=1;showStep()})
-   api('validate_task',payload()).then(r=>{result.replaceChildren();(r.checks||[]).forEach(x=>{const row=div(result,'check-row');el(row,'span',x.ok?'✓':'✕',x.ok?'ok':'warn');el(row,'span',x.name+(x.reason?'：'+x.reason:''))});if(r.valid){hint(result,'校验通过。保存任务后仍需在任务管理中单独启用，启用结果以服务端返回为准。');save.disabled=false}else hint(result,'校验未通过，请返回上一步修改配置。')}).catch(e=>{result.replaceChildren();hint(result,'校验接口异常：'+e.message);save.disabled=true})
+   const intent=mode==='describe'&&field(body,'希望系统完成什么工作',values.intent,'area')
+   if(intent)hint(body,'按已登记的名称、说明和编号检索。可输入关键词，用空格分隔。')
+   const list=div(body,'inner')
+   function draw(){
+    list.replaceChildren()
+    const items=choices()
+    if(!items.length&&(!intent||intent.value.trim()))hint(list,mode==='template'?'当前没有可用的已发布模板。':mode==='flow'?'当前没有已启用流程，请先在编排中启用。':'没有找到合适能力，请更换关键词或选择已有流程。')
+    if(items.length>1)hint(list,'找到 '+items.length+' 个目标，请核对类型、编号及版本。')
+    for(const x of items){
+     const selected=picked&&targetId(x)===targetId(picked)
+     const b=btn(list,(x.template?x.templateName+' v'+x.template.version+' → ':'')+x.name+' · '+label(x.kind)+(x.id?' · '+x.id+' v'+x.version:'')+(x.instance_id?' · '+x.instance_id:''),
+      ()=>{if(!selected){resetTarget();picked=x;persist();draw()}},selected?'chosen':'')
+     b.setAttribute('aria-pressed',String(!!selected))
+    }
+   }
+   if(intent)intent.oninput=()=>{resetTarget();values.intent=intent.value;persist();draw()}
+   draw()
+   btn(foot,'下一步',()=>{const x=current();values.name??=x.templateName||x.name;values.rule??={kind:'manual'};step=1;persist();show()},'primary')
+   return
   }
+  btn(foot,'上一步',()=>{step--;persist();show()})
+  const x=current()
+  if(step===1){
+   const name=field(body,'任务名称',values.name)
+   hint(body,'执行目标 · '+x.name+' · '+label(x.kind)+(x.id?' · '+key(x):''))
+   const tpl=x.template&&S.templates.find(t=>key(t)===key(x.template))
+   const params=div(body,'inner')
+   const read=targetFields(params,x,values.args||tpl||{},!!tpl,values.args?.target||x)
+   const separate=!tpl&&S.templates.some(t=>t.status==='published'&&t.target.kind===x.kind&&t.target.id===x.id)&&check(body,'已有同目标模板时仍独立创建',values.separate)
+   const tr=trigger(body,values.rule,true)
+   function capture(){
+    values.name=name.value
+    values.separate=!!separate?.checked
+    values.rule=tr.read()
+    values.args=read()
+   }
+   const update=()=>{
+    try{capture();persist();foot.querySelector('.error').textContent=''}
+    catch{foot.querySelector('.error').textContent='参数尚未完整，请检查 JSON 或事件来源后继续。'}
+   }
+   body.oninput=update;body.onchange=update
+   btn(foot,'下一步',()=>{
+    current();capture()
+    if(!values.name.trim())throw Error('请填写任务名称')
+    body.oninput=body.onchange=null
+    step=2;persist();show()
+   },'primary')
+   return
+  }
+  detail(body,'创建摘要',{任务名称:values.name,执行目标:x.name,目标编号:x.id,版本:x.version,模板:x.templateName,触发方式:triggerSummary({triggers:[values.rule]}),参数:values.args.inputs,路由:values.args.route}).open=true
+  const result=div(body,'validation')
+  hint(result,'正在调用后端校验…')
+  const checked=payload()
+  const save=btn(foot,'保存草稿',async()=>{
+   const b=payload()
+   if(JSON.stringify(b)!==JSON.stringify(checked))throw Error('任务已变化，请返回重新检查。')
+   const back=foot.querySelector('button')
+   back.disabled=true
+   try{await commit(d,'task',b,b.reason,clearDraft)}finally{back.disabled=false}
+  },'primary')
+  save.disabled=true
+  api('validate_task',checked).then(r=>{
+   result.replaceChildren()
+   for(const c of r.checks||[])hint(result,(c.ok?'✓ ':'✕ ')+c.name+(c.reason?'：'+c.reason:''))
+   hint(result,r.valid?'校验通过。保存后仍需单独启用。':'请返回上一步修改配置。')
+   save.disabled=!r.valid
+  }).catch(e=>{result.replaceChildren();hint(result,'校验接口异常：'+e.message)})
  }
- showStep()
+ show()
 }
 const triggerSummary=t=>t.triggers.map(x=>{
- const base=label(x.kind)
- if(x.kind==='manual')return '手动触发'
- if(x.kind==='event'||x.kind==='condition')return base+(x.event?' · '+x.event:'')
- return base+(x.at?' · '+fmt(x.at):x.first?' · '+fmt(x.first):'')
+ const parts=[label(x.kind)]
+ if(x.kind==='weekly')parts.push('星期 '+(x.weekdays||[]).join('、'))
+ if(x.at!=null)parts.push(fmt(x.at))
+ if(x.first!=null)parts.push(fmt(x.first)+'（本机）')
+ if(x.event)parts.push(x.event)
+ if(x.feed)parts.push(x.feed.name||x.feed.id)
+ if(x.calendar)parts.push((S.calendars.find(c=>c.id===x.calendar)?.name||x.calendar)+(x.calendar_version?' v'+x.calendar_version:''))
+ if(x.zone&&x.kind!=='once')parts.push(x.zone)
+ return parts.join(' · ')
 }).join(' / ')
 const taskSummary=t=>t.dest?.name||t.dest?.kind||'未指定执行目标'
 function taskPage(p){
