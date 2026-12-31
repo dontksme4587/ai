@@ -5,11 +5,11 @@ const api=(action,b={})=>coordination('/api/automation/workspace',{action,...b})
 export const read=()=>api('read')
 const dict={write:'按引用写入',history:'原期查询',reserved:'待发送',sending:'发送结果待核实',undo_pending:'补偿待核实',undo_unknown:'补偿结果未知',compensated:'已补偿',retryable:'可重试',rejected:'业务拒绝',cap_flow:'能力流程',template_test:'模板测试',paused_gap:'暂停未执行',manual:'手动',interval:'固定间隔',once:'指定时间',daily:'每天',weekly:'每周',monthly:'每月',workday:'工作日',cron:'Cron',api:'接口',event:'事件',condition:'条件事件',node:'编排节点',
  high:'高',normal:'普通',low:'低',queue:'依次排队',skip:'跳过',latest:'仅保留最近一期',merge:'合并同参数请求',parallel:'安全并行',review:'人工确认',each:'逐期补跑',fixed:'固定间隔',linear:'线性递增',exponential:'指数退避',
- draft:'草稿',active:'已启用',paused:'已暂停',archived:'已归档',superseded:'已换版',published:'已发布',frozen:'已冻结',deprecated:'已弃用',merged:'已合并',waiting:'等待排期',queued:'排队中',retry:'等待重试',blocked:'调度阻塞',skipped:'已跳过',expired:'已过期',cancelled:'已取消',stopping:'请求终止中',running:'运行中',accepted:'流程已受理',completed:'已完成',failed:'失败',partial:'部分成功',unknown:'结果未知',missed:'待补跑',catalog:'原生动作',capability:'只读能力',flow:'触发流程'}
+ draft:'草稿',active:'已启用',paused:'已暂停',archived:'已归档',superseded:'已换版',published:'已发布',frozen:'已冻结',deprecated:'已弃用',merged:'已合并',waiting:'等待排期',queued:'排队中',retry:'等待重试',blocked:'调度阻塞',skipped:'已跳过',expired:'已过期',cancelled:'已取消',stopping:'终止处理中',running:'运行中',accepted:'已受理',completed:'已完成',failed:'失败',partial:'部分完成',unknown:'结果未知',missed:'待补跑',catalog:'原生动作',capability:'只读能力',flow:'触发流程'}
 const label=x=>dict[x]||x||'—', key=x=>x.id+'@'+x.version,ref=x=>({id:x.id,version:x.version})
 const attention=['missed','failed','partial','blocked','unknown']
-const scheduleStatusGroups={pending:['waiting'],queued:['queued','retry'],running:['running','stopping'],completed:['completed','accepted'],attention:['missed','paused_gap','blocked','failed','partial','unknown'],closed:['skipped','expired','cancelled']}
-const scheduleStatusLabel={pending:'待执行',queued:'排队中',running:'执行中',completed:'已完成',attention:'需处理',closed:'已跳过或已过期'}
+const scheduleStatusGroups={pending:['waiting'],queued:['queued','retry'],running:['running'],stopping:['stopping'],completed:['completed'],accepted:['accepted'],attention:['missed','paused_gap','blocked','failed','partial','unknown'],closed:['skipped','expired','cancelled']}
+const scheduleStatusLabel={pending:'待执行',queued:'排队中或等待重试',running:'执行中',stopping:'终止处理中',completed:'已完成',accepted:'已受理',attention:'需处理',closed:'已跳过、过期或取消'}
 const scheduleGroup=x=>Object.entries(scheduleStatusGroups).find(([,list])=>list.includes(x))?.[0]||x||'pending'
 const live=['running','stopping','retry','queued','waiting']
 const timestamp=v=>v?Math.floor(new Date(v).getTime()/1000):null
@@ -487,7 +487,7 @@ function inspect(j){
   for(const x of j.items){const r=el(t,'tr');el(r,'td',x.id);tag(el(r,'td'),x.state);el(r,'td',x.note);el(r,'td',x.revision)}
  }
  for(const a of j.attempts){
-  const link=u.data.runs.find(x=>x.operation_id===a.operation_id)||u.center.calls?.find(x=>x.operation_id===a.operation_id)
+  const link=S.jobs.find(x=>x.id!==j.id&&x.attempts?.some(y=>y.operation_id===a.operation_id))||u.center.calls?.find(x=>x.operation_id===a.operation_id)
   detail(p,'追踪号 '+a.trace_id,link||a)
   if(['flow','cap_flow'].includes(j.dest.kind)||j.node?.flow_run_id){
    const anchor=el(p,'a','查看编排记录')
@@ -498,8 +498,14 @@ function inspect(j){
  const a=div(d.foot)
  if(['missed','paused_gap'].includes(j.state))btn(a,'进入补跑预检',()=>{d.close();review([j],'recover')})
  if(j.state==='unknown'&&j.dest.kind!=='write')btn(a,'核对原回执',()=>{d.close();review([j],'review')})
- if(j.state==='failed')btn(a,'进入重试预检',()=>{d.close();review([j],'retry')})
- if(j.state==='completed')btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='completed';render(u,S,legacy)})
+ if(j.state==='failed'){
+  btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='failed';query=j.id;render(u,S,legacy)})
+  btn(a,'进入重试预检',()=>{d.close();review([j],'retry')})
+ }
+ if(j.state==='partial')btn(a,'查看执行详情',()=>{d.close();tab='runs';runFilter='partial';query=j.id;render(u,S,legacy)})
+ if(j.state==='accepted')btn(a,'查看后续执行状态',()=>{d.close();tab='runs';runFilter='accepted';query=j.id;render(u,S,legacy)})
+ if(['queued','running','stopping'].includes(j.state))btn(a,'查看执行进度',()=>{d.close();tab='runs';runFilter=j.state;query=j.id;render(u,S,legacy)})
+ if(j.state==='completed')btn(a,'查看运行记录',()=>{d.close();tab='runs';runFilter='completed';query=j.id;render(u,S,legacy)})
 }
 function review(list,cmd){
  if(!list.length)throw Error('请先选择记录。')
