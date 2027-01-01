@@ -1,7 +1,7 @@
 """Contract tests only. No source tables or business fixtures are written."""
 from live_workspace import isolated,uid,require
 from copy import deepcopy
-import json,time
+from concurrent.futures import ThreadPoolExecutor
 
 route='coordination/tasks'
 
@@ -33,7 +33,15 @@ def changed(t):
 def run(api):
     ref=model(api)
     t=example(ref)
-    r=execute(api,t)
+    t.update(traceId=uid(),operationId=uid(),businessRequestId=uid())
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda _:execute(api,t),range(2)))
+    r=next(x for x in results if x['status']=='completed')
+    assert all(x['trace']['traceId']==t['traceId'] and x['attempt']==1 for x in results)
+    assert r['trace']['operationId']==t['operationId']
+    assert r['trace']['modelSource']['weights']==ref['weights']
+    calls=[c for c in api('capability-center')['calls'] if c.get('root_trace')==t['traceId']]
+    assert len(calls)==5 and all(c['task_id']==t['taskId'] for c in calls)
     require(r['status']=='completed',str(r.get('failure')))
     out=r['result']
     assert out['method']=='MILP' and len(out['ranked'])==3
@@ -58,19 +66,28 @@ def run(api):
     a['params']['model']['version']+=1
     assert execute(api,a,expect='VERSION_CONFLICT')['code']=='VERSION_CONFLICT'
     a=changed(t)
+    execute(api,a,asynchronous=True,expect='ASYNC_UNAVAILABLE')
+    api(route,dict(action='retry',taskId=t['taskId'],attempt=1),expect='UNSAFE_RETRY')
+    a['params']['model']['weights']['risk']=0
+    execute(api,a,expect='MODEL_CONFIG_CONFLICT')
+    v2=api(route,dict(action='define',name=ref['name'],model_id=ref['model_id'],weights={'risk':0}))['model']
+    assert v2['version']==2
+    a=changed(t)
+    a['params']['model']={'model_id':v2['model_id'],'version':2}
+    r2=execute(api,a)
+    assert r2['trace']['modelSource']['weights']=={'risk':0}
+    assert r2['result']['ranked'][0]['score']!=out['ranked'][0]['score']
+    assert api(route,dict(action='get',taskId=t['taskId']))['trace']==r['trace']
+    a=changed(t)
     a['timeoutMs']=1
     r=execute(api,a)
-    assert r['status']=='timed_out',r['status']
-    r=api(route,dict(action='retry',taskId=a['taskId'],attempt=1,timeoutMs=30000))
-    assert r['status']=='completed' and r['attempt']==2
-    a=changed(t)
-    r=execute(api,a,asynchronous=True)
-    r=api(route,dict(action='cancel',taskId=a['taskId'],attempt=1))
-    assert r['status']=='cancelled'
-    time.sleep(.2)
-    assert api(route,dict(action='get',taskId=a['taskId']))['status']=='cancelled'
-    assert any(x['task_id']==a['taskId'] for x in api(route)['items'])
-    print('PASS version, timeout, retry, async cancellation')
+    assert r['status']=='timed_out' and r['trace']['elapsedMs']>=1 and not r['result']['recommended']
+    second=api(route,dict(action='retry',taskId=a['taskId'],attempt=1,timeoutMs=30000))
+    assert second['status']=='completed' and second['attempt']==2
+    assert second['trace']['history'][0]['result']==r['result']
+    assert second['trace']['traceId']==r['trace']['traceId']
+    api(route,dict(action='retry',taskId=a['taskId'],attempt=1),expect='UNSAFE_RETRY')
+    print('PASS concurrent submission, version, trace, elapsed deadline, retry history, async refusal')
     return t
 
 if __name__=='__main__':

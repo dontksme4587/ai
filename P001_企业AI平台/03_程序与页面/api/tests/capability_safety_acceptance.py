@@ -114,12 +114,20 @@ class Acceptance(unittest.TestCase):
     def test_admission(self):
         f=self.fixture
         ref=f.register('WRITE','/apply',{'reference':'string'},fixture.io.OUT,{})
+        prepared=[]
         def prepare(target,permission=True):
-            return self.api('coordination/tasks',dict(action='adoption.prepare',strategyId='scope',strategyVersion=1,
+            result=self.api('coordination/tasks',dict(action='adoption.prepare',strategyId='scope',strategyVersion=1,
                decisionResult=dict(version=1,contextVersion='v1',recommended=True),decisionVersion=1,contextVersion='v1',
                mode='formal',sourceRef='sample',mappings=[dict(sourceField='x',targetField='y')],
-               outputSchema='strategy.v1',permissionEvidence=permission,writeCapability=target))['status']
+               outputSchema='strategy.v1',permissionEvidence=permission,writeCapability=target))
+            prepared.append(result)
+            return result['status']
         self.assertEqual(prepare(ref),'prepared')
+        self.assertFalse(prepared[0]['checks']['writeAuthorized'])
+        link=dict(adoptionId=prepared[0]['adoption_id'])
+        self.api('coordination/tasks',dict(action='adoption.commit',confirmed=True,**link),expect='ADOPTION_EVIDENCE_REQUIRED')
+        self.api('coordination/tasks',dict(action='adoption.feedback',receiptStatus='completed',**link),expect='ADOPTION_CONFLICT')
+        self.assertEqual(self.api('coordination/tasks',dict(action='adoption.get',**link))['status'],'prepared')
         with patch.object(cc,'_now',return_value=cc._now()+cc.POLICY['evidence_seconds']+1):
             self.assertEqual(prepare(ref),'failed')
         self.post('capability.register',id='WRITE',previous=1,adapter='write',name='draft',
@@ -131,6 +139,11 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(prepare(ref),'failed')
         refs=self.post('impact',capability_id='WRITE',version=1,instance_id='local')['references']
         self.assertEqual(sum(r['kind']=='strategy_adoption' for r in refs),1)
+        revoke=dict(action='adoption.revoke',operationId=uid(),**link)
+        revoked=self.api('coordination/tasks',revoke)
+        self.assertFalse(revoked['result']['externalCancellationConfirmed'])
+        self.assertEqual(self.api('coordination/tasks',revoke)['audit'],revoked['audit'])
+        self.api('coordination/tasks',dict(revoke,reason='changed'),expect='ADOPTION_CONFLICT')
         self.post('capability.disable',id='WRITE',confirmed=True)
         self.assertEqual(prepare(ref),'failed')
         self.assertFalse(f.server.sent)

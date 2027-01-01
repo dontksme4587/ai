@@ -3,6 +3,7 @@
 The model receives a versioned contract. An LLM may explain the output, but it
 never supplies quantities, weights or feasibility decisions.
 """
+import math
 from itertools import product
 from decimal import Decimal
 from engine import ApiError
@@ -15,7 +16,8 @@ def require(ok, message, code='DECISION_INVALID'):
 def define(body):
     require(isinstance(body, dict) and isinstance(body.get('name'), str) and body['name'].strip(), '请填写决策模型名称。')
     weights = body.get('weights', {})
-    require(isinstance(weights, dict) and all(isinstance(v, (int, float)) for v in weights.values()), '权重必须是数字。')
+    require(isinstance(weights, dict) and all(type(v) in (int, float) and math.isfinite(v) for v in weights.values()), '权重必须是数字。')
+    require(body.get('objective','maximize')=='maximize','当前求解器只支持净收益最大化。')
     return {'name': body['name'].strip(), 'version': int(body.get('version', 1)), 'weights': weights,
             'objective': body.get('objective', 'maximize'), 'model_id': body.get('model_id')}
 

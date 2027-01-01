@@ -14,6 +14,7 @@ from fetch_methods import catalog
 
 TASK,TPL,CAL='automated','task_template','calendar'
 FLOWS=('flow','cap_flow')
+TRACKED=FLOWS+('capability',)
 FINAL=('completed','failed','partial')
 LIVE=('running','stopping','unknown')
 WAIT=('waiting','queued','retry','blocked')
@@ -46,7 +47,7 @@ def init(h):
                 else:move(db,j,'unknown','服务中断，请核对原回执')
         # Recover the gap between downstream commit and scheduler commit, including legacy accepted jobs.
         for j in jobs(db,('accepted','unknown')):
-            if j['dest']['kind'] not in FLOWS or not j['attempts']:continue
+            if j['dest']['kind'] not in TRACKED or not j['attempts']:continue
             r=receipt(db,j)
             if r.get('state') in FINAL or j['state']=='accepted':
                 state=r.get('state') if r.get('state') in FINAL else 'unknown'
@@ -394,17 +395,42 @@ def claim(db,stamp):
         return move(db,j,'running'),t
 
 def receipt(db,j):
-    if j['dest']['kind'] not in FLOWS:return read_receipt(db,j)
+    if j['dest']['kind'] not in TRACKED:return read_receipt(db,j)
     try:return read_receipt(db,j)
-    except (sqlite3.Error,ValueError,KeyError,TypeError) as exc:
+    except (sqlite3.Error,ValueError,KeyError,TypeError,IndexError,AttributeError) as exc:
         LOG.warning('流程回执读取失败 %s %s',j['id'],type(exc).__name__)
         return dict(state='unknown',code='原回执暂不可读，请稍后重新核对')
+
+def matches_call(j,r):
+    d=j['dest']
+    expected=d['expected']
+    if (r['standard_id'],r['standard_version'])!=(expected['standard_id'],expected['standard_version']):
+        return False
+    if d['kind']=='capability':
+        if (r['standard_id'],r['standard_version'])!=(d['id'],d['version']):return False
+        if j.get('node'):
+            if (r['flow_id'],r['flow_version'])!=(j['task'],j['version']):return False
+        elif not j.get('test') and (r['task_id'],r['task_version'])!=(j['task'],j['version']):return False
+    snap=r['snapshot']
+    if not expected.get('target') or snap['target']!=expected['target']:return False
+    attempts=[x for x in r['attempts'] if x.get('status')!='blocked']
+    if not attempts or len(attempts)>2:return False
+    for index,item in enumerate(attempts):
+        target=expected.get('standby' if index else 'target')
+        if not target or any(item[k]!=v for k,v in target.items()):return False
+        if index and attempts[0].get('reason')!='CONNECT_REFUSED':return False
+    last=attempts[-1]
+    if r['status']=='completed':
+        actual=snap['actual_target']
+        if last['status']!='completed' or any(last[k]!=v for k,v in actual.items()):return False
+        if any(actual[k]!=last[k] for k in expected['target']):return False
+    return True
 
 def read_receipt(db,j):
     a=j['attempts'][-1]
     op=a['operation_id']
     d=j['dest']
-    if d['kind'] in FLOWS:
+    if d['kind'] in TRACKED:
         if d['kind']=='flow':
             row=db.execute('SELECT * FROM receipts WHERE operation=?',(op,)).fetchone()
             if not row:return {}
@@ -417,7 +443,13 @@ def read_receipt(db,j):
             if not r:return {}
             session=cc.SESSION
             code=(r.get('attempts') or [{}])[-1].get('reason')
-        if (r.get('operation_id'),r.get('trace_id'),r.get('flow_id'),r.get('flow_version'))!=(op,a['trace_id'],d['id'],d['version']):
+        if not op or not a['trace_id'] or (r.get('operation_id'),r.get('trace_id'))!=(op,a['trace_id']):
+            return dict(state='unknown',code='回执操作号或追踪号不符')
+        if d['kind'] in FLOWS and (r.get('flow_id'),r.get('flow_version'))!=(d['id'],d['version']):
+            return dict(state='unknown',code='流程版本不符')
+        if d['kind']=='flow' and d.get('pin') and r.get('pin')!=d['pin']:
+            return dict(state='unknown',code='流程模型版本不符')
+        if d['kind']!='flow' and not matches_call(j,r):
             return dict(state='unknown',code='回执标识与执行尝试不符')
         status=r['status']
         if status=='running' and r.get('session')!=session:status='unknown'
@@ -509,8 +541,8 @@ def perform(h,j,t):
         if r and d['kind']!='history':
             state=r['state'] if r['state']!='running' else 'unknown'
             code=r.get('code') or code
-        if d['kind'] in FLOWS:
-            if not r and state=='accepted':
+        if d['kind'] in TRACKED:
+            if not r and state in ('accepted','completed'):
                 state,code='unknown','调用返回后未找到对应回执'
             elif not r and state=='failed':
                 code=code or '派发失败'
@@ -702,12 +734,14 @@ def intervene(db,b,j,apply):
         r=receipt(db,j)
         if j['dest']['kind']=='history':require(b.get('decision') in ('failed','cancelled'),'来源时点和证据未核验，不能判定成功。');r={}
         require(r.get('state')!='running','下游仍在运行。')
-        if j['dest']['kind'] in FLOWS and r and 'business' not in r:
+        if j['dest']['kind'] in TRACKED and r and 'business' not in r:
             raise ApiError(422,'RECEIPT_UNAVAILABLE',r['code'])
         require(not j.get('node',{}).get('flow_run_id') or j.get('attempts'),'请先核对节点操作号。')
+        if j['dest']['kind'] in TRACKED and r.get('state') not in FINAL:
+            require(b.get('decision')!='completed','缺少可核实的完成回执。')
         decision=r.get('state') if r.get('state') in FINAL else b.get('decision')
         require(decision in ('completed','failed','cancelled') or (decision=='partial' and j['dest']['kind'] in FLOWS),'请确认核查结论。')
-        if j['dest']['kind'] in FLOWS and r.get('state') in FINAL:
+        if j['dest']['kind'] in TRACKED and r.get('state') in FINAL:
             require(not b.get('decision') or b['decision']==decision,'原回执已确认：'+{'completed':'执行完成','failed':'执行失败','partial':'部分完成'}[decision]+'，请重新核对。')
         if apply:
             if r.get('state')=='unknown' and j['dest']['kind']=='capability':

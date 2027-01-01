@@ -320,6 +320,36 @@ class Auto(unittest.TestCase):
         self.assertEqual(before['state'],expected)
         self.assertEqual(len(before['attempts']),1)
 
+    def test_direct_receipt_identity(self):
+        cc=a.cc
+        fields=dict(id='MATCH.READ',version=1)
+        cc._write(self.h,'capability.register',dict(name='隔离核对',adapter='catalog',contract=cc.CATALOG,**fields))
+        for action in ('binding.create','capability.test'):
+            cc._write(self.h,action,dict(**fields,instance_id='platform'))
+        cc._write(self.h,'capability.publish',dict(**fields,confirmed=True))
+        task=self.make(target=dict(kind='capability',instance_id='platform',**fields),inputs={})
+        self.act('run',key='0',**task)
+        a.tick(self.h)
+        j=self.act('read')['jobs'][0]
+        self.assertEqual(j['state'],'completed')
+        op=j['attempts'][0]['operation_id']
+        with co.ledger(self.h) as db:
+            raw=cc.get(db,'call',op)
+            for key in ('operation_id','trace_id','task_id','task_version','standard_id','standard_version'):
+                cc.put(db,'call',op,dict(raw,**{key:'different'}))
+                self.assertEqual(a.receipt(db,j)['state'],'unknown',key)
+            wrong=deepcopy(raw)
+            wrong['snapshot']['actual_target']['instance_id']='other'
+            cc.put(db,'call',op,wrong)
+            self.assertEqual(a.receipt(db,j)['state'],'unknown')
+            cc.put(db,'call',op,raw)
+            a.move(db,j,'unknown')
+        a.init(self.h)
+        a.tick(self.h)
+        recovered=self.act('read')['jobs'][0]
+        self.assertEqual(recovered['state'],'completed')
+        self.assertEqual(len(recovered['attempts']),1)
+
     def test_cap_flow_failure(self):
         self.check_cap_flow_fault(ValueError('invalid output'),'failed')
 
