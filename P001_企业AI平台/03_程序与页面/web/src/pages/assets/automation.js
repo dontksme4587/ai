@@ -695,7 +695,9 @@ function writeItems(d,j){
 function inspect(j){
  const d=dialog(j.name,true),p=d.body
  const stateBox=div(p,'schedule-summary');tag(stateBox,j.state);hint(stateBox,j.note||({waiting:'尚未到执行时间',queued:'已进入执行队列',running:'正在执行',completed:'执行已完成',missed:'错过原定执行时间，等待处理',paused_gap:'暂停期间未执行',blocked:'排期被规则或依赖阻塞',failed:'执行失败',unknown:'执行结果尚未确认'}[j.state]||'当前排期状态'))
- hint(p,'所属任务 · '+j.name+' · v'+j.version+taskHint(j)+' · 触发方式 '+label(j.trigger))
+ const guidance={waiting:'等待计划时间，无需手动执行。',queued:'等待调度资源，请勿重复提交。',blocked:'请任务维护人核对阻塞原因，再做补跑预检。',unknown:'请运行人员核实原回执，确认前不要再次发送。',stopping:'已申请停止，等待执行端确认。',accepted:'下游已受理，仍需核对最终结果。'}
+ if(guidance[j.state])hint(p,guidance[j.state])
+ hint(p,(j.node?.flow_run_id?'所属动作节点 · ':'所属任务 · ')+j.name+' · v'+j.version+taskHint(j)+' · 触发方式 '+label(j.trigger))
  hint(p,'计划执行时间 · '+fmt(j.at)+(j.origin&&j.origin!==j.at?' · 原计划 '+fmt(j.origin):''))
  const attempts=j.attempts||[]
  const verification=j.events?.findLast(e=>e.note==='恢复核实原回执'||(j.reviewed&&e===j.events.at(-1)))
@@ -711,16 +713,16 @@ function inspect(j){
  }
  for(const [index,a] of attempts.entries()){
   const receipts=j.dest.kind==='flow'?u.data.runs:u.center.calls
-  const receipt=a.operation_id&&receipts?.find(r=>r.operation_id===a.operation_id&&(!r.trace_id||r.trace_id===a.trace_id))
+  const receipt=a.operation_id&&receipts?.find(r=>r.operation_id===a.operation_id&&a.trace_id&&r.trace_id===a.trace_id)
   const result=a.state||(!a.ended&&['running','stopping'].includes(j.state)?j.state:'unknown')
   detail(p,'第 '+(index+1)+' 次 · '+label(result)+' · 查看操作与追踪依据',{尝试:a,回执:receipt||undefined})
-  if(result==='unknown')hint(p,'最终结果待核实，请先核对原操作，勿重复执行。')
+  if(result==='unknown'&&j.state!=='unknown')hint(p,'最终结果待核实，请先核对原操作，勿重复执行。')
   const link=(title,path,ids)=>{
    const anchor=el(p,'a',title)
    anchor.href=u.urlFor(path,ids);anchor.target='_blank';anchor.rel='noopener'
   }
   const ids={...a.operation_id?{op:a.operation_id}:{},...a.trace_id?{trace_id:a.trace_id}:{}}
-  if(Object.keys(ids).length){
+  if(ids.op&&ids.trace_id){
    if(j.dest.kind==='flow')link('查看本次流程运行','/flow.html',ids)
    if(['cap_flow','capability'].includes(j.dest.kind))link('核对能力调用与阻断审计','/ucc.html',ids)
   }
@@ -944,11 +946,18 @@ export function render(tools,state,old){
  ++runRequest;u=tools;S=state;legacy=old
  owners=new Map(S.versions.map(t=>[key(t),t]))
  const lookup=new URLSearchParams(location.search)
+ let selectedJob
+ if(!located&&lookup.get('job')){
+  located=true;tab='runs'
+  selectedJob=S.jobs.find(j=>j.id===lookup.get('job'))
+  if(selectedJob){query=selectedJob.id;focusTask=selectedJob.task}
+  else u.notice('当前没有对应期次。下方为运行列表，请核对原节点记录。',true)
+ }
  if(!located&&lookup.get('attempt')&&lookup.get('trace_id')){
   located=true;tab='runs'
   const job=S.jobs.find(x=>x.attempts.some(a=>a.operation_id===lookup.get('attempt')&&a.trace_id===lookup.get('trace_id')))
-  if(job)query=job.id
-  else {query=lookup.get('trace_id');u.notice('没有同时匹配操作和追踪标识的期次，请核实原记录。',true)}
+  if(job){query=job.id;selectedJob=job}
+  else {query='';u.notice('没有同时匹配操作和追踪标识的期次，请核实原记录。',true)}
  }
  u.root.replaceChildren()
  const main=div(u.root,'aut'),h=div(main,'head')
@@ -962,6 +971,7 @@ export function render(tools,state,old){
  const p=div(main,'box')
  if(tab==='schedule')schedule(p).catch(e=>u.notice(e.message,true))
  else ({tasks:taskPage,runs,templates:templatePage})[tab](p)
+ if(selectedJob)inspect(selectedJob)
 }
 export function nodes(tools,state){
  u=tools;S=state

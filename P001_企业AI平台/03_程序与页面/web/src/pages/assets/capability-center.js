@@ -528,6 +528,7 @@ function calls(u){
   log.querySelectorAll('p').forEach(n=>n.remove())
   for(const a of blocked)if(exact?(!trace||a.reason?.split(' ')[0]===trace)&&(!op||a.reason?.endsWith(' op='+op)):json(a).includes(q.value.trim()))hint(log,stamp(a.stamp)+' · '+a.entity_id+' · '+a.reason)
   log.hidden=!log.querySelector('p');log.open=!!q.value.trim()&&!log.hidden
+  if(exact&&!log.hidden)note.textContent='找到调用前阻断审计。请先核对准入条件，阻断记录不能作为已发送的凭证。'
   extra.querySelectorAll('details').forEach(n=>n.remove())
   for(const r of receipts)if(!exact&&json(r).includes(q.value.trim()))expand(u,extra,(r.flow_name||r.kind||'原运行')+' · '+r.trace_id,r)
   extra.hidden=!extra.querySelector('details')
@@ -541,7 +542,7 @@ function calls(u){
    const primary=x.snapshot?.route
    const fallback=attempts.some(a=>a.fallback_reason)||(attempts[0]?.status==='blocked'&&last)
    const switched=fallback?'已切换':primary?.instance_id&&attempts.length===1&&primary.instance_id===last?.instance_id?'未切换':'未提供'
-   const status=x.status==='unknown'?'待核实，请勿重复发送':x.status==='partial'?'部分完成':name(x.status)||'未提供'
+   const status=x.status==='unknown'?'待核实，请勿重复发送':x.status==='partial'?'部分完成':x.status==='failed'?'调用失败':name(x.status)||'未提供'
    for(const v of [stamp(x.stamp),x.source||'未提供',title,target,status,switched])el(tr,'td',v)
    action(el(tr,'td'),'查看依据',()=>{
     const {content}=dialog(u,'调用依据')
