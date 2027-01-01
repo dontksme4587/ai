@@ -96,8 +96,17 @@ def classify(item, cutoff):
     gaps.extend(['批次余额时点和可用状态未核实；不能只凭库龄认定呆滞。',
                  '采购收货厂及逐笔收货未核实，不分摊订单。',
                  '缺未来需求、可用库存与保留量，不能计算安全削减量。'])
+    checks=[]
+    if risks:
+        checks.append('计划与售后核实停产或替代生效日、维修需求和保留义务')
+    if held is not None and held > 0:
+        checks.append('预留申请人确认用途与释放条件')
+    if not issues or any('消耗日期冲突' in g for g in gaps):
+        checks.append('仓储核实发退料覆盖期与最近过账日期')
+    if not batches or any('批次数量' in g or '晚于快照' in g for g in gaps):
+        checks.append('仓储与质量人员核对批次余额、状态和收货时间')
     return dict(facts=facts, suspected=risks, insufficient=gaps, counter=against,
-                nextStep='核对需求与预留、批次可用性、订单收货厂和收发口径。')
+                nextStep='；'.join(checks or ['计划人员核实未来需求，仓储核实可用量'])+'。')
 
 
 def collect(reader, pin, graph, node, scope, formula, total):

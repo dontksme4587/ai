@@ -73,6 +73,8 @@ def plan_history(h,body):
         row=db.execute('SELECT status,summary,session FROM receipts WHERE trace=?',(trace,)).fetchone()
         require(row,'未找到该次执行。','NOT_FOUND',404)
         info=json.loads(row['summary'])
+        require(accessible(h,info),'当前上下文无权读取该计划。','SCOPE_DENIED',403)
+        if info.get('snapshot'):scope_snapshot(info,None)
         status='unknown' if row['status']=='running' and row['session']!=SESSION else row['status']
         items=[]
         sources=list(info.get('sources',[]))
@@ -323,7 +325,7 @@ def upgrade_owners(db,b):
 
 
 @runtime.governed('STRATEGY.EVALUATE')
-def infer(db,ctx,b,knowledge):
+def infer(db,ctx,b,knowledge,handler=None):
     refs=b.get('metric_results')
     require(isinstance(refs,list) and refs,'先等任务执行完成，并选择指标再推演','INVALID_METRICS')
     require(all(type(x.get('caliber_version')) is int and isinstance(x.get('request_id'),str) for x in refs),'指标引用格式无效。')
@@ -337,6 +339,7 @@ def infer(db,ctx,b,knowledge):
         current=resolve(ctx,rec['pin'])
         require(any(x['id']==rec['metric_id'] and x['v']==rec['version'] and x['state']=='通过'
                     for x in current['metrics']),'指标绑定已变化，请重新核对。','INVALID_METRICS')
+        check_work(handler or knowledge.handler,db,rec,b)
         metrics.append(rec)
     snapshot=any('snapshot' in x for x in metrics)
     if snapshot:
@@ -379,19 +382,21 @@ def infer(db,ctx,b,knowledge):
     if b.get('previous'):
         rows=resources(db,'strategy')
         prior=selected(rows,b['previous'],b['previous_version'])
+        check_work(handler or knowledge.handler,db,prior,b)
         key=prior['id']
         require(max(r['version'] for r in rows if r['id']==key)==prior['version'],'已有新版本，请刷新。')
         version=prior['version']+1
-    return save(db,'strategy',dict(name=title(b),metric_results=[dict(request_id=x['id'],caliber_version=x['version']) for x in metrics],
+    return save(db,'strategy',dict(name=title(b),**{k:metrics[0][k] for k in ('work','access') if k in metrics[0]},metric_results=[dict(request_id=x['id'],caliber_version=x['version']) for x in metrics],
         trace_id=b['trace_id'],pin=metrics[0]['pin'],rules=rules,combine=combine,yes=yes,no=no,
         reviewDigest=formal.digest(proof) if snapshot and proof.get('inventory_review') else None,
         hit=hit,decision=yes if hit else no,snapshot=metrics[0].get('snapshot'),history=[],**strategy_evidence(db,b.get('capability_call'))),'draft',key=key,version=version)
 
 
-def advance(db,ctx,b,knowledge):
+def advance(db,ctx,b,knowledge,handler=None):
     rows=resources(db,'strategy')
     r=selected(rows,b['id'],b['version'])
     action=b.get('action')
+    check_work(handler or knowledge.handler,db,r,b,current=action not in ('disable','reject'))
     steps={'agree':('draft','consensus'),'audit':('consensus','audited'),'reject':('consensus','draft'),
            'finalize':('audited','finalized'),'publish':('finalized','published'),'enable':('published','active'),
            'disable':('active','published')}
@@ -423,6 +428,92 @@ def token(b,key):
     require(isinstance(s,str) and re.fullmatch('[a-zA-Z0-9_-]{1,96}',s),'缺少有效的操作号或追踪号。')
     return s
 
+def workspace_key(h):
+    # Local context separation only. A browser key does not identify a person.
+    token=getattr(h,'headers',{}).get('X-Analysis-Context')
+    if not token:return None
+    require(re.fullmatch('[a-f0-9]{64}',token),'分析上下文无效。')
+    return formal.digest(token)
+
+def accessible(h,item):
+    return not item.get('access') or item['access']==workspace_key(h)
+
+def check_work(h,db,item,b,current=True):
+    require(accessible(h,item),'当前上下文不可读取此结果。','SCOPE_DENIED',403)
+    goal=item.get('work')
+    require(b.get('work')==goal and not any(k in b for k in
+            ('businessRequestId','contextVersion','constraints','owner','scope','subject','material_id','plant_id','cutoff')),
+            '目标或约束与正式依据不一致。','GOAL_CONFLICT',409)
+    if not goal or not current:return
+    row=db.execute("SELECT summary FROM receipts WHERE trace=? AND status='completed'",(goal['contextVersion'],)).fetchone()
+    require(row and json.loads(row[0]).get('work')==goal,'目标已修订，请重新确认范围。','GOAL_CONFLICT',409)
+    if goal.get('plan'):
+        check_plan(h,goal['plan'])
+
+def check_plan(h,plan):
+    with closing(sqlite3.connect((h.engine.data_dir/'guided.sqlite').as_uri()+'?mode=ro',uri=True)) as db:
+        row=db.execute('SELECT rev,body FROM plans WHERE task=? ORDER BY rev DESC LIMIT 1',(plan['task'],)).fetchone()
+    require(row and str(row[0])==str(plan['rev']) and json.loads(row[1])['goal']==plan['goal'],
+            '建设清单已变化，请重新确认业务目标。','VERSION_CONFLICT',409)
+
+def inventory_goal(h,db,ctx,b,trace):
+    import inventory_review
+    access=workspace_key(h)
+    require(access,'请在当前工作区确认分析目标。','SCOPE_DENIED',403)
+    text=b.get('goal')
+    require(isinstance(text,str) and 0<len(text.strip())<=500 and '库存' in text
+            and re.search('分析|核查|检查|关注|问题|查询|查看',text)
+            and not re.search('预测|每天|定时|自动执行|自动派发',text),
+            '当前仅支持一次库存查询与核查建议，不能预测、定时或执行操作。')
+    group=b.get('group')
+    require(isinstance(group,str) and group.strip() and len(group)<=80,'请确认一个工厂。')
+    plan=b.get('plan')
+    if plan:check_plan(h,plan)
+    require(not set(b)-{'operation_id','trace_id','goal','action','group','previousGoal','plan','pin','metric_id'},
+            '目标包含未支持的附加条件，请只指定单厂和已发布口径。')
+    plants=re.findall(r'工厂\s*[:：]?\s*([A-Za-z0-9_-]+)',text)
+    require(all(x==group.strip() for x in plants),'目标中的工厂与确认范围不同。')
+    with closing(sqlite3.connect(h.model_db.as_uri()+'?mode=ro',uri=True)) as dbm:
+        metrics=formal.read_state(dbm)['state']['metrics']
+    eligible={(x[15]['id'],x[8]) for x in metrics if x[2]==1 and x[15].get('checked')
+              and inventory_review.inventory_formula(x[15].get('cfg') or {})}
+    options=[(m,z) for m in ctx['models'] if not m['errors'] and not m['inactive'] and m['bindings']
+             for z in m['metrics'] if z['state']=='通过' and z.get('snapshot') and (z['id'],z['v']) in eligible]
+    if b.get('pin'):
+        resolve(ctx,b['pin'])
+        options=[(m,z) for m,z in options if lock(m)==b['pin'] and z['id']==b.get('metric_id')]
+    require(len(options)==1,'有多个匹配，请先选择模型和快照指标。' if options else '没有匹配的已发布分厂库存金额指标。')
+    model,metric=options[0]
+    scope=dict(metric['snapshot'],group=group.strip())
+    require(all(x==scope['cutoff'] for x in re.findall(r'\d{4}-\d\d-\d\d',text)),
+            '目标日期与绑定截止日不一致。')
+    prior=b.get('previousGoal')
+    if prior:
+        row=db.execute("SELECT summary FROM receipts WHERE trace=? AND status='completed'",(prior,)).fetchone()
+        old=json.loads(row[0]) if row else {}
+        require(old.get('kind')=='inventoryGoal' and old.get('access')==access,'原目标不可修订。','GOAL_CONFLICT',409)
+        db.execute("UPDATE receipts SET status='superseded' WHERE trace=?",(prior,))
+    goal=dict(businessRequestId=old['work']['businessRequestId'] if prior else uuid.uuid4().hex,
+              contextVersion=trace,goal=text.strip(),plan=plan,snapshot=scope,
+              model_id=model['model_id'],version=model['version'],constraints=['readOnly','manualDecision','listOnly','noDispatch','noERP'])
+    info=dict(kind='inventoryGoal',work=goal,access=access,pin=lock(model))
+    return info,dict(work=goal,model=model['name'],metric=metric['name'],pin=info['pin'])
+
+def scope_snapshot(info,result):
+    # Dependency validation runs against the original reports before projection.
+    # Keep relation warnings but never export unrelated keys or graph-wide counts.
+    info['quality']={}
+    for event in info.get('events',[]):
+        for key in ('read_rows','cursor','expected'):event.pop(key,None)
+    for gap in info.get('missing',[]):
+        gap.pop('missing',None)
+        gap['actual']='模型读取存在未匹配关系，当前分组请核对物料证据。'
+    for source in info.get('sources',[]):
+        for key in ('selected','returned','root_count'):source.pop(key,None)
+    if result is not None:
+        result.update(evidence=info['sources'],reports=info['checks'],quality={},
+                      notes=['仅展示确认分组和截止日的快照明细。模型全量校验率不作为本组质量评价。'])
+
 def post(h,path,b,scheduled=False):
     require(isinstance(b,dict),'请求格式错误。')
     op,trace=token(b,'operation_id'),token(b,'trace_id')
@@ -434,12 +525,18 @@ def post(h,path,b,scheduled=False):
     with ledger(h) as db:
         prior=db.execute('SELECT * FROM receipts WHERE operation=?',(op,)).fetchone()
         if prior:
+            require(accessible(h,json.loads(prior['summary'])),'当前上下文无权核对原操作。','SCOPE_DENIED',403)
             require(signature==prior['signature'],'同一操作号不能变更参数。','OPERATION_CONFLICT',409)
             state=prior['status']
             if state=='running' and prior['session']!=SESSION:state='unknown'
             raise ApiError(409,'REPLAY','已受理过此操作，未重复执行。原状态 '+state,dict(trace_id=prior['trace']))
         require(not db.execute('SELECT 1 FROM receipts WHERE trace=?',(trace,)).fetchone(),'追踪号已使用，请核查原记录。','TRACE_CONFLICT',409)
-        if path=='/api/automation/runs' and b.get('action')=='review':
+        if 'work' in b:
+            require(isinstance(b['work'],dict) and b['work'],'目标引用无效。')
+            require(path in ('/api/strategy/metrics','/api/strategy/runs'),'该目标仅允许核查和人工清单。')
+        if path=='/api/strategy/metrics' and b.get('action')=='inventoryGoal':
+            info,result=inventory_goal(h,db,ctx,b,trace)
+        elif path=='/api/automation/runs' and b.get('action')=='review':
             original=token(b,'original_id')
             prev=next((r for r in receipts(db) if r['operation_id']==original),None)
             require(prev and prev['status']=='unknown' and b.get('verified') is True,'仅允许人工核查结果未知的执行。')
@@ -451,8 +548,9 @@ def post(h,path,b,scheduled=False):
             result=manage(db,ctx,kind,b)
             info=dict(kind=kind,action=b['action'],**result)
         elif path=='/api/strategy/runs':
-            result=advance(db,ctx,b,h.knowledge) if b.get('action') else infer(db,ctx,b,h.knowledge)
-            info=dict(kind='strategy',action=b.get('action','推演'),**result)
+            result=advance(db,ctx,b,h.knowledge,h) if b.get('action') else infer(db,ctx,b,h.knowledge,h)
+            saved=selected(resources(db,'strategy'),result['id'],result['version'])
+            info=dict(kind='strategy',action=b.get('action','推演'),**result,**{k:saved[k] for k in ('work','access') if k in saved})
             runtime.link(trace,strategy_id=result['id'],strategy_version=result['version'])
         elif path=='/api/brain/assets':
             if b.get('action')=='term':
@@ -475,8 +573,29 @@ def post(h,path,b,scheduled=False):
             info=dict(kind='metric',pin=lock(model),preset='metric',trigger='manual',
                       metric_ids=metric_ids(model,b,'metric') or [b['metric_id']])
             if 'snapshot' in b:
+                require(not set(b)-{'operation_id','trace_id','pin','metric_ids','metric_id','confirmed','snapshot','work'},
+                        '不支持额外的快照筛选条件，未执行查询。')
                 require(isinstance(b['snapshot'],dict) and len(info['metric_ids'])==1,'请指定单个快照指标。')
+                definition=next((z.get('snapshot') for z in model['metrics'] if z['id']==info['metric_ids'][0] and z['state']=='通过'),None)
+                group=b['snapshot'].get('group')
+                require(definition and isinstance(group,str) and group.strip() and b['snapshot']==dict(definition,group=group),
+                        '工厂、截止日、单位或指标口径与绑定不一致。','VERSION_CONFLICT',409)
                 info['snapshot']=b['snapshot']
+                if workspace_key(h):info['access']=workspace_key(h)
+            require(not b.get('work') or 'snapshot' in info,'目标必须绑定单个正式快照。')
+            if b.get('work'):
+                goal=b['work']
+                row=db.execute("SELECT stamp,summary FROM receipts WHERE trace=? AND status='completed'",(goal['contextVersion'],)).fetchone()
+                require(row and time.time()-row['stamp']<=900,'目标已变化或超过15分钟，请重新确认。','GOAL_CONFLICT',409)
+                preview=json.loads(row['summary'])
+                require(preview['kind']=='inventoryGoal' and preview['pin']==info['pin'] and goal['snapshot']==info['snapshot']
+                        and info['metric_ids']==[goal['snapshot']['metric_id']] and b.get('confirmed') is True,
+                        '模型、工厂、截止日或指标与目标不一致。','GOAL_CONFLICT',409)
+                check_work(h,db,preview,b)
+                require(not db.execute("SELECT 1 FROM receipts WHERE json_extract(summary,'$.kind')='metric' AND json_extract(summary,'$.work.contextVersion')=?",(goal['contextVersion'],)).fetchone(),
+                        '本次确认已使用，请重新核对目标。','GOAL_CONFLICT',409)
+                info['work']=goal
+            else:check_work(h,db,info,b)
             formal.gate(model,info)
             result=None
         else:
@@ -554,6 +673,7 @@ def post(h,path,b,scheduled=False):
                 'returned','root_count','complete','plan_id','plan_version','mapping_versions','version')}
             if source.get('sql'):
                 receipt['sql_digest']=hashlib.sha256(source['sql'].encode('utf8')).hexdigest()
+            if source.get('table'):receipt['table']=source['table']
             info['sources'].append(receipt)
         if result['passed']:
             model=resolve(context(h),pin)
@@ -573,9 +693,9 @@ def post(h,path,b,scheduled=False):
                 require(len(pending)==1,'未找到唯一匹配的工厂或分组。')
                 pending[0]['count']=len(engine_strategy.snapshot_rows(info,pending[0]))
                 pending[0]['snapshot']=scope
-                # Return only the evidence for the requested group.
-                for calc in result['calculations']:
-                    calc['groups']=[g for g in calc['groups'] if g['group']==scope['group']]
+                scope_snapshot(info,result)
+                pending[0].update({k:info[k] for k in ('work','access') if k in info})
+                if info.get('work'):result['work']=info['work']
             metric_guards(h.knowledge,pending)
             result['metric_summary']=pending
             progress('14',metric_count=len(pending))
@@ -603,6 +723,20 @@ def post(h,path,b,scheduled=False):
     finally:
         info['elapsed_ms']=int((time.monotonic()-started)*1000)
         with ledger(h) as db:
+            if info.get('snapshot') and status!='completed':
+                scope_snapshot(info,None)
+                for field in ('calculations','missing','inventory_review','sources'):
+                    info.pop(field,None)
+            if status=='completed' and pending and info.get('work'):
+                try:
+                    check_work(h,db,info,b)
+                except ApiError as exc:
+                    status='failed'
+                    info.update(error=exc.code)
+                    for field in ('calculations','missing','inventory_review','sources'):info.pop(field,None)
+                    db.execute('UPDATE receipts SET status=?,summary=? WHERE operation=?',(status,encode(info),op))
+                    db.commit()
+                    raise
             if status=='completed' and pending:
                 info['request_ids']=[save(db,'metric',dict(metric,trace_id=trace,pin=info['pin']),'completed',
                     version=metric['caliber_version'])['id'] for metric in pending]
@@ -640,9 +774,11 @@ def read(h,path):
         cap_tasks=resources(db,'cap_task')
         flows=resources(db,'flow')
         tasks=resources(db,'task')
-        runs=receipts(db)
-        metrics=resources(db,'metric')
-        strategies=resources(db,'strategy')
+        runs=[r for r in receipts(db) if accessible(h,r)]
+        for r in runs:
+            if r.get('snapshot'):scope_snapshot(r,None)
+        metrics=[r for r in resources(db,'metric') if accessible(h,r)]
+        strategies=[r for r in resources(db,'strategy') if accessible(h,r)]
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='strategy_adoptions'").fetchone():
             adoptions={(s['id'],s['version']):s for s in strategies if s.get('snapshot')}
             for row in db.execute("SELECT strategy_id,strategy_version,adoption_id,status FROM strategy_adoptions ORDER BY rowid DESC"):

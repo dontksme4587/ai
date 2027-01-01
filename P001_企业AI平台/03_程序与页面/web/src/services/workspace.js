@@ -97,6 +97,11 @@ export async function coordination(path,input,signal){
   opts.headers={'Content-Type':'application/json'}
   opts.body=JSON.stringify({operation_id:crypto.randomUUID(),trace_id:crypto.randomUUID(),...input})
  }
+ if(['/api/coordination','/api/coordination/tasks','/api/coordination/plans','/api/strategy/metrics','/api/strategy/runs','/api/strategy/versions','/api/brain/assets'].includes(path)){
+  const key='analysis-context'
+  if(!localStorage.getItem(key))localStorage.setItem(key,Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join(''))
+  opts.headers={...opts.headers,'X-Analysis-Context':localStorage.getItem(key)}
+ }
  let response
  try{response=await fetch(path,opts)}
  catch{throw Error('服务连接中断，请先刷新核对回执，避免重复执行。')}

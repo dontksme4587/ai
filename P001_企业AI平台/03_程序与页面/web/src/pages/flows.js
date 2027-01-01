@@ -48,7 +48,7 @@ function select(p,options,value,fn,label){
 function input(p,ph){
  const n=el(p,'input');n.placeholder=ph;n.ariaLabel=ph;n.maxLength=80;return n
 }
-const names={consensus:'已共识',audited:'已审核',finalized:'已定版',reviewed:'已核查，未认定成功',active:'已启用',draft:'草稿',validated:'校验通过',published:'已发布未启用',paused:'已暂停',completed:'已完成',failed:'失败',unknown:'结果未知，请核查',running:'执行中',awaiting_inference:'待推演服务处理'}
+const names={superseded:'已被修订',consensus:'已共识',audited:'已审核',finalized:'已定版',reviewed:'已核查，未认定成功',active:'已启用',draft:'草稿',validated:'校验通过',published:'已发布未启用',paused:'已暂停',completed:'已完成',failed:'失败',unknown:'结果未知，请核查',running:'执行中',awaiting_inference:'待推演服务处理'}
 const key=x=>x.id+'@'+x.version
 function pin(m){
  const {model_id,version,path_id,catalog_revision,bindings}=m
@@ -142,7 +142,7 @@ function runs(){
   for(const x of found){
    const c=el(box,'details')
    if(exact){c.open=true;requestAnimationFrame(()=>c.scrollIntoView())}
-   el(c,'summary',new Date(x.stamp*1000).toLocaleString()+' · '+(x.flow_name||({flow:'流程',task:'任务',strategy:'推演申请',metric:'正式计算',formal:'正式查询',sample:'临时取样',action_node:'自动化动作节点',verify:'绑定试算',review:'人工核查'}[x.kind]||x.kind))+' · '+(x.action||'')+' '+(names[x.status]||x.status))
+   el(c,'summary',new Date(x.stamp*1000).toLocaleString()+' · '+(x.flow_name||({flow:'流程',task:'任务',inventoryGoal:'库存核查范围匹配',strategy:'推演申请',metric:'正式计算',formal:'正式查询',sample:'临时取样',action_node:'自动化动作节点',verify:'绑定试算',review:'人工核查'}[x.kind]||x.kind))+' · '+(x.action||'')+' '+(names[x.status]||x.status))
   if(x.status==='unknown')hint(c,'等待核实原操作。先查来源端或调用回执，避免重复执行。')
   if(x.status==='running')hint(c,'等待当前步骤返回，稍后刷新查看进度。')
   if(x.kind==='action_node'&&x.job_id){
@@ -503,6 +503,10 @@ function inventoryReview(p,m){
  }
  const {amount,run,results,rows,cutoff}=selected
  const review=run.inventory_review?.request_id===amount.id&&run.inventory_review.trace_id===run.trace_id?run.inventory_review:null
+ if(amount.work){
+  hint(box,'核查目标 · '+amount.work.goal+' · 仅人工决策、清单交付，不派发、不写入 ERP。')
+  if(!data.runs.some(r=>r.trace_id===amount.work.contextVersion&&r.status==='completed'))hint(box,'目标已修订。原结果仅供追溯，请重新核对范围。')
+ }
  el(box,'strong','工厂 '+amount.group+'　截至 '+cutoff+'　'+amount.name+' '+amount.value+' '+amount.unit)
  hint(box,(run.trace_id===freshSnapshot?'本次查询':'历史正式结果')+' · '+(amount.checked_at||'计算时间未提供')+' · 模型 v'+amount.pin.version+' · 指标 v'+amount.version)
  hint(box,'来源 · '+([...new Set((run.sources||[]).map(s=>[s.file||s.name||s.kind,s.sheet,s.version].filter(Boolean).join(' / ')))].filter(Boolean).join('、')||'未提供'))
@@ -540,6 +544,7 @@ function inventoryReview(p,m){
   if(!id){
    hint(detail,'整厂金额用于了解资金占用。选择物料查看事实和反证，无需设置限额。')
    hint(detail,'核查提示来自系统规则，未提供 AI 推断或逐料处置方案。')
+  for(const item of review?.items||[])if(item.suspected?.length)hint(detail,'优先核对 '+item.material+' · '+item.suspected.join(' ')+' '+item.nextStep)
    if(rule){
     const z=rule.rules[0]
     hint(detail,'已确认 · '+(rule.hit?'超过':'未超过')+'已启用规则的限额 '+z.threshold+' '+z.unit+'。仅确认整厂比较结果。')
@@ -588,7 +593,7 @@ function snapshotQuery(p,m){
  if(!options.length)return
  const box=el(p,'details')
  box.open=!resultTrace
- el(box,'summary','查询正式快照 · 无需限额或措施')
+ el(box,'summary','独立查询正式快照 · 无需限额或措施，不关联目标')
  const line=row(box)
  const field=select(line,[['','选择余额指标'],...options.map(x=>[x.id,x.name+' v'+x.v+' · '+x.snapshot.unit])],'',id=>{
   const s=options.find(x=>x.id===id)?.snapshot
@@ -627,13 +632,14 @@ function snapshotRule(p,x){
  const measure=input(bar,'超限时建议的复核措施')
  action(bar,'确认限额与单位并推演',()=>{
   if(!limit.value.trim()||!measure.value.trim())throw Error('请填写限额与候选措施。')
-  return save('/api/strategy/runs',{name:x.name+' · '+s.group,snapshot:s,resultTrace:x.trace_id,confirmedLimit:true,
+  return save('/api/strategy/runs',{work:x.work,name:x.name+' · '+s.group,snapshot:s,resultTrace:x.trace_id,confirmedLimit:true,
    metric_results:[{request_id:x.id,caliber_version:x.version,operator:'>',threshold:limit.value.trim()}],
    combine:'all',yes:measure.value.trim(),no:'未超过限额，不生成清单'},'已生成规则推演草稿，尚未采纳。')
  })
 }
 function snapshotList(c,x){
  const s=x.snapshot
+ if(x.work)hint(c,'核查目标 · '+x.work.goal+' · 禁止派发和 ERP 写入。')
  hint(c,'决定范围 · '+s.group+' · '+s.cutoff+' · 人工规则推演，未使用加权模型或 AI 评分。')
  hint(c,x.hit?'整组超过限额。采纳只生成统一核查清单，不代表每项物料均需处置。':'未超过限额，不能据此排除其他问题。')
  if(x.hit){
@@ -647,7 +653,7 @@ function snapshotList(c,x){
  const record=x.listRecord
  if(!record){
   if(x.status==='active'&&x.hit)action(c,'核对清单依据',async()=>{
-   const v=await coordination(api,{action:'adoption.prepare',strategyId:x.id,strategyVersion:x.version,listOnly:true,mode:'snapshotList'})
+   const v=await coordination(api,{work:x.work,action:'adoption.prepare',strategyId:x.id,strategyVersion:x.version,listOnly:true,mode:'snapshotList'})
    if(v.status!=='prepared')throw Error(v.reasons.join('；'))
    await refresh()
   })
@@ -655,7 +661,7 @@ function snapshotList(c,x){
  }
  const view=el(c,'div')
  const load=async()=>{
-  const item=await coordination(api,{action:'adoption.get',adoptionId:record.id})
+  const item=await coordination(api,{work:x.work,action:'adoption.get',adoptionId:record.id})
   if(item.adoption_id!==record.id||item.strategy_id!==x.id||item.strategy_version!==x.version||item.reviewEvidence?.proof?.request!==x.rules?.[0]?.request_id)throw Error('清单与当前正式依据不一致，请刷新核对。')
   view.replaceChildren()
   evidence(view,'查看来源行、版本和正式计算依据',item.reviewEvidence)
@@ -684,15 +690,62 @@ function snapshotList(c,x){
    const bar=row(view),actor=input(bar,'选择人（自报）'),measure=input(bar,'调整措施')
    measure.maxLength=300;measure.value=x.yes
    for(const [cmd,label] of [['commit','采纳并生成清单'],['revoke','否决']])action(bar,label,()=>save(api,{
-    action:'adoption.'+cmd,adoptionId:record.id,actor:actor.value,...(cmd==='commit'?{confirmed:true,rank:1,measure:measure.value}:{})
+    work:x.work,action:'adoption.'+cmd,adoptionId:record.id,actor:actor.value,...(cmd==='commit'?{confirmed:true,rank:1,measure:measure.value}:{})
    },cmd==='commit'?'清单已生成，未派发、未执行。':'已否决，未生成清单。'))
   }else hint(view,item.status==='revoked'?'已否决，未生成清单。否决人身份未验证。':'当前不能采纳，请核对策略状态。')
  }
  hint(c,({prepared:'待确认',list_generated:'已采纳 · 已生成处置清单 · 未派发、未执行',revoked:'已否决'})[record.status]||'待核实')
  action(c,record.status==='prepared'?'查看并选择措施':'查看采纳记录',load)
 }
+function goalEntry(p){
+ const plan=guidedOverview.plans?.find(x=>x.task===task&&String(x.rev)===rev)
+ const box=el(p,'details')
+ const slot='inventory-goal:'+ (task||'standalone')
+ const previous=data.runs.find(r=>r.kind==='inventoryGoal'&&r.trace_id===sessionStorage.getItem(slot)&&r.status==='completed')
+ let previousRef=previous?.trace_id
+ el(box,'summary','描述库存分析目标 · 仅核查，不派发、不写入')
+ const text=input(box,'想核查什么库存问题？')
+ text.maxLength=500;text.style.width='95%'
+ text.value=previous?.work.goal||plan?.goal||''
+ const line=row(box),plant=input(line,'本次分析工厂')
+ plant.value=previous?.work.snapshot.group||''
+ const preview=el(box,'div')
+ const invalidate=()=>preview.replaceChildren()
+ text.oninput=plant.oninput=invalidate
+ const match=action(line,previous?'修订目标并重新匹配':'匹配正式库存指标',async()=>{
+  invalidate()
+  if(task&&!plan)throw Error('请先核对原建设清单版本。')
+  const model=data.models.find(m=>m.model_id===modelId)
+  const mid=p.querySelector('select[aria-label="快照指标"]')?.value
+  const args={action:'inventoryGoal',goal:text.value,group:plant.value,previousGoal:previousRef,
+   plan:plan?{task,rev,goal:plan.goal}:undefined,...(model&&mid?{pin:pin(model),metric_id:mid}:{})}
+  text.disabled=plant.disabled=true
+  let proposal
+  try{proposal=await coordination('/api/strategy/metrics',args)}
+  finally{text.disabled=plant.disabled=false}
+  const {work,model:name,metric,pin:locked}=proposal,s=work.snapshot
+  sessionStorage.setItem(slot,work.contextVersion)
+  previousRef=work.contextVersion
+  match.textContent='修订目标并重新匹配'
+  hint(preview,name+' v'+work.version+' · '+metric+' v'+s.version+' · '+s.unit+' · 工厂 '+s.group+' · 固定截止日 '+s.cutoff)
+  hint(preview,'依据为已发布、通过绑定的库存金额公式。只按上述范围核查，不自动解释其他条件。日期或范围不符请勿确认。15 分钟内确认一次。')
+  action(preview,'确认上述范围并正式核查',async()=>{
+   text.disabled=plant.disabled=true
+   let r
+   try{r=await coordination('/api/strategy/metrics',{work,confirmed:true,pin:locked,metric_ids:[s.metric_id],snapshot:s})}
+   finally{text.disabled=plant.disabled=false}
+   if(r.run_status!=='completed')throw Error('未取得正式结果，请核对原回执。')
+   modelId=locked.model_id;stockGroup=openPolicy=''
+   resultTrace=freshSnapshot=r.trace_id
+   await refresh()
+   root.querySelector('.stock-review')?.scrollIntoView()
+  })
+ })
+ hint(box,'仅匹配一次库存核查。多个匹配时先在下方选择模型和指标。修订会使原目标确认失效，历史仅供回看。')
+}
 function policy(){
  const p=panel('分析范围与正式结果')
+ goalEntry(p)
  const previous=data.metrics.find(x=>x.trace_id===resultTrace)
  if(!modelId&&previous?.pin&&data.models.some(m=>m.model_id===previous.pin.model_id&&m.version===previous.pin.version))modelId=previous.pin.model_id
  const m=modelPanel(p)
@@ -797,7 +850,7 @@ function policy(){
   note.hidden=!options[x.status]
   if(x.evidence_trace)hint(c,'能力补充依据 · '+x.evidence_trace)
   const replacement=x.evidence_pending?evidencePicker(c,x.capability_refs[0]):null
-  for(const [cmd,label] of options[x.status]||[])action(controls,label,()=>save('/api/strategy/runs',{id:x.id,version:x.version,action:cmd,note:note.value,capability_call:replacement?.value},'已记录 '+label))
+  for(const [cmd,label] of options[x.status]||[])action(controls,label,()=>save('/api/strategy/runs',{work:x.work,id:x.id,version:x.version,action:cmd,note:note.value,capability_call:replacement?.value},'已记录 '+label))
  }
  runs()
 }

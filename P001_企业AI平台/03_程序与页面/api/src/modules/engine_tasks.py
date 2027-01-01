@@ -34,6 +34,8 @@ def validate(t):
     for k in ('taskId','requestId','purpose','contextVersion'): require(token(t.get(k)),'缺少 '+k+'。')
     require(t.get('engine') in ENGINES,'engine 必须是五引擎之一。')
     require(isinstance(t.get('params'),dict) and isinstance(t.get('constraints',{}),dict),'params 或 constraints 格式无效。')
+    if 'businessRequestId' in t:
+        require(token(t['businessRequestId']),'业务目标编号不能为空。')
     for key,alias in [('traceId','trace_id'),('operationId','operation_id')]:
         if alias in t:
             require(t.get(key,t[alias])==t[alias],'追踪标识不一致。')
@@ -135,6 +137,10 @@ def _run(h,db,t,old,now,timeout):
         decision=as_dict(prior)
         require(decision['trace'].get('modelSource') and decision['body'].get('businessRequestId')==t.get('businessRequestId'),
                 '缺少模型版本或业务目标不一致。','DECISION_NOT_READY',409)
+        if t.get('businessRequestId'):
+            require(decision['body'].get('constraints',{})==t.get('constraints',{})
+                    and decision['body'].get('objectRefs',[])==t.get('objectRefs',[]),
+                    '业务目标的对象范围或约束已变化，请重新决策。','DECISION_NOT_READY',409)
         require('decisionResult' not in t['params'],'已指定决策任务，请勿重复提交结果。')
         rec['decisionTaskId']=prior['task_id']
         rec['decisionTraceId']=decision['trace']['traceId']

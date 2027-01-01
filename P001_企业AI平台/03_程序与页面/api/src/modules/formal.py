@@ -55,6 +55,7 @@ class Full(sampling.Sampler):
         self.file_hashes={}
         self.snapshot=info.get('snapshot')
         self.route={}
+        self.file_sources={}
         self.locked={x['id']:x for r in info['pin']['bindings'] for x in r['tables']}
 
     def version(self,oid,v,biz=False):
@@ -71,6 +72,9 @@ class Full(sampling.Sampler):
     def full_file(self,t,v):
         tid=t['id']
         label=t['current_version']
+        if self.snapshot:
+            self.file_sources[tid]=dict(kind='file',table=tid,version=label,name=t['table_name'],
+                file=(t.get('file_name') or '').replace('\\','/').split('/')[-1],sheet=t.get('sheet_name'))
         check(self.locked[tid]['version']==label and 0<v['valid_rows']<=self.limit,'文件版本变化、为空或超过 50000 行。')
         self.versions[tid]=label
         batch=self.preset=='FETCH.04'
@@ -141,6 +145,24 @@ def digest(obj):
     import hashlib
     return hashlib.sha256(json.dumps(obj,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
+def scoped_view(reader, node, scope):
+    # Match the actual contributing rows, including physical origin, not just the group label.
+    calc=reader.calculation
+    groups=[g for g in calc['groups'] if g['node']==node and g['group']==scope['group']]
+    check(len(groups)==1 and len(calc['windows'])==1,'快照明细必须来自唯一余额节点。')
+    window=calc['windows'][node]
+    check(window['start']==window['end']==scope['cutoff'],'截止日与绑定不一致。')
+    rows=[r for r in reader.paths[node] if r[scope['dimension']]==scope['group']
+          and r[window['field']]==scope['cutoff']]
+    origins={digest(reader.locations.get((node,id(r)))):r for r in rows}
+    check(rows and len(origins)==len(rows)==len(groups[0]['rows']),'快照行无法唯一定位。')
+    for item in groups[0]['rows']:
+        row=origins.pop(digest(item.get('origin')),None)
+        check(item.get('origin') and row and item['identity'] and
+              all(row.get(k)==v for k,v in item['identity'].items()),'快照身份或来源不一致。')
+    calc.update(groups=groups,excluded=[])
+    return rows
+
 def execute(h,info,progress,trial=None,activity_node=None):
     pin=info['pin']
     progress('04',model_id=pin['model_id'],version=pin['version'])
@@ -195,8 +217,18 @@ def execute(h,info,progress,trial=None,activity_node=None):
             actual={tuple(row['identity'][k] for k in keys) for g in reader.calculation['groups']
                     if g['group']==scope.get('group') for row in g['rows']}
             check(expected and expected==actual,'没有匹配分组或截止日快照覆盖不完整。')
+            detail=scoped_view(reader,group_node,scope)
+            result['views']=[dict(name=model[9]['nodes'][group_node]['name'],total=len(detail),rows=detail)]
+            totals={scope['group']:totals[scope['group']]}
+            count=len(detail)
             import inventory_review
             review=inventory_review.collect(reader,pin,model[9],group_node,scope,formula,totals.get(scope.get('group')))
+            tables={item['origin']['table'] for item in reader.calculation['groups'][0]['rows']}
+            for item in (review or {}).get('items',[]):
+                for ref in [item['master'],item['stock'],*(item['issues'] or []),*(item['batches'] or [])]:
+                    if ref:tables.add(ref['origin']['table'])
+            check(tables<=reader.file_sources.keys(),'不能证明快照来源。')
+            result['evidence']=[reader.file_sources[t] for t in sorted(tables)]
             if review:
                 info['inventory_review']=dict(review,files=reader.file_hashes)
         result['calculations'].append(dict(reader.calculation,metric=metric[0],metric_id=metric[15]["id"]))

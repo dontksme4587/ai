@@ -141,6 +141,7 @@ def snapshot_proof(db,x,h):
     require(len(records)==1,'缺少唯一正式回执。')
     row=records[0]
     receipt=json.loads(row['summary'])
+    require(receipt.get('work')==x.get('work') and receipt.get('access')==x.get('access'),'正式结果与目标不符。')
     require(receipt.get('kind')=='metric' and receipt.get('request_ids')==[x['id']]
             and receipt.get('snapshot')==x['snapshot'] and receipt['pin']==x['pin'],'正式快照回执不匹配。')
     import inventory_review
@@ -154,7 +155,7 @@ def snapshot_proof(db,x,h):
                 and review['model_id']==x['pin']['model_id'] and review['model_version']==x['pin']['version'],
                 '库存核查依据缺失或已变化，请重新查询。')
         inventory_review.validate_files(h,x['pin'],review['files'])
-    return dict(operation=row['operation'],trace=x['trace_id'],request=x['id'],snapshot=x['snapshot'],
+    return dict(**({'work':x['work']} if x.get('work') else {}),operation=row['operation'],trace=x['trace_id'],request=x['id'],snapshot=x['snapshot'],
                 value=x['value'],pin=x['pin'],rows=snapshot_rows(receipt,x),**({'inventory_review':review} if review else {}))
 
 def rule_list(h,db,b,ctx):
@@ -165,6 +166,8 @@ def rule_list(h,db,b,ctx):
     current=co.resolve(ctx if ctx is not None else co.context(h),rule['pin'])
     r=rule['rules'][0]
     x=co.selected(co.resources(db,'metric'),r['request_id'],r['version'])
+    co.check_work(h,db,rule,b)
+    require(x.get('work')==rule.get('work') and x.get('access')==rule.get('access'),'策略与指标归属不一致。')
     require(not current['inactive'] and x['status']=='completed' and x['pin']==rule['pin']
             and x['snapshot']==rule['snapshot'] and x['trace_id']==r['trace_id'] and x['value']==r['value']
             and x['unit']==r['unit'] and r['operator']=='>' and co.formal.number(x['value'])>co.formal.number(r['threshold'])
@@ -196,6 +199,8 @@ def proposal(h,db,b,ctx=None):
                          (model['model_id'],model['version'])).fetchone()
     require(published and dict(json.loads(published['config']),source='decision_models')==model,'决策配置已变化。')
     rule=co.selected(co.resources(db,'strategy'),b['strategyId'],b['strategyVersion'])
+    if t['body'].get('businessRequestId') or b.get('businessRequestId'):
+        require(t['body'].get('businessRequestId')==b.get('businessRequestId'),'决策与采纳目标不一致。')
     require(rule['status']=='active' and rule.get('hit') and rule.get('rules'),'策略未启用或未命中。')
     require(dict(id=rule['id'],version=rule['version']) in t['body'].get('objectRefs',[]),'决策未引用本策略版本。')
     current=co.resolve(ctx if ctx is not None else co.context(h),rule['pin'])
@@ -228,6 +233,14 @@ def check_operation(db,operation,adoption):
         WHERE json_extract(e.value,'$.operationId')=? AND a.adoption_id<>? LIMIT 1''',(operation,adoption)).fetchone()
     require(not prior,'操作号已用于其他采纳记录。','ADOPTION_CONFLICT',409)
 
+def check_adoption(h,db,b,record):
+    import coordination as co
+    rule=next((s for s in co.resources(db,'strategy') if s['id']==record['strategy_id'] and s['version']==record['strategy_version']),{})
+    require(rule or not json.loads(record['body']).get('mode')=='snapshotList','原清单策略不存在。')
+    if rule.get('snapshot'):
+        co.check_work(h,db,rule,b,current=b['action'] not in ('get','revoke'))
+        require(b['action'] in ('get','prepare','commit','revoke'),'快照仅支持人工核查清单。')
+
 def adopt(h,db,b):
     action=b.get('action');now=int(time.time())
     if 'operation_id' in b:
@@ -240,6 +253,7 @@ def adopt(h,db,b):
     if action=='get':
         row=db.execute('SELECT * FROM strategy_adoptions WHERE adoption_id=?',(b.get('adoptionId'),)).fetchone()
         require(row,'采纳记录不存在。','ADOPTION_NOT_FOUND',404)
+        check_adoption(h,db,b,row)
         saved=_row(row)
         body=saved.pop('body')
         saved['reviewEvidence']=body.get('reviewEvidence')
@@ -256,9 +270,16 @@ def adopt(h,db,b):
         require(isinstance(b.get('strategyId'),str) and isinstance(b.get('strategyVersion'),int),'缺少策略版本。')
         existing=db.execute('SELECT * FROM strategy_adoptions WHERE operation_id=?',(operation,)).fetchone()
         if existing:
+            check_adoption(h,db,b,existing)
             saved=_row(existing)
             require(saved['audit'][0].get('signature')==signature,'同一操作号的请求已改变或历史请求无法核实。','ADOPTION_CONFLICT',409)
             return saved
+        import coordination as co
+        rule=next((s for s in co.resources(db,'strategy') if s['id']==b['strategyId'] and s['version']==b['strategyVersion']),{})
+        require(not b.get('work') or rule.get('snapshot'),'库存核查目标只能用于快照清单。')
+        if rule.get('snapshot'):
+            require(b.get('mode')=='snapshotList','快照仅支持人工核查清单。')
+            co.check_work(h,db,rule,b)
         try:
             if b.get('listOnly') is True:
                 require(not any(k in b for k in ('decisionResult','permissionEvidence','writeCapability')),
@@ -279,6 +300,7 @@ def adopt(h,db,b):
             return adopt(h,db,original)
         check_operation(db,operation,adoption)
         if b.get('mode')=='snapshotList' and status=='prepared':
+            co.check_work(h,db,rule,b)
             require(not db.execute("SELECT 1 FROM strategy_adoptions WHERE strategy_id=? AND strategy_version=? AND status IN ('prepared','list_generated') AND json_extract(body,'$.mode')='snapshotList'",
                                    (b['strategyId'],b['strategyVersion'])).fetchone(),'已有待确认或已生成的清单，请刷新查看。','ADOPTION_CONFLICT',409)
         db.execute('INSERT INTO strategy_adoptions VALUES(?,?,?,?,?,?,?,?,?,?,?)',(adoption,operation,b['strategyId'],b['strategyVersion'],status,json.dumps(b,ensure_ascii=False),None,json.dumps(reasons,ensure_ascii=False),json.dumps(audit,ensure_ascii=False),now,now))
@@ -293,6 +315,7 @@ def adopt(h,db,b):
     db.execute('BEGIN IMMEDIATE')
     row=db.execute('SELECT * FROM strategy_adoptions WHERE adoption_id=?',(b.get('adoptionId'),)).fetchone()
     require(row,'采纳记录不存在。','ADOPTION_NOT_FOUND',404);r=_row(row)
+    check_adoption(h,db,b,row)
     check_operation(db,operation,r['adoption_id'])
     for entry in r['audit']:
         if entry.get('operationId')==operation:
