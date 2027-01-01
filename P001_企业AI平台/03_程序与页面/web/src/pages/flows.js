@@ -440,13 +440,22 @@ function resultScope(x){
  return {run,label:[(model?.name||'历史模型')+' v'+(x.pin?.version??'未提供'),x.dimension?x.dimension+' = '+x.group:'分组未提供',times.length?[...new Set(times)].join('、'):'时间窗口未提供'].join(' · ')}
 }
 // Keep each review inside one formal receipt. Never join results by display name.
+function showFinding(parent,item){
+ for(const [field,label] of [['facts','已确认事实'],['suspected','疑似问题'],['counter','反证与保留条件'],['insufficient','数据不足']]){
+  if(item[field]?.length){
+   el(parent,'strong',label)
+   for(const text of item[field])hint(parent,text)
+  }
+ }
+ hint(parent,'下一步 · '+item.nextStep)
+}
 function inventoryReview(p,m){
  const runs=data.runs.filter(r=>r.kind==='metric'&&r.status==='completed'&&r.pin?.model_id===m.model_id&&r.pin.version===m.version)
  const groups=[]
  for(const run of runs){
   const results=data.metrics.filter(x=>x.trace_id===run.trace_id&&x.status==='completed'&&run.request_ids?.includes(x.id))
   for(const amount of results){
-   if(amount.dimension!=='plant_id'||!amount.group||!amount.name.includes('库存金额'))continue
+   if(amount.dimension!=='plant_id'||!amount.group||(!run.inventory_review&&!amount.name.includes('库存金额')))continue
    const calc=run.calculations?.find(a=>a.metric_id?a.metric_id===amount.metric_id:a.metric===amount.name)
    const w=calc?.windows?.[amount.group_node]
    if(w?.mode!=='balance'||!w.end)continue
@@ -456,25 +465,31 @@ function inventoryReview(p,m){
  }
  if(!groups.length)return false
  const box=el(p,'div',null,'stock-review')
- const selected=groups.find(g=>g.run.trace_id===resultTrace&&(!stockGroup||g.amount.id===stockGroup))||groups.find(g=>g.run.trace_id===resultTrace)
- if(resultTrace&&!selected){
+ const matching=groups.filter(g=>g.run.trace_id===resultTrace)
+ const selected=matching.find(g=>g.amount.id===stockGroup)||(matching.length===1?matching[0]:null)
+ if(resultTrace&&!matching.length){
   hint(box,'指定记录没有可核实的分厂库存金额，未代入其他查询。')
   action(box,'浏览历史分厂结果',()=>{resultTrace=null;render()})
   return false
  }
- const current=selected||groups[0]
- const {amount,run,results,rows,cutoff}=current
  const bar=row(box)
- el(bar,'strong','工厂 '+amount.group+'　截至 '+cutoff+'　'+amount.name+' '+amount.value+' '+amount.unit)
- select(bar,groups.map(g=>[g.amount.id,g.amount.group+' · '+g.cutoff+' · '+(g.amount.checked_at||'时间未提供')+' · '+g.results.length+' 项结果']),
-  amount.id,id=>{
+ select(bar,[['','选择历史正式批次与工厂'],...groups.map(g=>[g.amount.id,g.amount.group+' · '+g.cutoff+' · '+(g.amount.checked_at||'时间未提供')+' · '+g.results.length+' 项结果 · '+g.run.trace_id])],
+  selected?.amount.id||'',id=>{
    const next=groups.find(g=>g.amount.id===id)
-   resultTrace=next.run.trace_id
+   resultTrace=next?.run.trace_id||null
    stockGroup=id
    freshSnapshot=openPolicy=''
    render()
   },'切换工厂及正式计算记录')
- hint(box,(run.trace_id===freshSnapshot?'本次查询':'历史正式结果')+' · 金额用于安排核查顺序，不能据此判定物料过量。')
+ if(!selected){
+  hint(box,matching.length?'本批含多个工厂，请指定工厂。':'未选择批次。请发起本次查询，或选择指定历史记录。')
+  return false
+ }
+ const {amount,run,results,rows,cutoff}=selected
+ const review=run.inventory_review?.request_id===amount.id&&run.inventory_review.trace_id===run.trace_id?run.inventory_review:null
+ el(box,'strong','工厂 '+amount.group+'　截至 '+cutoff+'　'+amount.name+' '+amount.value+' '+amount.unit)
+ hint(box,(run.trace_id===freshSnapshot?'本次查询':'历史正式结果')+' · '+amount.checked_at+' · 追踪号 '+run.trace_id)
+ hint(box,review?.unavailable||review?.coverage||'该批次没有物料核查回执，仅展示同次正式指标。')
  const rules=data.strategies.filter(x=>x.snapshot&&x.rules?.some(z=>z.request_id===amount.id&&z.trace_id===run.trace_id))
  const rule=rules.find(x=>x.status==='active')
  const layout=el(box,'div',null,'stock-split'),nav=el(layout,'div'),detail=el(layout,'div')
@@ -512,17 +527,15 @@ function inventoryReview(p,m){
    hint(detail,'数据不足 · 未提供未来需求及最低保有量，无法判断可削减数量。')
   }else{
    for(const v of values)hint(detail,v.label)
-   hint(detail,values.length?'待核查 · 以上为同次正式指标，尚无已确认或疑似的物料问题结论。':'数据不足 · 本次只有分组依据，不能将整厂金额分摊给该物料。')
-   hint(detail,values.some(v=>v.x.name.includes('周转'))?'先核对老批次是否可用、近期发料是否来自新批次。仍有消耗时，老批次不一定能替代当前用料。':'先核实预留用途、可用批次和未结采购的收货厂。售后备件或长交期保障也可能需要保留库存。')
-   if(values.some(v=>v.x.name.includes('最近消耗')))hint(detail,'最近消耗天数来自快照，需另核消耗明细的截止时间和口径。')
+   const finding=review?.items?.find(v=>v.material===id&&v.plant===amount.group)
+   if(finding)showFinding(detail,finding)
+   else hint(detail,'未取得同批物料判定。不能将整厂金额分摊给该物料。')
   }
-  const gaps=(run.missing||[]).filter(g=>!id||(g.fields?.[0]==='material_id'&&g.missing?.some(k=>k[0]===id)))
-  if(gaps.length)hint(detail,id?'存在未匹配的关联记录。请核对缺失的是哪类业务及其覆盖期间，不能按零处理。':'本次计算存在未匹配关系，详见证据。范围可能涉及其他工厂。')
-  evidence(detail,'正式依据 · 来源行、公式与版本',{工厂金额:amount,操作号:run.operation_id,追踪号:run.trace_id,来源:run.sources,快照行:local,分组公式:run.calculations.find(a=>a.metric_id?a.metric_id===amount.metric_id:a.metric===amount.name)?.formula,相关指标:values,未匹配:gaps})
+  evidence(detail,'正式依据 · 来源行、公式与版本',{工厂金额:amount,操作号:run.operation_id,追踪号:run.trace_id,来源:run.sources,快照行:local,分组公式:run.calculations.find(a=>a.metric_id?a.metric_id===amount.metric_id:a.metric===amount.name)?.formula,相关指标:values,未匹配:run.missing,核查:review?.items?.filter(v=>!id||v.material===id)})
   const help=el(detail,'details')
   el(help,'summary','如何区分确认、疑似和数据不足？')
   hint(help,'已确认需要完整证据和明确判据。疑似问题仍有其他合理解释。数据不足时保留未知，不建议削减数量。')
-  hint(help,'无匹配记录不等于正式结果为零。覆盖不全要补数据；日期或口径冲突要核对来源。当前未提供逐项冲突诊断。')
+  hint(help,'无匹配记录不等于正式结果为零。覆盖不全要补数据；日期或口径冲突要核对来源。收发日期提示仅针对已读取的明细。')
   const note=el(detail,'details')
   el(note,'summary','补充核查备注（仅当前页面）')
   hint(note,'用户自报 · 未验证，不参与计算或清单。切换范围、刷新或离开后清除。')
@@ -538,11 +551,13 @@ function inventoryReview(p,m){
     target.open=true;openPolicy=target.id;target.scrollIntoView({block:'start'})
    })
   }
-  if(!id&&amount.trace_id===freshSnapshot&&!rules.length)snapshotRule(detail,amount)
+  if(!id&&review?.items?.length&&amount.trace_id===freshSnapshot&&!rules.length)snapshotRule(detail,amount)
   else if(!id&&!rules.length)hint(detail,'历史结果可查看证据。生成新措施须先按上方范围重新查询。')
  }
  for(const id of [null,...materialIds]){
+  const finding=review?.items?.find(v=>v.material===id&&v.plant===amount.group)
   const btn=action(nav,id||'整厂',()=>open(id,btn))
+  if(finding)el(btn,'small',finding.suspected.length?' · 疑似问题':finding.insufficient.length?' · 数据不足':' · 已确认事实')
  }
  open(null,nav.querySelector('button'))
  return true
@@ -569,6 +584,7 @@ function snapshotQuery(p,m){
   p.querySelector('[data-review]')?.remove()
   const result=await coordination('/api/strategy/metrics',{confirmed:true,pin:pin(m),metric_ids:[s.metric_id],snapshot:{...s,group:group.value.trim()}})
   if(result.run_status!=='completed')throw Error('正式查询未完成，请核对回执。')
+  stockGroup=openPolicy=''
   resultTrace=freshSnapshot=result.trace_id
   await refresh()
  })
@@ -613,8 +629,17 @@ function snapshotList(c,x){
   if(item.adoption_id!==record.id||item.strategy_id!==x.id||item.strategy_version!==x.version||item.reviewEvidence?.proof?.request!==x.rules?.[0]?.request_id)throw Error('清单与当前正式依据不一致，请刷新核对。')
   view.replaceChildren()
   evidence(view,'查看来源行、版本和正式计算依据',item.reviewEvidence)
+  const review=item.reviewEvidence.proof.inventory_review
+  if(review){
+   hint(view,review.applicability)
+   for(const finding of review.items){
+    const detail=el(view,'details')
+    el(detail,'summary',finding.plant+' · '+finding.material+' · 核查依据与反证')
+    showFinding(detail,finding)
+   }
+  }
   if(item.status==='list_generated'){
-   hint(view,'已生成、未派发、未执行 · 选择人（自报，未认证） '+item.result.actor+' · '+new Date(item.result.at*1000).toLocaleString())
+   hint(view,'已生成、未派发、未执行 · 选择人（自报，身份未验证） '+item.result.actor+' · '+new Date(item.result.at*1000).toLocaleString())
    for(const line of item.result.items){
     const row=el(view,'div',null,'stock-item')
     el(row,'strong',Object.values(line.identity).join(' · '))
@@ -625,12 +650,13 @@ function snapshotList(c,x){
   }else if(item.status==='prepared'&&x.status==='active'){
    hint(view,'范围为本组全部 '+item.reviewEvidence.proof.rows.length+' 条快照。仅生成复核清单。')
    hint(view,'涉及范围 · '+item.reviewEvidence.proof.rows.map(r=>Object.values(r.identity).join(' / ')).join('、'))
+   hint(view,'选择人由用户自报，身份未验证。')
    const bar=row(view),actor=input(bar,'选择人（自报）'),measure=input(bar,'调整措施')
    measure.maxLength=300;measure.value=x.yes
    for(const [cmd,label] of [['commit','采纳并生成清单'],['revoke','否决']])action(bar,label,()=>save(api,{
     action:'adoption.'+cmd,adoptionId:record.id,actor:actor.value,...(cmd==='commit'?{confirmed:true,rank:1,measure:measure.value}:{})
    },cmd==='commit'?'清单已生成，未派发、未执行。':'已否决，未生成清单。'))
-  }else hint(view,item.status==='revoked'?'已否决，未生成清单。':'当前不能采纳，请核对策略状态。')
+  }else hint(view,item.status==='revoked'?'已否决，未生成清单。否决人身份未验证。':'当前不能采纳，请核对策略状态。')
  }
  hint(c,({prepared:'待确认',list_generated:'已采纳 · 已生成处置清单 · 未派发、未执行',revoked:'已否决'})[record.status]||'待核实')
  action(c,record.status==='prepared'?'查看并选择措施':'查看采纳记录',load)
@@ -659,7 +685,7 @@ function policy(){
  const currentResults=resultTrace?data.metrics.filter(x=>x.trace_id===resultTrace&&x.status==='completed'):[]
  if(resultTrace&&!currentResults.length)hint(p,'未取得本次已完成的正式结果，请核对执行记录。下方历史结果不能代表本次查询。')
  if(currentResults.length)hint(p,'当前返回 '+currentResults.length+' 项正式结果。请核对范围和来源，计算完成不代表已生成策略。')
- for(const x of currentResults)if(x.snapshot&&x.trace_id===freshSnapshot&&(!x.name.includes('库存金额')||x.dimension!=='plant_id'))snapshotRule(p,x)
+ for(const x of currentResults)if(x.snapshot&&x.trace_id===freshSnapshot&&!data.runs.some(r=>r.trace_id===x.trace_id&&r.inventory_review))snapshotRule(p,x)
  const box=el(p,'details')
  el(box,'summary','其他规则推演 · 人工设定条件')
  const name=input(box,'推演主题')

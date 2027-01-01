@@ -344,7 +344,7 @@ def infer(db,ctx,b,knowledge):
         require(not b.get('capability_call') and len(metrics)==1 and refs[0].get('operator')=='>' and b.get('confirmedLimit') is True
                 and b.get('snapshot')==metrics[0]['snapshot'] and b.get('resultTrace')==metrics[0]['trace_id'],
                 '请核对本次快照、单位并确认严格超限规则。')
-        engine_strategy.snapshot_proof(db,metrics[0])
+        proof=engine_strategy.snapshot_proof(db,metrics[0],knowledge.handler)
     elif 'snapshot' in b:
         raise ApiError(422,'INVALID_METRICS','请重新发起指定范围的正式查询。')
     for metric in ([] if snapshot else metrics):
@@ -384,6 +384,7 @@ def infer(db,ctx,b,knowledge):
         version=prior['version']+1
     return save(db,'strategy',dict(name=title(b),metric_results=[dict(request_id=x['id'],caliber_version=x['version']) for x in metrics],
         trace_id=b['trace_id'],pin=metrics[0]['pin'],rules=rules,combine=combine,yes=yes,no=no,
+        reviewDigest=formal.digest(proof) if snapshot and proof.get('inventory_review') else None,
         hit=hit,decision=yes if hit else no,snapshot=metrics[0].get('snapshot'),history=[],**strategy_evidence(db,b.get('capability_call'))),'draft',key=key,version=version)
 
 
@@ -605,7 +606,14 @@ def post(h,path,b,scheduled=False):
             if status=='completed' and pending:
                 info['request_ids']=[save(db,'metric',dict(metric,trace_id=trace,pin=info['pin']),'completed',
                     version=metric['caliber_version'])['id'] for metric in pending]
-                if 'snapshot' in info:response['request_id']=info['request_ids'][0]
+                if 'snapshot' in info:
+                    response['request_id']=info['request_ids'][0]
+                    if info.get('inventory_review'):
+                        review=info['inventory_review']
+                        review.update(request_id=response['request_id'],trace_id=trace,scope=info['snapshot'],
+                                      metric=pending[0]['name'],operation_id=op,window=info['calculations'][0]['windows'],
+                                      model_id=pin['model_id'],model_version=pin['version'],value=pending[0]['value'])
+                        response['inventory_review']=review
             db.execute('UPDATE receipts SET status=?,summary=? WHERE operation=?',(status,encode(info),op))
 
 def term_entries(h):

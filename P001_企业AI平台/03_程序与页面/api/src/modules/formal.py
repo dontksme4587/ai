@@ -52,6 +52,8 @@ class Full(sampling.Sampler):
         self.deadline=time.monotonic()+brain_config.number('query_planner','formal_timeout_seconds')
         self.versions={}
         self.origins={}
+        self.file_hashes={}
+        self.snapshot=info.get('snapshot')
         self.route={}
         self.locked={x['id']:x for r in info['pin']['bindings'] for x in r['tables']}
 
@@ -88,7 +90,11 @@ class Full(sampling.Sampler):
                 index[identity]=line['row_no']
             self.origins[tid]=(keys,index)
         if not batch:
-            raw=json.loads((self.de.data_dir/v['rows_path']).read_text(encoding='utf8'))['rows']
+            content=(self.de.data_dir/v['rows_path']).read_bytes()
+            if self.snapshot:
+                import hashlib
+                self.file_hashes[tid]=hashlib.sha256(content).hexdigest()
+            raw=json.loads(content.decode('utf8'))['rows']
             remember(raw)
             cols=canonical.unique_header(v['columns'])
             return [{i:r['cells'].get(c,'') for i,c in enumerate(cols)} for r in raw]
@@ -189,6 +195,10 @@ def execute(h,info,progress,trial=None,activity_node=None):
             actual={tuple(row['identity'][k] for k in keys) for g in reader.calculation['groups']
                     if g['group']==scope.get('group') for row in g['rows']}
             check(expected and expected==actual,'没有匹配分组或截止日快照覆盖不完整。')
+            import inventory_review
+            review=inventory_review.collect(reader,pin,model[9],group_node,scope,formula,totals.get(scope.get('group')))
+            if review:
+                info['inventory_review']=dict(review,files=reader.file_hashes)
         result['calculations'].append(dict(reader.calculation,metric=metric[0],metric_id=metric[15]["id"]))
         stamps=[e['source_time'] for e in reader.evidence if e['kind']=='sap']
         check(len(totals)<=1000,'正式指标超过 1000 个分组，请缩小范围。')

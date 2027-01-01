@@ -136,15 +136,26 @@ def snapshot_rows(receipt,x):
     require(len({(r['origin']['table'],r['origin']['row']) for r in rows})==len(rows),'快照行重复。')
     return rows
 
-def snapshot_proof(db,x):
+def snapshot_proof(db,x,h):
     records=db.execute("SELECT * FROM receipts WHERE trace=? AND status='completed'",(x['trace_id'],)).fetchall()
     require(len(records)==1,'缺少唯一正式回执。')
     row=records[0]
     receipt=json.loads(row['summary'])
     require(receipt.get('kind')=='metric' and receipt.get('request_ids')==[x['id']]
             and receipt.get('snapshot')==x['snapshot'] and receipt['pin']==x['pin'],'正式快照回执不匹配。')
+    import inventory_review
+    review=receipt.get('inventory_review')
+    if review or any(inventory_review.inventory_formula(calc['formula']) for calc in receipt['calculations']):
+        require(len(receipt['calculations'])==1 and inventory_review.inventory_formula(receipt['calculations'][0]['formula']),
+                '库存指标公式无法核实。')
+        require(review and review.get('items') and review['request_id']==x['id'] and review['trace_id']==x['trace_id']
+                and review['value']==x['value'] and x['unit']==x['snapshot']['unit'] and x['group']==x['snapshot']['group'] and review['scope']==x['snapshot']
+                and x['metric_id']==x['snapshot']['metric_id'] and x['version']==x['snapshot']['version']
+                and review['model_id']==x['pin']['model_id'] and review['model_version']==x['pin']['version'],
+                '库存核查依据缺失或已变化，请重新查询。')
+        inventory_review.validate_files(h,x['pin'],review['files'])
     return dict(operation=row['operation'],trace=x['trace_id'],request=x['id'],snapshot=x['snapshot'],
-                value=x['value'],pin=x['pin'],rows=snapshot_rows(receipt,x))
+                value=x['value'],pin=x['pin'],rows=snapshot_rows(receipt,x),**({'inventory_review':review} if review else {}))
 
 def rule_list(h,db,b,ctx):
     import coordination as co
@@ -160,7 +171,10 @@ def rule_list(h,db,b,ctx):
             and any(z['id']==x['metric_id'] and z['v']==x['version'] and z['state']=='通过' for z in current['metrics']),
             '正式依据已失效或未超过限额。')
     co.metric_guards(h.knowledge,[x],review=True)
-    return dict(method='threshold',strategyTrace=rule['trace_id'],threshold=r['threshold'],proof=snapshot_proof(db,x),
+    proof=snapshot_proof(db,x,h)
+    if rule.get('reviewDigest') or proof.get('inventory_review'):
+        require(rule.get('reviewDigest')==co.formal.digest(proof),'正式证据已变化，请重新推演。')
+    return dict(method='threshold',strategyTrace=rule['trace_id'],threshold=r['threshold'],proof=proof,
                 choices=[dict(rank=1,actions=[rule['yes']])],writeAuthorized=False)
 
 def proposal(h,db,b,ctx=None):
@@ -302,17 +316,17 @@ def adopt(h,db,b):
             items=[dict(identity=row['identity'],origin=row['origin'],measure=action_text.strip(),
                         quantity=None,unit=None,basis=proof['request']) for row in proof['rows']]
             r['status']='list_generated'
-            r['result']=dict(items=items,actor=actor.strip(),at=now,writeStatus='not_dispatched',executed=False)
+            r['result']=dict(items=items,actor=actor.strip(),identityVerified=False,at=now,writeStatus='not_dispatched',executed=False)
         else:
             r['status']='approved_pending_task'
             r['result']=dict(actions=choice['actions'],writeStatus='not_dispatched',cannotClaimSourceWrite=True)
-        r['audit'].append(dict(action='commit',operationId=operation,at=now,rank=b['rank']))
+        r['audit'].append(dict(action='commit',operationId=operation,at=now,rank=b['rank'],trace=b.get('trace_id')))
     elif action=='revoke':
         require(r['status'] in ('prepared','approved_pending_task'),'当前状态不可撤销。','ADOPTION_CONFLICT',409)
         actor=b.get('actor')
         if r['body'].get('mode')=='snapshotList':
             require(isinstance(actor,str) and 0<len(actor.strip())<=80,'请填写否决人。')
-        r['status']='revoked';r['audit'].append(dict(action='revoke',operationId=operation,at=now,actor=actor));r['result']={'writeStatus':'local_revoked','externalCancellationConfirmed':False}
+        r['status']='revoked';r['audit'].append(dict(action='revoke',operationId=operation,at=now,actor=actor,identityVerified=False,trace=b.get('trace_id')));r['result']={'writeStatus':'local_revoked','externalCancellationConfirmed':False}
     elif action=='conflict':
         require(r['status'] in ('prepared','approved_pending_task'),'当前状态不可标记冲突。','ADOPTION_CONFLICT',409)
         r['status']='conflict';r['reasons'].append(str(b.get('reason') or '检测到版本或映射冲突'));r['audit'].append(dict(action='conflict',operationId=operation,at=now));r['result']={'writeStatus':'local_conflict','externalCancellationConfirmed':False}
