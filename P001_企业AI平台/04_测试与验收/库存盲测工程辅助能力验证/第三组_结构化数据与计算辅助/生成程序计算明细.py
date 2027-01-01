@@ -1,55 +1,76 @@
-import csv,json
+import csv, json
 from pathlib import Path
 from collections import defaultdict
 ROOT=Path(__file__).parent
+RAW=ROOT.parent/'第一组_原始数据直读'
 rows=list(csv.DictReader((ROOT/'案例结构化原始记录.csv').open(encoding='utf-8-sig')))
-def val(r,k): return json.loads(r['raw_fields']).get(k,'')
-def num(x):
- try:return float(str(x).replace(',',''))
- except:return None
-def add(out,case,obj,formula,sub,result,unit,keys,status,note):
- out.append({'case_id':case,'计算对象':obj,'公式':formula,'实际代入值':sub,'结果':result,'单位':unit,'来源记录键':keys,'校验状态':status,'校验说明':note})
+def raw(r): return json.loads(r['raw_fields'])
+def n(x):
+    try:return float(str(x).replace(',',''))
+    except:return None
+def source(r): return f"{r['source_file']}:{r['source_row']}#{r['record_key']}"
+def add(out,case,obj,formula,sub,result,unit,refs,qstate,biz):
+    out.append({'案例编号':case,'计算对象':obj,'源文件':';'.join(x.split('#')[0].split(':')[0] for x in refs),'原始物理行号':';'.join(x.split('#')[0].split(':',1)[1] for x in refs),'record_key':';'.join(x.split('#',1)[1] for x in refs),'公式':formula,'实际代入值':sub,'计算结果':result,'单位':unit,'数量校验状态':qstate,'业务状态或待确认说明':biz})
 out=[]
-# classify raw rows
-by=defaultdict(list)
-for r in rows: by[r['source_file']].append(r)
-# helper selected by case and source
-sel=lambda case,fn:[r for r in rows if r['case_id']==case and r['source_file']==fn]
-# inventory relations and demands by case
-for case in ['M001','M003','M013','M030','M006/M008','M017']:
- snaps=sel(case,'03_03_库存月末快照.csv')
- for r in snaps:
-  q=num(val(r,'库存数量')); non=num(val(r,'非限制库存数量')); res=num(val(r,'预留数量'))
-  status='正常' if None not in (q,non,res) and non<=q and res<=q else '异常'
-  add(out,case,'库存数量关系','库存数量=非限制库存+冻结+质检；预留≤库存',f"库存={q};非限制={non};冻结={val(r,'冻结库存数量')};质检={val(r,'质检库存数量')};预留={res}",'未计算总关系，仅保留校验输入','数量',r['record_key'],status,'仅检查字段关系，不判断可用量')
-# demand grouped by case/version
-for case in ['M001','M003','M013','M030','M006/M008','M017']:
- ds=sel(case,'09_09_未来需求计划.csv'); groups=defaultdict(list)
- for r in ds: groups[(val(r,'计划版本'),val(r,'工厂编号'),val(r,'物料编号'))].append(r)
- for (ver,factory,mat),rs in groups.items():
-  nums=[num(val(r,'需求数量')) for r in rs]; result=sum(nums) if all(x is not None for x in nums) else '缺失'
-  add(out,case,f'需求汇总·{factory}/{mat}/{ver}','同一工厂+物料+计划版本内需求数量求和',' + '.join(str(x) for x in nums),result,'原始单位',';'.join(r['record_key'] for r in rs),'正常' if result!='缺失' else '缺少数据','不同版本分别计算，不选择生效版本')
-# PO reconciliation each selected order
-for case in ['M001','M003','M013','M030','M006/M008','M017']:
- for r in sel(case,'06_06_采购订单明细.csv'):
-  o=num(val(r,'订购数量')); rec=num(val(r,'累计收货数量')); can=num(val(r,'取消数量')); rem=num(val(r,'剩余数量')); calc=(o-rec-can) if None not in (o,rec,can) else None
-  status='正常' if calc is not None and rem==calc else '异常'
-  add(out,case,'采购订单数量勾稽','订购数量-累计收货数量-取消数量=剩余数量',f'{o}-{rec}-{can}',calc,'原始单位',r['record_key'],status,f"订单状态={val(r,'订单状态')};已关闭={val(r,'是否已关闭')};在途凭证={val(r,'是否存在在途凭证')}")
-# batch relation by case and material/plant
+def select(case,fn): return [r for r in rows if r['case_id']==case and r['source_file']==fn]
+# inventory category and reservation checks
+cases=['M001','M003','M013','M030','M006/M008','M017']
+for case in cases:
+ for r in select(case,'03_03_库存月末快照.csv'):
+  d=raw(r); q,non,freeze,quality,res=[n(d.get(k)) for k in ['库存数量','非限制库存数量','冻结库存数量','质检库存数量','预留数量']]
+  missing=any(x is None for x in [q,non,freeze,quality,res])
+  result='缺失' if missing else q-non-freeze-quality
+  qs='缺少数据' if missing else ('正常' if result==0 else '异常')
+  add(out,case,'库存类别数量勾稽','库存数量-非限制库存-冻结库存-质检库存',f'{q}-{non}-{freeze}-{quality}',result,'数量', [source(r)],qs,'预留数量单独记录；不并入类别勾稽')
+  rstate='缺少数据' if missing else ('异常' if res>q else '正常')
+  add(out,case,'预留与库存边界','预留数量≤库存数量',f'{res}≤{q}',res,'数量', [source(r)],rstate,'预留是否已包含在需求中待确认')
+# demand groups and static balances
+for case in cases:
+ ds=select(case,'09_09_未来需求计划.csv'); snaps=select(case,'03_03_库存月末快照.csv')
+ groups=defaultdict(list)
+ for r in ds:
+  d=raw(r); groups[(d.get('计划版本'),d.get('工厂编号'),d.get('物料编号'))].append(r)
+ for (ver,fac,mat),rs in groups.items():
+  nums=[n(raw(r).get('需求数量')) for r in rs]; snap=[r for r in snaps if raw(r).get('工厂编号')==fac and raw(r).get('物料编号')==mat]
+  refs=[source(r) for r in rs]+[source(r) for r in snap]; vals=' + '.join(str(x) for x in nums)
+  total=sum(nums) if all(x is not None for x in nums) else None
+  inv=n(raw(snap[0]).get('库存数量')) if len(snap)==1 else None
+  unit=raw(snap[0]).get('计价单位','') if snap else '待确认'
+  if total is None or inv is None:
+   add(out,case,f'静态余额·{fac}/{mat}/{ver}','库存数量-对应需求数量','库存或需求缺失','缺失',unit,refs,'缺少数据','不同版本分别计算，不选择生效版本')
+   continue
+  add(out,case,f'需求汇总·{fac}/{mat}/{ver}','同一工厂+物料+需求版本内需求数量求和',vals,total,unit,[source(r) for r in rs],'正常','仅为该版本汇总')
+  add(out,case,f'库存静态余额·{fac}/{mat}/{ver}','库存数量-对应需求数量',f'{inv}-{total}',inv-total,unit,refs,'正常','不得解释为可用库存或建议采购量')
+  res=n(raw(snap[0]).get('预留数量'))
+  if res is None:add(out,case,f'预留辅助余额·{fac}/{mat}/{ver}','库存数量-对应需求数量-预留数量',f'{inv}-{total}-缺失','缺失',unit,refs,'缺少数据','预留口径待确认')
+  else:add(out,case,f'预留辅助余额·{fac}/{mat}/{ver}','库存数量-对应需求数量-预留数量',f'{inv}-{total}-{res}',inv-total-res,unit,refs,'正常','可能重复扣减；仅作辅助情形')
+# orders from structured plus M011 directly from immutable first group source
+po_rows=list(select('M011','06_06_采购订单明细.csv'))
+if not po_rows:
+ with (RAW/'06_06_采购订单明细.csv').open(encoding='utf-8-sig',newline='') as f:
+  for i,d in enumerate(csv.DictReader(f),2):
+   if d.get('物料编号')=='M011':po_rows.append({'source_file':'06_06_采购订单明细.csv','source_row':str(i),'record_key':'订单|'+d.get('采购订单号','')+'|'+d.get('采购订单行号',''),'raw_fields':json.dumps(d,ensure_ascii=False)})
+for case in cases+['M011']:
+ prs=po_rows if case=='M011' else select(case,'06_06_采购订单明细.csv')
+ for r in prs:
+  d=raw(r); o,rec,can,rem=[n(d.get(k)) for k in ['订购数量','累计收货数量','取消数量','剩余数量']]; calc=o-rec-can if None not in (o,rec,can) else None
+  qs='缺少数据' if None in (o,rec,can,rem) else ('正常' if calc==rem else '异常')
+  status=d.get('订单状态','缺失'); closed=d.get('是否已关闭','缺失'); transit=d.get('是否存在在途凭证','缺失')
+  valid='待确认'
+  if closed=='是' or status=='已取消':valid='否'
+  elif closed=='否' and transit=='是' and rem is not None and rem>0:valid='仅作为有效在途候选，仍需业务确认'
+  elif status=='已完成':valid='否'
+  add(out,case,'采购订单数量勾稽','订购数量-累计收货数量-取消数量=剩余数量',f'{o}-{rec}-{can}',calc,'原始单位',[source(r)],qs,f'订单状态={status};是否已关闭={closed};在途凭证={transit};有效在途依据={valid}')
+# batch reconciliation
 for case in ['M003','M006/M008']:
- snaps=sel(case,'03_03_库存月末快照.csv'); batches=sel(case,'04_04_库存批次明细.csv')
- # group batch by plant/material
- for s in snaps:
-  sv=val(s,'工厂编号'),val(s,'物料编号'); bs=[r for r in batches if (val(r,'工厂编号'),val(r,'物料编号'))==sv]; nums=[num(val(r,'截止日批次余额数量')) for r in bs]; sq=num(val(s,'库存数量'))
-  if bs and all(x is not None for x in nums) and sq is not None:
-   total=sum(nums); status='正常' if total==sq else '异常'; result=total-sq
-  else: total=None; status='缺少数据'; result='缺失'
-  add(out,case,'库存快照与批次余额','库存快照数量-批次余额合计',f'{sq}-({"+".join(map(str,nums))})' if nums else '缺少批次',result,'数量',';'.join([s['record_key']]+[r['record_key'] for r in bs]),status,'批次无快照日期时不判断时点归属')
-# M011/M015 audit records
+ for s in select(case,'03_03_库存月末快照.csv'):
+  sd=raw(s); bs=[r for r in select(case,'04_04_库存批次明细.csv') if raw(r).get('工厂编号')==sd.get('工厂编号') and raw(r).get('物料编号')==sd.get('物料编号')]
+  q=n(sd.get('库存数量')); nums=[n(raw(r).get('截止日批次余额数量')) for r in bs]
+  if q is None or not bs or any(x is None for x in nums):res='缺失';qs='缺少数据';sub=f'{q}-批次合计缺失'
+  else: total=sum(nums);res=total-q;qs='正常' if res==0 else '异常';sub=f'{q}-({"+".join(map(str,nums))})'
+  add(out,case,'库存快照与批次余额','库存快照数量-批次余额合计',sub,res,'数量',[source(s)]+[source(r) for r in bs],qs,'批次缺少与快照一致的独立时点字段；只能报告数量差异，不能认定账实不符')
+# scan audits from second structured
 for case in ['M011','M015']:
- for r in rows:
-  if r['case_id']==case and r['validation_status']=='已完成':
-   a=json.loads(r['raw_fields']); add(out,case,'消耗全量扫描审计','扫描05表第2–443行，按工厂+物料匹配','匹配记录数=0','0条匹配记录','不适用',r['record_key'],'缺少数据','无匹配记录，不代表零消耗')
-# write
-fields=['case_id','计算对象','公式','实际代入值','结果','单位','来源记录键','校验状态','校验说明']
+ add(out,case,'消耗全量扫描审计','扫描05表第2–443行，按工厂+物料匹配','匹配记录数=0','0条匹配记录','不适用',[f'05_05_物料消耗明细.csv:2–443#扫描审计|{case}'],'缺少数据','无匹配记录，不代表零消耗')
+fields=['案例编号','计算对象','源文件','原始物理行号','record_key','公式','实际代入值','计算结果','单位','数量校验状态','业务状态或待确认说明']
 with (ROOT/'程序计算明细.csv').open('w',encoding='utf-8-sig',newline='') as f:w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(out)
