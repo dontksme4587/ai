@@ -172,7 +172,7 @@ def context(h):
                 source_id=sid,source=sources[sid]['name'],capability_ref=cap['adapter'],contract_version=1,
                 plan_id=pre.get('plan_id'),strategy=pre.get('strategy'),risk=pre.get('risk_flags',[])))
         models.append(dict(model_id=r[15]['id'],version=r[8],name=r[0],path_id=x['path_id'],
-            catalog_revision=methods['revision'],inactive=inactive,bindings=binds,errors=errors,metrics=r[15].get('bindings') or []))
+            catalog_revision=methods['revision'],inactive=inactive,bindings=binds,errors=errors,metrics=[dict(z,snapshot=cat['snapshot_options'].get(z['id'])) for z in r[15].get('bindings') or []]))
     return dict(domains=cat['domains'],full_sap=os.getenv("P001_SAP_FULL_V1_2")=="1",models=models,capabilities=capabilities,revision=methods['revision'],errors=cat['errors'])
 
 def lock(m):
@@ -338,6 +338,22 @@ def infer(db,ctx,b,knowledge):
         require(any(x['id']==rec['metric_id'] and x['v']==rec['version'] and x['state']=='通过'
                     for x in current['metrics']),'指标绑定已变化，请重新核对。','INVALID_METRICS')
         metrics.append(rec)
+    snapshot=any('snapshot' in x for x in metrics)
+    if snapshot:
+        import engine_strategy
+        require(not b.get('capability_call') and len(metrics)==1 and refs[0].get('operator')=='>' and b.get('confirmedLimit') is True
+                and b.get('snapshot')==metrics[0]['snapshot'] and b.get('resultTrace')==metrics[0]['trace_id'],
+                '请核对本次快照、单位并确认严格超限规则。')
+        engine_strategy.snapshot_proof(db,metrics[0])
+    elif 'snapshot' in b:
+        raise ApiError(422,'INVALID_METRICS','请重新发起指定范围的正式查询。')
+    for metric in ([] if snapshot else metrics):
+        record=db.execute("SELECT summary FROM receipts WHERE trace=? AND status='completed'",(metric['trace_id'],)).fetchone()
+        require(record,'缺少正式计算回执。')
+        engine_report=json.loads(record['summary'])
+        if engine_report.get('missing'):
+            import engine_strategy
+            engine_strategy.check_dependencies(engine_report,metric)
     metric_guards(knowledge,metrics,review=True)
     require(all(x['pin']==metrics[0]['pin'] and x['scope']==metrics[0]['scope'] for x in metrics),
             '所选结果的版本、来源或范围不一致。','INVALID_METRICS')
@@ -349,6 +365,7 @@ def infer(db,ctx,b,knowledge):
         require(op in ('>=','<=','>','<','='),'请选择比较方式。')
         value=formal.number(metric['value'])
         limit=formal.number(ref.get('threshold'))
+        if snapshot:require(limit>=0,'限额不能为负。')
         hit={'>=':value>=limit,'<=':value<=limit,'>':value>limit,'<':value<limit,'=':value==limit}[op]
         rules.append(dict(request_id=metric['id'],name=metric['name'],version=metric['version'],
             value=str(value),operator=op,threshold=str(limit),unit=metric['unit'],hit=hit,trace_id=metric['trace_id'],
@@ -367,7 +384,7 @@ def infer(db,ctx,b,knowledge):
         version=prior['version']+1
     return save(db,'strategy',dict(name=title(b),metric_results=[dict(request_id=x['id'],caliber_version=x['version']) for x in metrics],
         trace_id=b['trace_id'],pin=metrics[0]['pin'],rules=rules,combine=combine,yes=yes,no=no,
-        hit=hit,decision=yes if hit else no,history=[],**strategy_evidence(db,b.get('capability_call'))),'draft',key=key,version=version)
+        hit=hit,decision=yes if hit else no,snapshot=metrics[0].get('snapshot'),history=[],**strategy_evidence(db,b.get('capability_call'))),'draft',key=key,version=version)
 
 
 def advance(db,ctx,b,knowledge):
@@ -456,6 +473,9 @@ def post(h,path,b,scheduled=False):
             model=resolve(ctx,b['pin'])
             info=dict(kind='metric',pin=lock(model),preset='metric',trigger='manual',
                       metric_ids=metric_ids(model,b,'metric') or [b['metric_id']])
+            if 'snapshot' in b:
+                require(isinstance(b['snapshot'],dict) and len(info['metric_ids'])==1,'请指定单个快照指标。')
+                info['snapshot']=b['snapshot']
             formal.gate(model,info)
             result=None
         else:
@@ -545,6 +565,16 @@ def post(h,path,b,scheduled=False):
                 info['graph']=result.pop('graph_digest')
                 info['binding']=b.get('graph') is not None
             pending=result.pop('metrics',[])
+            if 'snapshot' in info:
+                import engine_strategy
+                scope=info['snapshot']
+                pending=[x for x in pending if x['group']==scope.get('group')]
+                require(len(pending)==1,'未找到唯一匹配的工厂或分组。')
+                pending[0]['count']=len(engine_strategy.snapshot_rows(info,pending[0]))
+                pending[0]['snapshot']=scope
+                # Return only the evidence for the requested group.
+                for calc in result['calculations']:
+                    calc['groups']=[g for g in calc['groups'] if g['group']==scope['group']]
             metric_guards(h.knowledge,pending)
             result['metric_summary']=pending
             progress('14',metric_count=len(pending))
@@ -553,7 +583,8 @@ def post(h,path,b,scheduled=False):
             info.update(failed_step=info['step'],error='SAMPLE_CHECK')
             progress('15')
             status='failed'
-        return dict(result,trace_id=trace,operation_id=op,run_status=status)
+        response=dict(result,trace_id=trace,operation_id=op,run_status=status)
+        return response
     except (OSError,sqlite3.Error,KeyError,ValueError,TypeError,IndexError,AttributeError,ArithmeticError) as exc:
         info.update(error='INVALID_EXECUTION',failed_step=info.get('step'))
         status='unknown' if info.get('step')=='09' else 'failed'
@@ -574,6 +605,7 @@ def post(h,path,b,scheduled=False):
             if status=='completed' and pending:
                 info['request_ids']=[save(db,'metric',dict(metric,trace_id=trace,pin=info['pin']),'completed',
                     version=metric['caliber_version'])['id'] for metric in pending]
+                if 'snapshot' in info:response['request_id']=info['request_ids'][0]
             db.execute('UPDATE receipts SET status=?,summary=? WHERE operation=?',(status,encode(info),op))
 
 def term_entries(h):
@@ -603,6 +635,12 @@ def read(h,path):
         runs=receipts(db)
         metrics=resources(db,'metric')
         strategies=resources(db,'strategy')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='strategy_adoptions'").fetchone():
+            adoptions={(s['id'],s['version']):s for s in strategies if s.get('snapshot')}
+            for row in db.execute("SELECT strategy_id,strategy_version,adoption_id,status FROM strategy_adoptions ORDER BY rowid DESC"):
+                item=adoptions.get((row[0],row[1]))
+                if item is not None and row[3]!='failed':
+                    item.setdefault('listRecord',dict(id=row[2],status=row[3]))
         if path=='/api/brain/terms':
             return dict(terms=term_links(h,db))
         if path=='/api/brain/assets':

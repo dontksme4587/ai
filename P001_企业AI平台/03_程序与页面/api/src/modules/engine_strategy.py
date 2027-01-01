@@ -95,7 +95,77 @@ def gate(h,b):
     if reasons: raise ApiError(422,'ADOPTION_GATE_FAILED','；'.join(reasons),{'checks':reasons})
     return _write_capability(h,b.get('writeCapability'))
 
+def check_dependencies(receipt, metric):
+    matches=[c for c in receipt.get('calculations',[]) if
+             c.get('metric_id',metric['metric_id'])==metric['metric_id'] and c.get('metric')==metric['name']]
+    require(len(matches)==1 and matches[0].get('windows'),'无法唯一定位指标计算依据。')
+    calc=matches[0]
+    if receipt.get('missing'):
+        parents={b['node']:b['parent'] for b in receipt['pin']['bindings']}
+        used=set()
+        for key in calc['windows']:
+            node=int(key)
+            while node is not None and node not in used:
+                require(node in parents,'缺少指标依赖路径。')
+                used.add(node)
+                node=parents[node]
+        for gap in receipt['missing']:
+            require(gap.get('rule')=='relation' and gap.get('target_node') in parents
+                    and gap['target_node'] not in used,'指标依赖关系缺失或历史依据不足，不能按零处理。')
+    return calc
+
+def snapshot_rows(receipt,x):
+    scope=receipt['snapshot']
+    calc=check_dependencies(receipt,x)
+    require(set(scope)=={'group','dimension','cutoff','unit','metric_id','version'}
+            and all(isinstance(scope[k],str) and scope[k].strip() for k in scope if k!='version')
+            and type(scope['version']) is int and scope['version']==x['caliber_version']
+            and all(scope[k]==x[k] for k in ('group','dimension','unit','metric_id')),
+            '指标版本、单位或分组不匹配。')
+    windows=calc['windows']
+    w=windows.get(str(x['group_node'])) or windows.get(x['group_node'])
+    require(len(windows)==1 and w and w['mode']=='balance' and not w.get('skipEmpty')
+            and w['start']==w['end']==scope['cutoff'],'快照过期、截止日不一致或不是单日余额。')
+    rows=[r for g in calc['groups'] if g['group']==scope['group'] and g['node']==x['group_node'] for r in g['rows']]
+    versions={(t['id'],t['version']) for b in receipt['pin']['bindings'] if b['node']==x['group_node'] for t in b['tables']}
+    require(rows and all(r['identity'].get(scope['dimension'])==scope['group']
+            and r.get('origin') and r['identity'].get(w['field'])==scope['cutoff']
+            and (r['origin']['table'],r['origin']['version']) in versions and r['origin'].get('row') for r in rows)
+            and receipt['sources'] and all(s.get('version') and s.get('complete') is not False for s in receipt['sources']),
+            '快照来源、分组或行证据不完整。')
+    require(len({(r['origin']['table'],r['origin']['row']) for r in rows})==len(rows),'快照行重复。')
+    return rows
+
+def snapshot_proof(db,x):
+    records=db.execute("SELECT * FROM receipts WHERE trace=? AND status='completed'",(x['trace_id'],)).fetchall()
+    require(len(records)==1,'缺少唯一正式回执。')
+    row=records[0]
+    receipt=json.loads(row['summary'])
+    require(receipt.get('kind')=='metric' and receipt.get('request_ids')==[x['id']]
+            and receipt.get('snapshot')==x['snapshot'] and receipt['pin']==x['pin'],'正式快照回执不匹配。')
+    return dict(operation=row['operation'],trace=x['trace_id'],request=x['id'],snapshot=x['snapshot'],
+                value=x['value'],pin=x['pin'],rows=snapshot_rows(receipt,x))
+
+def rule_list(h,db,b,ctx):
+    import coordination as co
+    rule=co.selected(co.resources(db,'strategy'),b['strategyId'],b['strategyVersion'])
+    require(rule.get('snapshot') and rule['status']=='active' and rule['hit'] and len(rule['rules'])==1
+            and not rule.get('capability_refs'),'只允许启用且超限的单项快照规则生成本地清单。')
+    current=co.resolve(ctx if ctx is not None else co.context(h),rule['pin'])
+    r=rule['rules'][0]
+    x=co.selected(co.resources(db,'metric'),r['request_id'],r['version'])
+    require(not current['inactive'] and x['status']=='completed' and x['pin']==rule['pin']
+            and x['snapshot']==rule['snapshot'] and x['trace_id']==r['trace_id'] and x['value']==r['value']
+            and x['unit']==r['unit'] and r['operator']=='>' and co.formal.number(x['value'])>co.formal.number(r['threshold'])
+            and any(z['id']==x['metric_id'] and z['v']==x['version'] and z['state']=='通过' for z in current['metrics']),
+            '正式依据已失效或未超过限额。')
+    co.metric_guards(h.knowledge,[x],review=True)
+    return dict(method='threshold',strategyTrace=rule['trace_id'],threshold=r['threshold'],proof=snapshot_proof(db,x),
+                choices=[dict(rank=1,actions=[rule['yes']])],writeAuthorized=False)
+
 def proposal(h,db,b,ctx=None):
+    if b.get('mode')=='snapshotList':
+        return rule_list(h,db,b,ctx)
     # Local review only. Model inputs remain supplied scenarios, never proof of execution.
     import coordination as co
     from engine_tasks import as_dict
@@ -128,10 +198,11 @@ def proposal(h,db,b,ctx=None):
         require(len(records)==1,'正式查询回执缺失或不唯一。')
         receipt=json.loads(records[0]['summary'])
         require(receipt.get('kind') in ('formal','metric') and receipt.get('pin')==x['pin']
-                and x['id'] in receipt.get('request_ids',[]) and not receipt.get('missing') and receipt.get('sources')
+                and x['id'] in receipt.get('request_ids',[]) and receipt.get('sources')
                 and all(s.get('version') or s.get('source_time') for s in receipt['sources'])
                 and any(c.get('metric')==x['name'] and c.get('windows') for c in receipt.get('calculations',[])),
                 '正式来源、版本、范围或时间依据不完整。')
+        check_dependencies(receipt,x)
         refs.append(x)
     require(all(x['scope']==refs[0]['scope'] for x in refs),'统计范围不一致。')
     co.metric_guards(h.knowledge,refs,review=True)
@@ -166,6 +237,8 @@ def adopt(h,db,b):
     signature=hashlib.sha256(json.dumps(b,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     if action=='prepare':
         original=b
+        if b.get('mode')=='snapshotList':
+            require(b.get('listOnly') is True and not b.get('decisionTaskId'),'快照规则仅生成清单。')
         require(isinstance(b.get('strategyId'),str) and isinstance(b.get('strategyVersion'),int),'缺少策略版本。')
         existing=db.execute('SELECT * FROM strategy_adoptions WHERE operation_id=?',(operation,)).fetchone()
         if existing:
@@ -191,6 +264,9 @@ def adopt(h,db,b):
             db.rollback()
             return adopt(h,db,original)
         check_operation(db,operation,adoption)
+        if b.get('mode')=='snapshotList' and status=='prepared':
+            require(not db.execute("SELECT 1 FROM strategy_adoptions WHERE strategy_id=? AND strategy_version=? AND status IN ('prepared','list_generated') AND json_extract(body,'$.mode')='snapshotList'",
+                                   (b['strategyId'],b['strategyVersion'])).fetchone(),'已有待确认或已生成的清单，请刷新查看。','ADOPTION_CONFLICT',409)
         db.execute('INSERT INTO strategy_adoptions VALUES(?,?,?,?,?,?,?,?,?,?,?)',(adoption,operation,b['strategyId'],b['strategyVersion'],status,json.dumps(b,ensure_ascii=False),None,json.dumps(reasons,ensure_ascii=False),json.dumps(audit,ensure_ascii=False),now,now))
         db.commit();out=_row(db.execute('SELECT * FROM strategy_adoptions WHERE adoption_id=?',(adoption,)).fetchone())
         out['checks']={'writeCapability':capability,'status':status,'writeAuthorized':False,'scope':'list_only' if b.get('listOnly') is True else 'binding_only'};return out
@@ -217,12 +293,26 @@ def adopt(h,db,b):
         require(verified==body['reviewEvidence'],'依据已变更，请重新核算。')
         choice=next((x for x in verified['choices'] if x['rank']==b['rank']),None)
         require(choice and choice.get('actions'),'没有对应候选动作。')
-        r['status']='approved_pending_task'
-        r['result']=dict(actions=choice['actions'],writeStatus='not_dispatched',cannotClaimSourceWrite=True)
+        if verified.get('method')=='threshold':
+            actor=b.get('actor')
+            action_text=b.get('measure',choice['actions'][0])
+            require(isinstance(actor,str) and 0<len(actor.strip())<=80 and isinstance(action_text,str)
+                    and 0<len(action_text.strip())<=300,'请填写选择人及处置措施。')
+            proof=verified['proof']
+            items=[dict(identity=row['identity'],origin=row['origin'],measure=action_text.strip(),
+                        quantity=None,unit=None,basis=proof['request']) for row in proof['rows']]
+            r['status']='list_generated'
+            r['result']=dict(items=items,actor=actor.strip(),at=now,writeStatus='not_dispatched',executed=False)
+        else:
+            r['status']='approved_pending_task'
+            r['result']=dict(actions=choice['actions'],writeStatus='not_dispatched',cannotClaimSourceWrite=True)
         r['audit'].append(dict(action='commit',operationId=operation,at=now,rank=b['rank']))
     elif action=='revoke':
         require(r['status'] in ('prepared','approved_pending_task'),'当前状态不可撤销。','ADOPTION_CONFLICT',409)
-        r['status']='revoked';r['audit'].append(dict(action='revoke',operationId=operation,at=now));r['result']={'writeStatus':'local_revoked','externalCancellationConfirmed':False}
+        actor=b.get('actor')
+        if r['body'].get('mode')=='snapshotList':
+            require(isinstance(actor,str) and 0<len(actor.strip())<=80,'请填写否决人。')
+        r['status']='revoked';r['audit'].append(dict(action='revoke',operationId=operation,at=now,actor=actor));r['result']={'writeStatus':'local_revoked','externalCancellationConfirmed':False}
     elif action=='conflict':
         require(r['status'] in ('prepared','approved_pending_task'),'当前状态不可标记冲突。','ADOPTION_CONFLICT',409)
         r['status']='conflict';r['reasons'].append(str(b.get('reason') or '检测到版本或映射冲突'));r['audit'].append(dict(action='conflict',operationId=operation,at=now));r['result']={'writeStatus':'local_conflict','externalCancellationConfirmed':False}

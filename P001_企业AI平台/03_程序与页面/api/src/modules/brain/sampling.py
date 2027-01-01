@@ -472,7 +472,7 @@ class Sampler:
             if optional:
                 missing=[list(k) for k in src if k not in dst]
                 if missing:
-                    self.reports[-1].update(missing=missing,advice='完整读取后无匹配记录，不代表数值为零。')
+                    self.reports[-1].update(missing=missing,target_node=b,advice='完整读取后无匹配记录，不代表数值为零。')
                     self.notes.append(label+' · '+str(len(missing))+' 组无匹配记录，保留起点。')
             else:
                 require_sample(common,label+' 未找到贯通实例。')

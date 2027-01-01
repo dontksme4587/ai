@@ -181,6 +181,16 @@ def directory(handler):
         cat['mapping_assets'].setdefault(item['mapping_version'],dict(
             attributes=item.get('fields',item.get('refs')), owners=[]))['owners'].append(
                 dict(id=item['id'],version=item['v']))
+    # Only published, single-window balances can be explicitly scoped at query time.
+    cat['snapshot_options']={}
+    for metric in state['metrics']:
+        if metric[2]!=1:continue
+        cfg=metric[15].get('cfg') or {}
+        if not isinstance(cfg,dict):continue
+        windows=[n.get('window') or {} for n in cfg.get('nodes') or [] if isinstance(n,dict) and n.get('k')=='obj']
+        if len(windows)==1 and windows[0].get('mode')=='balance' and cfg.get('dim') in (windows[0].get('keys') or []):
+            cat['snapshot_options'][metric[15]['id']]=dict(unit=metric[11],dimension=cfg['dim'],
+                cutoff=windows[0]['end'],version=metric[8],metric_id=metric[15]['id'])
     cat.update(models=models, domains=state['groups'], terms=[x[:3] for x in state['relations']],
                metrics=[dict(name=x[0],v=x[8],id=x[15]['id']) for x in state['metrics'] if x[2]==1],
                rules=[dict(rule=k,version=1,expected=v[0],advice=v[1],source='确定性规则') for k,v in RULES.items()])

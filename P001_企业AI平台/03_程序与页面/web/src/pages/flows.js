@@ -427,7 +427,7 @@ function evidencePicker(parent,want){
  })
  return select(parent,[['',want?'请选择新版成功回执':'补充依据 · 可选能力调用回执'],...options],'',()=>{},'能力回执')
 }
-let resultTrace=params.get('result')
+let resultTrace=params.get('result'),freshSnapshot=''
 function resultScope(x){
  const run=x.trace_id&&data.runs.find(r=>r.trace_id===x.trace_id&&r.request_ids?.includes(x.id))
  const model=data.models.find(m=>m.model_id===x.pin?.model_id&&m.version===x.pin.version)
@@ -435,13 +435,85 @@ function resultScope(x){
  const times=windows.filter(w=>w?.end).map(w=>w.mode==='balance'?'截至 '+w.end:[w.start,w.end].filter(Boolean).join(' 至 '))
  return {run,label:[(model?.name||'历史模型')+' v'+(x.pin?.version??'未提供'),x.dimension?x.dimension+' = '+x.group:'分组未提供',times.length?[...new Set(times)].join('、'):'时间窗口未提供'].join(' · ')}
 }
+function snapshotQuery(p,m){
+ const options=m.metrics.filter(x=>x.state==='通过'&&x.snapshot)
+ if(!options.length)return
+ const box=el(p,'details')
+ el(box,'summary','按工厂等分组查询正式快照 · 可按限额生成清单')
+ const line=row(box)
+ const field=select(line,[['','选择余额指标'],...options.map(x=>[x.id,x.name+' v'+x.v+' · '+x.snapshot.unit])],'',id=>{
+  const s=options.find(x=>x.id===id)?.snapshot
+  group.value=''
+  label.textContent=s?'分组字段 '+s.dimension+' · 固定截止日 '+s.cutoff+' · '+s.unit+'。日期不符请勿使用。':''
+ },'快照指标')
+ const group=input(line,'工厂等分组值')
+ const label=hint(box,'')
+ action(line,'确认来源和截止日并查询',async()=>{
+  const s=options.find(x=>x.id===field.value)?.snapshot
+  if(!s||!group.value.trim())throw Error('请指定已绑定指标及分组。')
+  resultTrace=''
+  p.querySelector('[data-review]')?.remove()
+  const result=await coordination('/api/strategy/metrics',{confirmed:true,pin:pin(m),metric_ids:[s.metric_id],snapshot:{...s,group:group.value.trim()}})
+  if(result.run_status!=='completed')throw Error('正式查询未完成，请核对回执。')
+  resultTrace=freshSnapshot=result.trace_id
+  await refresh()
+ })
+}
+function snapshotRule(p,x){
+ const s=x.snapshot
+ const box=card(p,x.name+' · '+s.group+' · '+x.value+' '+x.unit,'截至 '+s.cutoff+' · 模型 v'+x.pin.version+' · 指标 v'+x.version+' · 仅按严格超过限额判断，不提交 ERP。')
+ box.dataset.review='snapshot'
+ const bar=row(box)
+ const limit=input(bar,'限额（'+s.unit+'）')
+ const measure=input(bar,'超限时建议的复核措施')
+ action(bar,'确认限额与单位并推演',()=>{
+  if(!limit.value.trim()||!measure.value.trim())throw Error('请填写限额与候选措施。')
+  return save('/api/strategy/runs',{name:x.name+' · '+s.group,snapshot:s,resultTrace:x.trace_id,confirmedLimit:true,
+   metric_results:[{request_id:x.id,caliber_version:x.version,operator:'>',threshold:limit.value.trim()}],
+   combine:'all',yes:measure.value.trim(),no:'未超过限额，不生成清单'},'已生成规则推演草稿，尚未采纳。')
+ })
+}
+function snapshotList(c,x){
+ const s=x.snapshot
+ hint(c,s.group+' · '+s.cutoff+' · 人工规则推演，未使用加权模型或 AI 评分。'+(x.hit?'候选措施仅供复核，数量待补充。':'未超过限额。'))
+ const api='/api/coordination/tasks'
+ const record=x.listRecord
+ if(!record){
+  if(x.status==='active'&&x.hit)action(c,'核对清单依据',async()=>{
+   const v=await coordination(api,{action:'adoption.prepare',strategyId:x.id,strategyVersion:x.version,listOnly:true,mode:'snapshotList'})
+   if(v.status!=='prepared')throw Error(v.reasons.join('；'))
+   await refresh()
+  })
+  return
+ }
+ const view=el(c,'div')
+ const load=async()=>{
+  const item=await coordination(api,{action:'adoption.get',adoptionId:record.id})
+  view.replaceChildren()
+  evidence(view,'查看来源行、版本和正式计算依据',item.reviewEvidence)
+  if(item.status==='list_generated'){
+   hint(view,'已生成、未派发、未执行 · '+item.result.actor+' · '+new Date(item.result.at*1000).toLocaleString())
+   for(const line of item.result.items)hint(view,Object.values(line.identity).join(' · ')+' · '+line.measure+' · 数量及单位待补充')
+  }else if(item.status==='prepared'&&x.status==='active'){
+   hint(view,'范围为本组全部 '+item.reviewEvidence.proof.rows.length+' 条快照。仅生成复核清单。')
+   const bar=row(view),actor=input(bar,'选择人（自报）'),measure=input(bar,'调整措施')
+   measure.maxLength=300;measure.value=x.yes
+   for(const [cmd,label] of [['commit','采纳并生成清单'],['revoke','否决']])action(bar,label,()=>save(api,{
+    action:'adoption.'+cmd,adoptionId:record.id,actor:actor.value,...(cmd==='commit'?{confirmed:true,rank:1,measure:measure.value}:{})
+   },cmd==='commit'?'清单已生成，未派发、未执行。':'已否决，未生成清单。'))
+  }else hint(view,item.status==='revoked'?'已否决，未生成清单。':'当前不能采纳，请核对策略状态。')
+ }
+ hint(c,({prepared:'待人工选择',list_generated:'已生成、未派发、未执行',revoked:'已否决'})[record.status]||'待核实')
+ action(c,record.status==='prepared'?'查看并选择措施':'查看采纳记录',load)
+}
 function policy(){
  const p=panel('立即查询 · 正式指标')
  const previous=data.metrics.find(x=>x.trace_id===resultTrace)
  if(!modelId&&previous?.pin&&data.models.some(m=>m.model_id===previous.pin.model_id&&m.version===previous.pin.version))modelId=previous.pin.model_id
  const m=modelPanel(p)
  if(m?.metrics.length){
-  hint(p,'使用模型已绑定的数据范围。此处不能另选工厂或期间，请核对指标定义与结果分组。')
+  snapshotQuery(p,m)
+  hint(p,'以下为全范围正式计算，使用模型已绑定的范围和期间。')
   const selection=pickMetrics(p,m)
   action(p,'按同一查询计算所选指标',async()=>{
    const ids=selection()
@@ -456,6 +528,7 @@ function policy(){
  const currentResults=resultTrace?data.metrics.filter(x=>x.trace_id===resultTrace&&x.status==='completed'):[]
  if(resultTrace&&!currentResults.length)hint(p,'未取得本次已完成的正式结果，请核对执行记录。下方历史结果不能代表本次查询。')
  if(currentResults.length)hint(p,'当前返回 '+currentResults.length+' 项正式结果。请核对范围和来源，计算完成不代表已生成策略。')
+ for(const x of currentResults)if(x.snapshot&&x.trace_id===freshSnapshot)snapshotRule(p,x)
  const box=panel('发起规则推演 · 人工设定条件'),name=input(box,'推演主题')
  hint(box,'以下为规则判断，不是 AI 建议。仅生成策略草稿，采纳和派发需另行核实。')
  const latest=data.strategies.filter((s,i,list)=>list.findIndex(r=>r.id===s.id)===i)
@@ -468,8 +541,9 @@ function policy(){
  for(const x of [...currentResults,...data.metrics.filter(x=>!currentResults.includes(x))]){
   const {run,label:scope}=resultScope(x)
   const line=el(menu,'label'),check=el(line,'input')
-  check.type='checkbox';check.disabled=x.status!=='completed'||!x.scope||!x.pin
-  if(check.disabled)hint(menu,'结果未完成或缺少模型及范围依据，暂不可用于推演。')
+  check.type='checkbox';check.disabled=!!x.snapshot||x.status!=='completed'||!x.scope||!x.pin
+  if(x.snapshot)hint(menu,'指定快照须从本页发起查询后推演，历史结果仅供核对。')
+  else if(check.disabled)hint(menu,'结果未完成或缺少模型及范围依据，暂不可用于推演。')
   el(line,'span',(currentResults.includes(x)?'本次 · ':'')+x.name+' v'+x.version+' · '+x.value+' '+x.unit+' · '+scope+' · '+(x.checked_at||'未返回时间'))
   evidence(menu,run?'查看来源、范围和计算依据':'当前未取得关联回执，仅展示已返回依据',{结果:x.id,追踪号:x.trace_id,模型:x.pin,范围:x.scope,来源:run?.sources,计算:run?.calculations,缺失:run?.missing})
   if(run?.missing?.length)hint(menu,'存在未匹配数据，请展开核对后再选择。')
@@ -503,12 +577,13 @@ function policy(){
   return save('/api/strategy/runs',{capability_call:proof.value,previous:parent.value,previous_version:latest.find(x=>x.id===parent.value)?.version,name:name.value,metric_results,combine:combine.value,yes:yes.value,no:no.value},'已完成规则推演，等待人工共识。')
  },'primary')
  const list=panel('策略版本与依据')
- hint(list,'共识、审核和启用只改变策略版本。本页不派发任务。采纳、撤回和实际回执当前未提供，执行待核实。仅有清单不代表已执行，缺少可比数据时效果待评价。')
+ hint(list,'共识、审核和启用只改变策略版本。本页不派发任务。仅指定范围的快照规则支持本地清单。仅有清单不代表已执行，缺少可比数据时效果待评价。')
  const options={draft:[['agree','确认共识']],consensus:[['audit','审核通过'],['reject','退回草稿']],audited:[['finalize','人工定版']],finalized:[['publish','发布']],published:[['enable','启用']],active:[['disable','停用']]}
  for(const x of data.strategies){
   const c=card(list,x.name+' · v'+x.version+' · '+names[x.status],x.decision||'历史申请，尚无推演结果')
   if(params.get('strategy')===x.id&&params.get('version')===String(x.version))requestAnimationFrame(()=>c.scrollIntoView())
   if(x.history?.at(-1)?.action==='reject')hint(c,'已退回草稿 · '+(x.history.at(-1).note||'原因未提供'))
+  if(x.snapshot)snapshotList(c,x)
   if(!x.rules)continue
   hint(c,(x.combine==='all'?'全部满足':'任一满足')+' → '+x.yes+'，否则 → '+x.no)
   for(const z of x.rules)hint(c,z.name+' v'+z.version+' · '+z.value+' '+z.operator+' '+z.threshold+' '+z.unit+' · '+(z.hit?'命中':'未命中'))

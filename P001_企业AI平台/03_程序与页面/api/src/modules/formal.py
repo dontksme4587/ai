@@ -179,7 +179,17 @@ def execute(h,info,progress,trial=None,activity_node=None):
     result["metrics"]=[]
     for metric,formula in metrics:
         totals,count,group_node=evaluate(formula,reader,catalog)
-        result['calculations'].append(dict(reader.calculation,metric=metric[0]))
+        if info.get('snapshot'):
+            scope=info['snapshot']
+            check(isinstance(scope,dict) and group_node is not None and scope.get('dimension')==formula.get('dim'),'分组维度不一致。')
+            window=reader.calculation['windows'][group_node]
+            keys=window.get('keys',[])
+            check(window.get('mode')=='balance' and scope['dimension'] in keys,'须选择按余额身份字段分组的快照。')
+            expected={tuple(row[k] for k in keys) for row in reader.paths[group_node] if str(row[scope['dimension']])==scope.get('group')}
+            actual={tuple(row['identity'][k] for k in keys) for g in reader.calculation['groups']
+                    if g['group']==scope.get('group') for row in g['rows']}
+            check(expected and expected==actual,'没有匹配分组或截止日快照覆盖不完整。')
+        result['calculations'].append(dict(reader.calculation,metric=metric[0],metric_id=metric[15]["id"]))
         stamps=[e['source_time'] for e in reader.evidence if e['kind']=='sap']
         check(len(totals)<=1000,'正式指标超过 1000 个分组，请缩小范围。')
         for label,value in totals.items():
