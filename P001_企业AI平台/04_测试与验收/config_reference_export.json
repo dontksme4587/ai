@@ -1,0 +1,3481 @@
+{
+  "database": {
+    "path": "C:\\Users\\sjw\\AppData\\Local\\P001\\development-02\\coordination.sqlite",
+    "read_only": true,
+    "confirmation": "start.py -> LOCALAPPDATA/P001/development-02 -> coordination.sqlite"
+  },
+  "tables": {
+    "resources": 0,
+    "receipts": 0,
+    "cc_providers": 1,
+    "cc_instances": 1,
+    "cc_capabilities": 33,
+    "cc_routes": 0,
+    "cc_tests": 0,
+    "cc_audit": 33,
+    "cc_config": 89,
+    "auto_jobs": 0
+  },
+  "references": [
+    {
+      "config_id": "cc_providers",
+      "config_name": "cc_providers",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "platform",
+      "source": {
+        "table": "cc_providers",
+        "row_number": 1,
+        "key": "platform"
+      },
+      "status": "observed",
+      "record": {
+        "id": "platform",
+        "name": "企业 AI 平台",
+        "kind": "local",
+        "description": "",
+        "status": "active",
+        "version": 1,
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_instances",
+      "config_name": "cc_instances",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "platform",
+      "source": {
+        "table": "cc_instances",
+        "row_number": 1,
+        "key": "platform"
+      },
+      "status": "observed",
+      "record": {
+        "id": "platform",
+        "provider_id": "platform",
+        "name": "本机服务",
+        "environment": "local",
+        "endpoint_ref": "",
+        "status": "active",
+        "health": "unknown",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "KNOWLEDGE.PARSE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 1,
+        "key": "KNOWLEDGE.PARSE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "KNOWLEDGE.PARSE",
+        "version": 1,
+        "standard_id": "KNOWLEDGE.PARSE",
+        "name": "文档解析",
+        "description": "把用户提供的文档解析为可索引内容",
+        "category": "知识库",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "knowledge_parser.parse",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "KNOWLEDGE.OCR",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 2,
+        "key": "KNOWLEDGE.OCR"
+      },
+      "status": "observed",
+      "record": {
+        "id": "KNOWLEDGE.OCR",
+        "version": 1,
+        "standard_id": "KNOWLEDGE.OCR",
+        "name": "OCR识别",
+        "description": "识别图片或扫描文档中的文字，须验证 WinRT 和语言包",
+        "category": "知识库",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "knowledge_ocr.recognize",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "KNOWLEDGE.RETRIEVE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 3,
+        "key": "KNOWLEDGE.RETRIEVE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "KNOWLEDGE.RETRIEVE",
+        "version": 1,
+        "standard_id": "KNOWLEDGE.RETRIEVE",
+        "name": "知识检索",
+        "description": "按已发布知识和证据检索确定信息",
+        "category": "知识库",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "knowledge_support.search",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "KNOWLEDGE.EXTRACT",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 4,
+        "key": "KNOWLEDGE.EXTRACT"
+      },
+      "status": "observed",
+      "record": {
+        "id": "KNOWLEDGE.EXTRACT",
+        "version": 1,
+        "standard_id": "KNOWLEDGE.EXTRACT",
+        "name": "知识语义提取",
+        "description": "将文档内容整理为术语、关系和约束候选",
+        "category": "知识库",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "knowledge_semantic",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "QUERY.PLAN",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 5,
+        "key": "QUERY.PLAN"
+      },
+      "status": "observed",
+      "record": {
+        "id": "QUERY.PLAN",
+        "version": 1,
+        "standard_id": "QUERY.PLAN",
+        "name": "查询计划编译",
+        "description": "把模型路径编译为受约束的查询计划",
+        "category": "查询执行",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "query_planner.compile_plan",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "RULE.VALIDATE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 6,
+        "key": "RULE.VALIDATE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "RULE.VALIDATE",
+        "version": 1,
+        "standard_id": "RULE.VALIDATE",
+        "name": "规则与质量校验",
+        "description": "执行确定性口径、关系、版本和结果校验",
+        "category": "规则引擎",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "formal / semantics",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "GRAPH.QUERY",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 7,
+        "key": "GRAPH.QUERY"
+      },
+      "status": "observed",
+      "record": {
+        "id": "GRAPH.QUERY",
+        "version": 1,
+        "standard_id": "GRAPH.QUERY",
+        "name": "图路径与实例查询",
+        "description": "按已发布模型路径查询图结构和临时实例",
+        "category": "知识图谱",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "semantics / graph_instances",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "MODEL.SAMPLING",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 8,
+        "key": "MODEL.SAMPLING"
+      },
+      "status": "observed",
+      "record": {
+        "id": "MODEL.SAMPLING",
+        "version": 1,
+        "standard_id": "MODEL.SAMPLING",
+        "name": "建模实例取样",
+        "description": "按关联关系临时取样校验模型，不保存业务实例",
+        "category": "业务建模",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "sampling.run",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "STRATEGY.EVALUATE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 9,
+        "key": "STRATEGY.EVALUATE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "STRATEGY.EVALUATE",
+        "version": 1,
+        "standard_id": "STRATEGY.EVALUATE",
+        "name": "策略规则推演",
+        "description": "按正式指标结果和确定性规则生成策略草稿",
+        "category": "策略服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "coordination.infer",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "AI.GUIDED",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 10,
+        "key": "AI.GUIDED"
+      },
+      "status": "observed",
+      "record": {
+        "id": "AI.GUIDED",
+        "version": 1,
+        "standard_id": "AI.GUIDED",
+        "name": "引导式建设编排",
+        "description": "管理两层建设清单、依赖、重试和执行依据",
+        "category": "Agent 编排",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "guided.handle",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D01.SQL",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 11,
+        "key": "D01.SQL"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D01.SQL",
+        "version": 1,
+        "standard_id": "D01.SQL",
+        "name": "参数化 SQL",
+        "description": "已授权的关系数据库",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D02.VIEW",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 12,
+        "key": "D02.VIEW"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D02.VIEW",
+        "version": 1,
+        "standard_id": "D02.VIEW",
+        "name": "数据库视图",
+        "description": "固定口径和高频查询",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D02.TEMPLATE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 13,
+        "key": "D02.TEMPLATE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D02.TEMPLATE",
+        "version": 1,
+        "standard_id": "D02.TEMPLATE",
+        "name": "SQL 模板",
+        "description": "固定口径和高频查询",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D02.PROC",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 14,
+        "key": "D02.PROC"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D02.PROC",
+        "version": 1,
+        "standard_id": "D02.PROC",
+        "name": "只读存储过程",
+        "description": "固定口径和高频查询",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D03.ETL",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 15,
+        "key": "D03.ETL"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D03.ETL",
+        "version": 1,
+        "standard_id": "D03.ETL",
+        "name": "ETL 结果",
+        "description": "企业已有数仓或分析副本",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D03.ELT",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 16,
+        "key": "D03.ELT"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D03.ELT",
+        "version": 1,
+        "standard_id": "D03.ELT",
+        "name": "ELT 结果",
+        "description": "企业已有数仓或分析副本",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D04.REST",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 17,
+        "key": "D04.REST"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D04.REST",
+        "version": 1,
+        "standard_id": "D04.REST",
+        "name": "REST API",
+        "description": "业务系统授权接口",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D04.RFC",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 18,
+        "key": "D04.RFC"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D04.RFC",
+        "version": 1,
+        "standard_id": "D04.RFC",
+        "name": "SAP RFC",
+        "description": "业务系统授权接口",
+        "category": "取数方式",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "SAP 建模取样",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D04.ODP",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 19,
+        "key": "D04.ODP"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D04.ODP",
+        "version": 1,
+        "standard_id": "D04.ODP",
+        "name": "SAP ODP",
+        "description": "业务系统授权接口",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D04.CDS",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 20,
+        "key": "D04.CDS"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D04.CDS",
+        "version": 1,
+        "standard_id": "D04.CDS",
+        "name": "SAP CDS 服务",
+        "description": "业务系统授权接口",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D04.ODATA",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 21,
+        "key": "D04.ODATA"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D04.ODATA",
+        "version": 1,
+        "standard_id": "D04.ODATA",
+        "name": "OData",
+        "description": "业务系统授权接口",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D05.GRAPH",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 22,
+        "key": "D05.GRAPH"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D05.GRAPH",
+        "version": 1,
+        "standard_id": "D05.GRAPH",
+        "name": "图数据库查询",
+        "description": "关系分析或授权的虚拟图",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D05.VIRTUAL",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 23,
+        "key": "D05.VIRTUAL"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D05.VIRTUAL",
+        "version": 1,
+        "standard_id": "D05.VIRTUAL",
+        "name": "虚拟图查询",
+        "description": "关系分析或授权的虚拟图",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D07.FILE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 24,
+        "key": "D07.FILE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D07.FILE",
+        "version": 1,
+        "standard_id": "D07.FILE",
+        "name": "已接入文件快照",
+        "description": "文件和专用存储",
+        "category": "取数方式",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "文件快照取样",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D07.NOSQL",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 25,
+        "key": "D07.NOSQL"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D07.NOSQL",
+        "version": 1,
+        "standard_id": "D07.NOSQL",
+        "name": "NoSQL 查询",
+        "description": "文件和专用存储",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "D07.OBJECT",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 26,
+        "key": "D07.OBJECT"
+      },
+      "status": "observed",
+      "record": {
+        "id": "D07.OBJECT",
+        "version": 1,
+        "standard_id": "D07.OBJECT",
+        "name": "对象存储读取",
+        "description": "文件和专用存储",
+        "category": "取数方式",
+        "state": "pending",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798459223,
+        "updated": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "DATA.RESOLVE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 27,
+        "key": "DATA.RESOLVE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "DATA.RESOLVE",
+        "version": 1,
+        "standard_id": "DATA.RESOLVE",
+        "name": "数据路径复验",
+        "description": "核对业务模型、对象及能力绑定",
+        "category": "数据服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "engine_tasks.data_node",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "METRIC.EXECUTE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 28,
+        "key": "METRIC.EXECUTE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "METRIC.EXECUTE",
+        "version": 1,
+        "standard_id": "METRIC.EXECUTE",
+        "name": "正式指标执行与复核",
+        "description": "按口径执行或复核正式回执",
+        "category": "指标服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "engine_tasks.metric_node",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "DECISION.SOLVE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 29,
+        "key": "DECISION.SOLVE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "DECISION.SOLVE",
+        "version": 1,
+        "standard_id": "DECISION.SOLVE",
+        "name": "决策模型与情景推演",
+        "description": "受约束的多方案比较与分配",
+        "category": "分析与推演",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "decision_models.evaluate",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "STRATEGY.COMPOSE",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 30,
+        "key": "STRATEGY.COMPOSE"
+      },
+      "status": "observed",
+      "record": {
+        "id": "STRATEGY.COMPOSE",
+        "version": 1,
+        "standard_id": "STRATEGY.COMPOSE",
+        "name": "策略措施组合与复盘",
+        "description": "组合决策结果并核对采用范围",
+        "category": "策略服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "engine_strategy.compose",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "TIME.CALENDAR",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 31,
+        "key": "TIME.CALENDAR"
+      },
+      "status": "observed",
+      "record": {
+        "id": "TIME.CALENDAR",
+        "version": 1,
+        "standard_id": "TIME.CALENDAR",
+        "name": "工作日历与排期计算",
+        "description": "按业务时区及有效日历版本计算计划与例外",
+        "category": "平台时间服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "time_calendar.series",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "AUTOMATION.CHECK",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 32,
+        "key": "AUTOMATION.CHECK"
+      },
+      "status": "observed",
+      "record": {
+        "id": "AUTOMATION.CHECK",
+        "version": 1,
+        "standard_id": "AUTOMATION.CHECK",
+        "name": "取数方式适配核对",
+        "description": "逐项核对取数方式启用状态和执行适配器登记",
+        "category": "自动化任务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "automation.inspect_catalog",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_capabilities",
+      "config_name": "cc_capabilities",
+      "category": "runtime_record",
+      "business_module": "能力中心",
+      "reference_type": "direct",
+      "business_reference": "AI.MODEL",
+      "source": {
+        "table": "cc_capabilities",
+        "row_number": 33,
+        "key": "AI.MODEL"
+      },
+      "status": "observed",
+      "record": {
+        "id": "AI.MODEL",
+        "version": 1,
+        "standard_id": "AI.MODEL",
+        "name": "大模型调用",
+        "description": "按已确认的元数据和模型配置发起调用",
+        "category": "模型服务",
+        "state": "published",
+        "contract": "{\"contract_version\": 1}",
+        "adapter": "model_assist.invoke",
+        "external_write": 0,
+        "registration": "builtin",
+        "created": 1798526361,
+        "updated": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "30c0d04f02554013aeedf47a3182539e",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 1,
+        "key": "30c0d04f02554013aeedf47a3182539e"
+      },
+      "status": "observed",
+      "record": {
+        "id": "30c0d04f02554013aeedf47a3182539e",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "KNOWLEDGE.PARSE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "9348db52f2894336a06fa0ab93573bce",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 2,
+        "key": "9348db52f2894336a06fa0ab93573bce"
+      },
+      "status": "observed",
+      "record": {
+        "id": "9348db52f2894336a06fa0ab93573bce",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "KNOWLEDGE.OCR",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "18f32ab1f0cb46aa8c6963e8d8bd0665",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 3,
+        "key": "18f32ab1f0cb46aa8c6963e8d8bd0665"
+      },
+      "status": "observed",
+      "record": {
+        "id": "18f32ab1f0cb46aa8c6963e8d8bd0665",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "KNOWLEDGE.RETRIEVE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "6d6dfa2108a64f0eb876fd3b3dbe4c70",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 4,
+        "key": "6d6dfa2108a64f0eb876fd3b3dbe4c70"
+      },
+      "status": "observed",
+      "record": {
+        "id": "6d6dfa2108a64f0eb876fd3b3dbe4c70",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "KNOWLEDGE.EXTRACT",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "cb268642343e44d78d2c300148adefe6",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 5,
+        "key": "cb268642343e44d78d2c300148adefe6"
+      },
+      "status": "observed",
+      "record": {
+        "id": "cb268642343e44d78d2c300148adefe6",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "QUERY.PLAN",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "b7e0cfcb50f54ba1894e0dd9548b4ed9",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 6,
+        "key": "b7e0cfcb50f54ba1894e0dd9548b4ed9"
+      },
+      "status": "observed",
+      "record": {
+        "id": "b7e0cfcb50f54ba1894e0dd9548b4ed9",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "RULE.VALIDATE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "56af8aa985484706b3732218b76e5a30",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 7,
+        "key": "56af8aa985484706b3732218b76e5a30"
+      },
+      "status": "observed",
+      "record": {
+        "id": "56af8aa985484706b3732218b76e5a30",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "GRAPH.QUERY",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "62218afde3c34156a5693833f8155da4",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 8,
+        "key": "62218afde3c34156a5693833f8155da4"
+      },
+      "status": "observed",
+      "record": {
+        "id": "62218afde3c34156a5693833f8155da4",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "MODEL.SAMPLING",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "d002f5231dcc414980bf5bc66f4b18c0",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 9,
+        "key": "d002f5231dcc414980bf5bc66f4b18c0"
+      },
+      "status": "observed",
+      "record": {
+        "id": "d002f5231dcc414980bf5bc66f4b18c0",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "STRATEGY.EVALUATE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "229ad1349e8b4c0d80eadf746526965a",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 10,
+        "key": "229ad1349e8b4c0d80eadf746526965a"
+      },
+      "status": "observed",
+      "record": {
+        "id": "229ad1349e8b4c0d80eadf746526965a",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "AI.GUIDED",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "9c1d723a0a00451da9af7a3e33e3e3c7",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 11,
+        "key": "9c1d723a0a00451da9af7a3e33e3e3c7"
+      },
+      "status": "observed",
+      "record": {
+        "id": "9c1d723a0a00451da9af7a3e33e3e3c7",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D01.SQL",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "b4546b7652f94818b699fb1437299879",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 12,
+        "key": "b4546b7652f94818b699fb1437299879"
+      },
+      "status": "observed",
+      "record": {
+        "id": "b4546b7652f94818b699fb1437299879",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D02.VIEW",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "100e612012de475ba8990d6c8bb96a86",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 13,
+        "key": "100e612012de475ba8990d6c8bb96a86"
+      },
+      "status": "observed",
+      "record": {
+        "id": "100e612012de475ba8990d6c8bb96a86",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D02.TEMPLATE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "5922c57bddb24fc4a30052283aed39ff",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 14,
+        "key": "5922c57bddb24fc4a30052283aed39ff"
+      },
+      "status": "observed",
+      "record": {
+        "id": "5922c57bddb24fc4a30052283aed39ff",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D02.PROC",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "a5d0607c110b463e8a0a4f229f8c062d",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 15,
+        "key": "a5d0607c110b463e8a0a4f229f8c062d"
+      },
+      "status": "observed",
+      "record": {
+        "id": "a5d0607c110b463e8a0a4f229f8c062d",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D03.ETL",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "1295217026424dec9c67eb63c4698677",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 16,
+        "key": "1295217026424dec9c67eb63c4698677"
+      },
+      "status": "observed",
+      "record": {
+        "id": "1295217026424dec9c67eb63c4698677",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D03.ELT",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "e034373fd51a4bc0b20f5f7bef12f684",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 17,
+        "key": "e034373fd51a4bc0b20f5f7bef12f684"
+      },
+      "status": "observed",
+      "record": {
+        "id": "e034373fd51a4bc0b20f5f7bef12f684",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D04.REST",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "10421f4f85a740b496075ded0ccd7ac5",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 18,
+        "key": "10421f4f85a740b496075ded0ccd7ac5"
+      },
+      "status": "observed",
+      "record": {
+        "id": "10421f4f85a740b496075ded0ccd7ac5",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D04.RFC",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "2c53b1881bf346458fa277602c47e289",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 19,
+        "key": "2c53b1881bf346458fa277602c47e289"
+      },
+      "status": "observed",
+      "record": {
+        "id": "2c53b1881bf346458fa277602c47e289",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D04.ODP",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "994a8e0b43054238b9ea184e48afe765",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 20,
+        "key": "994a8e0b43054238b9ea184e48afe765"
+      },
+      "status": "observed",
+      "record": {
+        "id": "994a8e0b43054238b9ea184e48afe765",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D04.CDS",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "21ba938425314b36bffd3be7906cad50",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 21,
+        "key": "21ba938425314b36bffd3be7906cad50"
+      },
+      "status": "observed",
+      "record": {
+        "id": "21ba938425314b36bffd3be7906cad50",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D04.ODATA",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "c7430c74de7f45478f36865a4b774d77",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 22,
+        "key": "c7430c74de7f45478f36865a4b774d77"
+      },
+      "status": "observed",
+      "record": {
+        "id": "c7430c74de7f45478f36865a4b774d77",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D05.GRAPH",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "f52cec5a4e664389bb85cd4eb1427425",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 23,
+        "key": "f52cec5a4e664389bb85cd4eb1427425"
+      },
+      "status": "observed",
+      "record": {
+        "id": "f52cec5a4e664389bb85cd4eb1427425",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D05.VIRTUAL",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "a2fdb7e43b4a4763a307e09bbf8aee5e",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 24,
+        "key": "a2fdb7e43b4a4763a307e09bbf8aee5e"
+      },
+      "status": "observed",
+      "record": {
+        "id": "a2fdb7e43b4a4763a307e09bbf8aee5e",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D07.FILE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "8fdfd8280bb64c2b9e9303e409d87eec",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 25,
+        "key": "8fdfd8280bb64c2b9e9303e409d87eec"
+      },
+      "status": "observed",
+      "record": {
+        "id": "8fdfd8280bb64c2b9e9303e409d87eec",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D07.NOSQL",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "597972d6e8dd4274b06cce27e3645564",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 26,
+        "key": "597972d6e8dd4274b06cce27e3645564"
+      },
+      "status": "observed",
+      "record": {
+        "id": "597972d6e8dd4274b06cce27e3645564",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "D07.OBJECT",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798459223
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "74ae5831c68d4c8db7b301df9802cf5c",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 27,
+        "key": "74ae5831c68d4c8db7b301df9802cf5c"
+      },
+      "status": "observed",
+      "record": {
+        "id": "74ae5831c68d4c8db7b301df9802cf5c",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "DATA.RESOLVE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "5221299bf864485e9f10e3dc5430f5f8",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 28,
+        "key": "5221299bf864485e9f10e3dc5430f5f8"
+      },
+      "status": "observed",
+      "record": {
+        "id": "5221299bf864485e9f10e3dc5430f5f8",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "METRIC.EXECUTE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "1d472bdca3454ca3ab2e05b5a0f0cb9f",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 29,
+        "key": "1d472bdca3454ca3ab2e05b5a0f0cb9f"
+      },
+      "status": "observed",
+      "record": {
+        "id": "1d472bdca3454ca3ab2e05b5a0f0cb9f",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "DECISION.SOLVE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "7814ef0310c4417d9a5823d17db32067",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 30,
+        "key": "7814ef0310c4417d9a5823d17db32067"
+      },
+      "status": "observed",
+      "record": {
+        "id": "7814ef0310c4417d9a5823d17db32067",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "STRATEGY.COMPOSE",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "ff544e88d5ff425096dce0344b3cf641",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 31,
+        "key": "ff544e88d5ff425096dce0344b3cf641"
+      },
+      "status": "observed",
+      "record": {
+        "id": "ff544e88d5ff425096dce0344b3cf641",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "TIME.CALENDAR",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "5921e221dda24c379edb015648a5d89e",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 32,
+        "key": "5921e221dda24c379edb015648a5d89e"
+      },
+      "status": "observed",
+      "record": {
+        "id": "5921e221dda24c379edb015648a5d89e",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "AUTOMATION.CHECK",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_audit",
+      "config_name": "cc_audit",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "2e151899fb6e4832849aa19b44e3ee9b",
+      "source": {
+        "table": "cc_audit",
+        "row_number": 33,
+        "key": "2e151899fb6e4832849aa19b44e3ee9b"
+      },
+      "status": "observed",
+      "record": {
+        "id": "2e151899fb6e4832849aa19b44e3ee9b",
+        "action": "seed",
+        "entity_type": "capability",
+        "entity_id": "AI.MODEL",
+        "version": 1,
+        "reason": "平台内置能力登记",
+        "stamp": 1798526361
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "admission",
+      "source": {
+        "table": "cc_config",
+        "row_number": 1,
+        "key": "admission"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "schema",
+        "id": "admission",
+        "payload": "{\"rev\": 2}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "registry",
+      "source": {
+        "table": "cc_config",
+        "row_number": 2,
+        "key": "registry"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "schema",
+        "id": "registry",
+        "payload": "{\"digest\": \"4282b3639e2cba6b06e4c02f107bdba5516d5c4036157bc24856fc7e33818e8e\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.f78622f637094641b0897e65ec8d0938",
+      "source": {
+        "table": "cc_config",
+        "row_number": 3,
+        "key": "local.f78622f637094641b0897e65ec8d0938"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.f78622f637094641b0897e65ec8d0938",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 26, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 26, \"operation_id\": \"local.f78622f637094641b0897e65ec8d0938\", \"parent_trace\": \"2abb0ee65e2b4586863bc49fc2ed9866\", \"root_trace\": \"2abb0ee65e2b4586863bc49fc2ed9866\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540488, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"f78622f637094641b0897e65ec8d0938\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.9499785cd103448f8d376f60cceb7cd2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 4,
+        "key": "local.9499785cd103448f8d376f60cceb7cd2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.9499785cd103448f8d376f60cceb7cd2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 5, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 5, \"operation_id\": \"local.9499785cd103448f8d376f60cceb7cd2\", \"parent_trace\": \"045a5bb765e14aa8863fd80129f39975\", \"root_trace\": \"045a5bb765e14aa8863fd80129f39975\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540488, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"9499785cd103448f8d376f60cceb7cd2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.e8ba72e0595b488fbf4f2aea93689c8e",
+      "source": {
+        "table": "cc_config",
+        "row_number": 5,
+        "key": "local.e8ba72e0595b488fbf4f2aea93689c8e"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.e8ba72e0595b488fbf4f2aea93689c8e",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.e8ba72e0595b488fbf4f2aea93689c8e\", \"parent_trace\": \"c26ed68900c14a86940d80c25f858d72\", \"root_trace\": \"c26ed68900c14a86940d80c25f858d72\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540488, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"e8ba72e0595b488fbf4f2aea93689c8e\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.65d145c150244861acf54647cb8a35e7",
+      "source": {
+        "table": "cc_config",
+        "row_number": 6,
+        "key": "local.65d145c150244861acf54647cb8a35e7"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.65d145c150244861acf54647cb8a35e7",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.65d145c150244861acf54647cb8a35e7\", \"parent_trace\": \"fe5ef9a27aab447db85ef9270bfdb229\", \"root_trace\": \"fe5ef9a27aab447db85ef9270bfdb229\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540488, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"65d145c150244861acf54647cb8a35e7\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.149c369b791f4402bd5b5bc551986f51",
+      "source": {
+        "table": "cc_config",
+        "row_number": 7,
+        "key": "local.149c369b791f4402bd5b5bc551986f51"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.149c369b791f4402bd5b5bc551986f51",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 5, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 5, \"operation_id\": \"local.149c369b791f4402bd5b5bc551986f51\", \"parent_trace\": \"521e32b8de5c42b7b41625229b080b3b\", \"root_trace\": \"521e32b8de5c42b7b41625229b080b3b\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540488, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"149c369b791f4402bd5b5bc551986f51\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.af654f205a4d4610b97a18aa82512768",
+      "source": {
+        "table": "cc_config",
+        "row_number": 8,
+        "key": "local.af654f205a4d4610b97a18aa82512768"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.af654f205a4d4610b97a18aa82512768",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.af654f205a4d4610b97a18aa82512768\", \"parent_trace\": \"6d2503cd172c4b06965728be8896e297\", \"root_trace\": \"6d2503cd172c4b06965728be8896e297\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540502, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"af654f205a4d4610b97a18aa82512768\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.e805a8478f7e43bc8898a28dbb1ccde9",
+      "source": {
+        "table": "cc_config",
+        "row_number": 9,
+        "key": "local.e805a8478f7e43bc8898a28dbb1ccde9"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.e805a8478f7e43bc8898a28dbb1ccde9",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.e805a8478f7e43bc8898a28dbb1ccde9\", \"parent_trace\": \"cb2f5b2c1407455db59d6d6b0404dee7\", \"root_trace\": \"cb2f5b2c1407455db59d6d6b0404dee7\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540502, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"e805a8478f7e43bc8898a28dbb1ccde9\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.573140c4214349a5bafc885e994358d2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 10,
+        "key": "local.573140c4214349a5bafc885e994358d2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.573140c4214349a5bafc885e994358d2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.573140c4214349a5bafc885e994358d2\", \"parent_trace\": \"a217ec0547f04baf9f36c7e145f517ed\", \"root_trace\": \"a217ec0547f04baf9f36c7e145f517ed\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540502, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"573140c4214349a5bafc885e994358d2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.2c9604bbbe1b4a62a840951ee3a990a3",
+      "source": {
+        "table": "cc_config",
+        "row_number": 11,
+        "key": "local.2c9604bbbe1b4a62a840951ee3a990a3"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.2c9604bbbe1b4a62a840951ee3a990a3",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 6, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 6, \"operation_id\": \"local.2c9604bbbe1b4a62a840951ee3a990a3\", \"parent_trace\": \"ad8fce66066748b590a2df71dab28c2a\", \"root_trace\": \"ad8fce66066748b590a2df71dab28c2a\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540502, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"2c9604bbbe1b4a62a840951ee3a990a3\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.73e816722840410ca23cf678a64652eb",
+      "source": {
+        "table": "cc_config",
+        "row_number": 12,
+        "key": "local.73e816722840410ca23cf678a64652eb"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.73e816722840410ca23cf678a64652eb",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 8, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 8, \"operation_id\": \"local.73e816722840410ca23cf678a64652eb\", \"parent_trace\": \"7cb7aed5574c4ed2ac8e42aadbe72fca\", \"root_trace\": \"7cb7aed5574c4ed2ac8e42aadbe72fca\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798540502, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"73e816722840410ca23cf678a64652eb\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.20c0e5648d2c44f1991b9676e6ae46bd",
+      "source": {
+        "table": "cc_config",
+        "row_number": 13,
+        "key": "local.20c0e5648d2c44f1991b9676e6ae46bd"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.20c0e5648d2c44f1991b9676e6ae46bd",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 15, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 15, \"operation_id\": \"local.20c0e5648d2c44f1991b9676e6ae46bd\", \"parent_trace\": \"78f141a186d7457887e23f093d90303f\", \"root_trace\": \"78f141a186d7457887e23f093d90303f\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798546923, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"20c0e5648d2c44f1991b9676e6ae46bd\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.fda1497a24c94703b71edf26ccbf5760",
+      "source": {
+        "table": "cc_config",
+        "row_number": 14,
+        "key": "local.fda1497a24c94703b71edf26ccbf5760"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.fda1497a24c94703b71edf26ccbf5760",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 15, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 15, \"operation_id\": \"local.fda1497a24c94703b71edf26ccbf5760\", \"parent_trace\": \"d50e204cec414d55ba9f5aa94bd5673a\", \"root_trace\": \"d50e204cec414d55ba9f5aa94bd5673a\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798546924, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"fda1497a24c94703b71edf26ccbf5760\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.a999ca89be7f4f7587f1d365993ac542",
+      "source": {
+        "table": "cc_config",
+        "row_number": 15,
+        "key": "local.a999ca89be7f4f7587f1d365993ac542"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.a999ca89be7f4f7587f1d365993ac542",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 5, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 5, \"operation_id\": \"local.a999ca89be7f4f7587f1d365993ac542\", \"parent_trace\": \"54862395a3cc46918ab6fbf535da2804\", \"root_trace\": \"54862395a3cc46918ab6fbf535da2804\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798547368, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"a999ca89be7f4f7587f1d365993ac542\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.bc8ea3cada134c64813d9f346b4f2124",
+      "source": {
+        "table": "cc_config",
+        "row_number": 16,
+        "key": "local.bc8ea3cada134c64813d9f346b4f2124"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.bc8ea3cada134c64813d9f346b4f2124",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.bc8ea3cada134c64813d9f346b4f2124\", \"parent_trace\": \"296dfb6efa334ecd98f86e529621e32d\", \"root_trace\": \"296dfb6efa334ecd98f86e529621e32d\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798547447, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"bc8ea3cada134c64813d9f346b4f2124\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.b83967b3687745ba8299936ad14901bf",
+      "source": {
+        "table": "cc_config",
+        "row_number": 17,
+        "key": "local.b83967b3687745ba8299936ad14901bf"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.b83967b3687745ba8299936ad14901bf",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.b83967b3687745ba8299936ad14901bf\", \"parent_trace\": \"9ae2159eb25d4018bc05fabf1b8ad9b9\", \"root_trace\": \"9ae2159eb25d4018bc05fabf1b8ad9b9\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798547809, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"b83967b3687745ba8299936ad14901bf\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.762578d1a10c414dbcde271ee19b82ca",
+      "source": {
+        "table": "cc_config",
+        "row_number": 18,
+        "key": "local.762578d1a10c414dbcde271ee19b82ca"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.762578d1a10c414dbcde271ee19b82ca",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.762578d1a10c414dbcde271ee19b82ca\", \"parent_trace\": \"a92ee1d3ff96497fb8d8a9a7dfeb5422\", \"root_trace\": \"a92ee1d3ff96497fb8d8a9a7dfeb5422\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798548141, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"762578d1a10c414dbcde271ee19b82ca\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.c7d978c6e2124c3a9a188f2f2efd13ae",
+      "source": {
+        "table": "cc_config",
+        "row_number": 19,
+        "key": "local.c7d978c6e2124c3a9a188f2f2efd13ae"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.c7d978c6e2124c3a9a188f2f2efd13ae",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 5, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 5, \"operation_id\": \"local.c7d978c6e2124c3a9a188f2f2efd13ae\", \"parent_trace\": \"8f5f58eb634b48b988ee1ca54efeb685\", \"root_trace\": \"8f5f58eb634b48b988ee1ca54efeb685\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798549196, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"c7d978c6e2124c3a9a188f2f2efd13ae\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.c6ba8dfbb9924f7295f2afe108d7fbd8",
+      "source": {
+        "table": "cc_config",
+        "row_number": 20,
+        "key": "local.c6ba8dfbb9924f7295f2afe108d7fbd8"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.c6ba8dfbb9924f7295f2afe108d7fbd8",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.c6ba8dfbb9924f7295f2afe108d7fbd8\", \"parent_trace\": \"2b8957776543441abf4f07284c3981d5\", \"root_trace\": \"2b8957776543441abf4f07284c3981d5\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798549208, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"c6ba8dfbb9924f7295f2afe108d7fbd8\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.b4848facdcd84015ac9ea94778a05a42",
+      "source": {
+        "table": "cc_config",
+        "row_number": 21,
+        "key": "local.b4848facdcd84015ac9ea94778a05a42"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.b4848facdcd84015ac9ea94778a05a42",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.b4848facdcd84015ac9ea94778a05a42\", \"parent_trace\": \"ea6f0e6bb7b546439b2b66a98a91073a\", \"root_trace\": \"ea6f0e6bb7b546439b2b66a98a91073a\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798549209, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"b4848facdcd84015ac9ea94778a05a42\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.ea8d08ebbf354f19b42141797365b220",
+      "source": {
+        "table": "cc_config",
+        "row_number": 22,
+        "key": "local.ea8d08ebbf354f19b42141797365b220"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.ea8d08ebbf354f19b42141797365b220",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.ea8d08ebbf354f19b42141797365b220\", \"parent_trace\": \"01edb23b137f41c4af5f7492146f752c\", \"root_trace\": \"01edb23b137f41c4af5f7492146f752c\", \"session\": \"44de2f13ea7d4936b7b8202b4ab2e405\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798549217, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"ea8d08ebbf354f19b42141797365b220\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.56fe0707417f4abb8b65113a5bc96b8d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 23,
+        "key": "local.56fe0707417f4abb8b65113a5bc96b8d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.56fe0707417f4abb8b65113a5bc96b8d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 6, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 6, \"operation_id\": \"local.56fe0707417f4abb8b65113a5bc96b8d\", \"parent_trace\": \"ef85d506ba1d444b8c28454496dea8d2\", \"root_trace\": \"ef85d506ba1d444b8c28454496dea8d2\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798561532, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"56fe0707417f4abb8b65113a5bc96b8d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.60f099aa914641ce904c541d3b0e9e7b",
+      "source": {
+        "table": "cc_config",
+        "row_number": 24,
+        "key": "local.60f099aa914641ce904c541d3b0e9e7b"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.60f099aa914641ce904c541d3b0e9e7b",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.60f099aa914641ce904c541d3b0e9e7b\", \"parent_trace\": \"db01d40cd87040b0b1ac1fffe0c7def2\", \"root_trace\": \"db01d40cd87040b0b1ac1fffe0c7def2\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798561532, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"60f099aa914641ce904c541d3b0e9e7b\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.55317b46892e49eabe7bb06782bdc766",
+      "source": {
+        "table": "cc_config",
+        "row_number": 25,
+        "key": "local.55317b46892e49eabe7bb06782bdc766"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.55317b46892e49eabe7bb06782bdc766",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 5, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 5, \"operation_id\": \"local.55317b46892e49eabe7bb06782bdc766\", \"parent_trace\": \"95da13121e8648269a4dbdad7678fabf\", \"root_trace\": \"95da13121e8648269a4dbdad7678fabf\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798561534, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"55317b46892e49eabe7bb06782bdc766\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.1e8688e47af54d2ab3946c234135d8c9",
+      "source": {
+        "table": "cc_config",
+        "row_number": 26,
+        "key": "local.1e8688e47af54d2ab3946c234135d8c9"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.1e8688e47af54d2ab3946c234135d8c9",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.1e8688e47af54d2ab3946c234135d8c9\", \"parent_trace\": \"4f1a0890db0d40b29e94132fa65398ef\", \"root_trace\": \"4f1a0890db0d40b29e94132fa65398ef\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798561544, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"1e8688e47af54d2ab3946c234135d8c9\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.1f9e5b0e3fd94c97a4d06b619c939679",
+      "source": {
+        "table": "cc_config",
+        "row_number": 27,
+        "key": "local.1f9e5b0e3fd94c97a4d06b619c939679"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.1f9e5b0e3fd94c97a4d06b619c939679",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 6, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 6, \"operation_id\": \"local.1f9e5b0e3fd94c97a4d06b619c939679\", \"parent_trace\": \"1b1c27fb16cd4f7b95c6979e36b2a9dc\", \"root_trace\": \"1b1c27fb16cd4f7b95c6979e36b2a9dc\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798561544, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"1f9e5b0e3fd94c97a4d06b619c939679\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.422ab94ccc744cd490b07f2c22b607cd",
+      "source": {
+        "table": "cc_config",
+        "row_number": 28,
+        "key": "local.422ab94ccc744cd490b07f2c22b607cd"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.422ab94ccc744cd490b07f2c22b607cd",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.422ab94ccc744cd490b07f2c22b607cd\", \"parent_trace\": \"a07bac4643354587812f40eb82125d36\", \"root_trace\": \"a07bac4643354587812f40eb82125d36\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798561552, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"422ab94ccc744cd490b07f2c22b607cd\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.b4bcaeda52444d0dba87cf60329f6b17",
+      "source": {
+        "table": "cc_config",
+        "row_number": 29,
+        "key": "local.b4bcaeda52444d0dba87cf60329f6b17"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.b4bcaeda52444d0dba87cf60329f6b17",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.b4bcaeda52444d0dba87cf60329f6b17\", \"parent_trace\": \"31cf88a6c6ac4554b54596313dcd3074\", \"root_trace\": \"31cf88a6c6ac4554b54596313dcd3074\", \"session\": \"c60fe7197d694030a026ece43137dfeb\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798561848, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"b4bcaeda52444d0dba87cf60329f6b17\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.83287388e277422dba5077f59a08e550",
+      "source": {
+        "table": "cc_config",
+        "row_number": 30,
+        "key": "local.83287388e277422dba5077f59a08e550"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.83287388e277422dba5077f59a08e550",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.PARSE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3868, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3868, \"operation_id\": \"local.83287388e277422dba5077f59a08e550\", \"parent_trace\": \"e40b7fdbc8d34db582280b0b20fffb4a\", \"root_trace\": \"e40b7fdbc8d34db582280b0b20fffb4a\", \"session\": \"5980fa56a4f6443e842b47a9d9d70d04\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.PARSE\", \"entry\": \"knowledge_parser.parse\", \"version\": 1}, \"source\": \"POST /api/knowledge\", \"stamp\": 1798600520, \"standard_id\": \"KNOWLEDGE.PARSE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"83287388e277422dba5077f59a08e550\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.9bcce753699a408f8cac97dd0e230a2d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 31,
+        "key": "local.9bcce753699a408f8cac97dd0e230a2d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.9bcce753699a408f8cac97dd0e230a2d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 35, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 35, \"operation_id\": \"local.9bcce753699a408f8cac97dd0e230a2d\", \"parent_trace\": \"5193096afa8f48ef8e59fd7b610ab554\", \"root_trace\": \"5193096afa8f48ef8e59fd7b610ab554\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607756, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"9bcce753699a408f8cac97dd0e230a2d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.f3847660f57c43d093c347a93156fbaa",
+      "source": {
+        "table": "cc_config",
+        "row_number": 32,
+        "key": "local.f3847660f57c43d093c347a93156fbaa"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.f3847660f57c43d093c347a93156fbaa",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 7, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 7, \"operation_id\": \"local.f3847660f57c43d093c347a93156fbaa\", \"parent_trace\": \"b4c99c559dff4afd988c478e38330ca1\", \"root_trace\": \"b4c99c559dff4afd988c478e38330ca1\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607757, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"f3847660f57c43d093c347a93156fbaa\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.ce6e40b9a2fe4250bf9da8e0d4035b5f",
+      "source": {
+        "table": "cc_config",
+        "row_number": 33,
+        "key": "local.ce6e40b9a2fe4250bf9da8e0d4035b5f"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.ce6e40b9a2fe4250bf9da8e0d4035b5f",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 8, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 8, \"operation_id\": \"local.ce6e40b9a2fe4250bf9da8e0d4035b5f\", \"parent_trace\": \"506814d4b7394e3a88a92cc3eba06d34\", \"root_trace\": \"506814d4b7394e3a88a92cc3eba06d34\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798607775, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"ce6e40b9a2fe4250bf9da8e0d4035b5f\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.e3503843eeb54396bfb7d0af5118efae",
+      "source": {
+        "table": "cc_config",
+        "row_number": 34,
+        "key": "local.e3503843eeb54396bfb7d0af5118efae"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.e3503843eeb54396bfb7d0af5118efae",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.e3503843eeb54396bfb7d0af5118efae\", \"parent_trace\": \"6b7f1a8876254e6eb8354d23d476b80a\", \"root_trace\": \"6b7f1a8876254e6eb8354d23d476b80a\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798607776, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"e3503843eeb54396bfb7d0af5118efae\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.2a941aa01a3e499898674ccf229524cc",
+      "source": {
+        "table": "cc_config",
+        "row_number": 35,
+        "key": "local.2a941aa01a3e499898674ccf229524cc"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.2a941aa01a3e499898674ccf229524cc",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.2a941aa01a3e499898674ccf229524cc\", \"parent_trace\": \"f78b269effda49fdb71fa56cefdf453a\", \"root_trace\": \"f78b269effda49fdb71fa56cefdf453a\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/graph\", \"stamp\": 1798607778, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"2a941aa01a3e499898674ccf229524cc\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.46468254b38b4b24a5280a144a677a6d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 36,
+        "key": "local.46468254b38b4b24a5280a144a677a6d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.46468254b38b4b24a5280a144a677a6d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 59, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 59, \"operation_id\": \"local.46468254b38b4b24a5280a144a677a6d\", \"parent_trace\": \"16ce72b73a724f029640477347037335\", \"root_trace\": \"16ce72b73a724f029640477347037335\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607783, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"46468254b38b4b24a5280a144a677a6d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.171cf1d72af34e5da194403c9e002337",
+      "source": {
+        "table": "cc_config",
+        "row_number": 37,
+        "key": "local.171cf1d72af34e5da194403c9e002337"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.171cf1d72af34e5da194403c9e002337",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 34, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 34, \"operation_id\": \"local.171cf1d72af34e5da194403c9e002337\", \"parent_trace\": \"8165d4131d364b469eda6f15f1bfcea8\", \"root_trace\": \"8165d4131d364b469eda6f15f1bfcea8\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607807, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"171cf1d72af34e5da194403c9e002337\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.8ffd72f3405f4b3d97fd899fd80b7247",
+      "source": {
+        "table": "cc_config",
+        "row_number": 38,
+        "key": "local.8ffd72f3405f4b3d97fd899fd80b7247"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.8ffd72f3405f4b3d97fd899fd80b7247",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 40, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 40, \"operation_id\": \"local.8ffd72f3405f4b3d97fd899fd80b7247\", \"parent_trace\": \"8688d74f4501432b91d05738559ddbfd\", \"root_trace\": \"8688d74f4501432b91d05738559ddbfd\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607810, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"8ffd72f3405f4b3d97fd899fd80b7247\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.19df2f0a2db14fe6bcc0392581978ad5",
+      "source": {
+        "table": "cc_config",
+        "row_number": 39,
+        "key": "local.19df2f0a2db14fe6bcc0392581978ad5"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.19df2f0a2db14fe6bcc0392581978ad5",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.MODEL\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 38659, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 38659, \"operation_id\": \"local.19df2f0a2db14fe6bcc0392581978ad5\", \"parent_trace\": \"5ec72638b9754fdea9770b9fff2cf52b\", \"root_trace\": \"5ec72638b9754fdea9770b9fff2cf52b\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.MODEL\", \"entry\": \"model_assist.invoke\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798607810, \"standard_id\": \"AI.MODEL\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"19df2f0a2db14fe6bcc0392581978ad5\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.bb23b833f7ad4ae1a57a1c607f97b7f3",
+      "source": {
+        "table": "cc_config",
+        "row_number": 40,
+        "key": "local.bb23b833f7ad4ae1a57a1c607f97b7f3"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.bb23b833f7ad4ae1a57a1c607f97b7f3",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 55, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 55, \"operation_id\": \"local.bb23b833f7ad4ae1a57a1c607f97b7f3\", \"parent_trace\": \"6dd4ff5f2fbf4d6f8737d5716866c1c4\", \"root_trace\": \"6dd4ff5f2fbf4d6f8737d5716866c1c4\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798608427, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"bb23b833f7ad4ae1a57a1c607f97b7f3\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.3c454507a12d4689836c9b44065dfb90",
+      "source": {
+        "table": "cc_config",
+        "row_number": 41,
+        "key": "local.3c454507a12d4689836c9b44065dfb90"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.3c454507a12d4689836c9b44065dfb90",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 59, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 59, \"operation_id\": \"local.3c454507a12d4689836c9b44065dfb90\", \"parent_trace\": \"d51773931ed84f6ea41dba581149d089\", \"root_trace\": \"d51773931ed84f6ea41dba581149d089\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798608964, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"3c454507a12d4689836c9b44065dfb90\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.655dc359aa3e427ab1e529593963186b",
+      "source": {
+        "table": "cc_config",
+        "row_number": 42,
+        "key": "local.655dc359aa3e427ab1e529593963186b"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.655dc359aa3e427ab1e529593963186b",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 37, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 37, \"operation_id\": \"local.655dc359aa3e427ab1e529593963186b\", \"parent_trace\": \"470ee8c5b05f4958a7c6c4fc19fb1463\", \"root_trace\": \"470ee8c5b05f4958a7c6c4fc19fb1463\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798608976, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"655dc359aa3e427ab1e529593963186b\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.0829dc8c891a47a082318160cef30197",
+      "source": {
+        "table": "cc_config",
+        "row_number": 43,
+        "key": "local.0829dc8c891a47a082318160cef30197"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.0829dc8c891a47a082318160cef30197",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 42, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 42, \"operation_id\": \"local.0829dc8c891a47a082318160cef30197\", \"parent_trace\": \"c3a09f63939748c1b4764cc90ad84bbe\", \"root_trace\": \"c3a09f63939748c1b4764cc90ad84bbe\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609018, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"0829dc8c891a47a082318160cef30197\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.524cb31fb08e4787a97dd7365aa2f15a",
+      "source": {
+        "table": "cc_config",
+        "row_number": 44,
+        "key": "local.524cb31fb08e4787a97dd7365aa2f15a"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.524cb31fb08e4787a97dd7365aa2f15a",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.MODEL\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 23609, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 23609, \"operation_id\": \"local.524cb31fb08e4787a97dd7365aa2f15a\", \"parent_trace\": \"496eb4207933471fa24a9237a483fc8d\", \"root_trace\": \"496eb4207933471fa24a9237a483fc8d\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.MODEL\", \"entry\": \"model_assist.invoke\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609018, \"standard_id\": \"AI.MODEL\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"524cb31fb08e4787a97dd7365aa2f15a\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.4b40679559a04432aa9bcba27e64568d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 45,
+        "key": "local.4b40679559a04432aa9bcba27e64568d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.4b40679559a04432aa9bcba27e64568d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 38, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 38, \"operation_id\": \"local.4b40679559a04432aa9bcba27e64568d\", \"parent_trace\": \"365c92c629334f6499781ed990ae702c\", \"root_trace\": \"365c92c629334f6499781ed990ae702c\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609092, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"4b40679559a04432aa9bcba27e64568d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.b60eb84d114b4299a7fb5e45e3636edd",
+      "source": {
+        "table": "cc_config",
+        "row_number": 46,
+        "key": "local.b60eb84d114b4299a7fb5e45e3636edd"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.b60eb84d114b4299a7fb5e45e3636edd",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 33, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 33, \"operation_id\": \"local.b60eb84d114b4299a7fb5e45e3636edd\", \"parent_trace\": \"3d610adfd37041e38dd8d4be67433c2a\", \"root_trace\": \"3d610adfd37041e38dd8d4be67433c2a\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609520, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"b60eb84d114b4299a7fb5e45e3636edd\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.155a5408902c4700ab075a026c163309",
+      "source": {
+        "table": "cc_config",
+        "row_number": 47,
+        "key": "local.155a5408902c4700ab075a026c163309"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.155a5408902c4700ab075a026c163309",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 43, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 43, \"operation_id\": \"local.155a5408902c4700ab075a026c163309\", \"parent_trace\": \"a678dc75a7654a2d8776f370e48783bc\", \"root_trace\": \"a678dc75a7654a2d8776f370e48783bc\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609678, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"155a5408902c4700ab075a026c163309\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.47cf2f314d5943ceb978f9a84a6e135c",
+      "source": {
+        "table": "cc_config",
+        "row_number": 48,
+        "key": "local.47cf2f314d5943ceb978f9a84a6e135c"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.47cf2f314d5943ceb978f9a84a6e135c",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 20, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 20, \"operation_id\": \"local.47cf2f314d5943ceb978f9a84a6e135c\", \"parent_trace\": \"44459005e0bd41a98a33af62c6717b75\", \"root_trace\": \"44459005e0bd41a98a33af62c6717b75\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798609680, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"47cf2f314d5943ceb978f9a84a6e135c\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.2a4134dd1eb54d00aebfe28c25127014",
+      "source": {
+        "table": "cc_config",
+        "row_number": 49,
+        "key": "local.2a4134dd1eb54d00aebfe28c25127014"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.2a4134dd1eb54d00aebfe28c25127014",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 74, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 74, \"operation_id\": \"local.2a4134dd1eb54d00aebfe28c25127014\", \"parent_trace\": \"4f3d370be4884c40aa56cf4b2a42cca1\", \"root_trace\": \"4f3d370be4884c40aa56cf4b2a42cca1\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798610621, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"2a4134dd1eb54d00aebfe28c25127014\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.e2793821717941de807fa31b1bb393fa",
+      "source": {
+        "table": "cc_config",
+        "row_number": 50,
+        "key": "local.e2793821717941de807fa31b1bb393fa"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.e2793821717941de807fa31b1bb393fa",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 42, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 42, \"operation_id\": \"local.e2793821717941de807fa31b1bb393fa\", \"parent_trace\": \"177d9bead523421a8963df3889712ebf\", \"root_trace\": \"177d9bead523421a8963df3889712ebf\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798610635, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"e2793821717941de807fa31b1bb393fa\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.d55753462e534375b8dd9839119c3a5a",
+      "source": {
+        "table": "cc_config",
+        "row_number": 51,
+        "key": "local.d55753462e534375b8dd9839119c3a5a"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.d55753462e534375b8dd9839119c3a5a",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 62, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 62, \"operation_id\": \"local.d55753462e534375b8dd9839119c3a5a\", \"parent_trace\": \"954e318d777a429394b3e7da3ff4a801\", \"root_trace\": \"954e318d777a429394b3e7da3ff4a801\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798611079, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"d55753462e534375b8dd9839119c3a5a\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.3c83326952f5476faf22fc55afdd0aa3",
+      "source": {
+        "table": "cc_config",
+        "row_number": 52,
+        "key": "local.3c83326952f5476faf22fc55afdd0aa3"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.3c83326952f5476faf22fc55afdd0aa3",
+        "payload": "{\"attempts\": [{\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 29, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 29, \"operation_id\": \"local.3c83326952f5476faf22fc55afdd0aa3\", \"parent_trace\": \"198b28a8d4f2444d98656c780c8c847c\", \"root_trace\": \"198b28a8d4f2444d98656c780c8c847c\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"KNOWLEDGE.RETRIEVE\", \"entry\": \"knowledge_support.search\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798611147, \"standard_id\": \"KNOWLEDGE.RETRIEVE\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"3c83326952f5476faf22fc55afdd0aa3\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.85bc7452c1ff44b8a473343c16447916",
+      "source": {
+        "table": "cc_config",
+        "row_number": 53,
+        "key": "local.85bc7452c1ff44b8a473343c16447916"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.85bc7452c1ff44b8a473343c16447916",
+        "payload": "{\"attempts\": [{\"capability_id\": \"AI.GUIDED\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 48, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 48, \"operation_id\": \"local.85bc7452c1ff44b8a473343c16447916\", \"parent_trace\": \"91ad8b9945384b8aac59bf9eddf2bf38\", \"root_trace\": \"91ad8b9945384b8aac59bf9eddf2bf38\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"AI.GUIDED\", \"entry\": \"guided.handle\", \"version\": 1}, \"source\": \"POST /api/brain\", \"stamp\": 1798611673, \"standard_id\": \"AI.GUIDED\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"85bc7452c1ff44b8a473343c16447916\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.a5a496cfac904a5c82997915e0d2aa20",
+      "source": {
+        "table": "cc_config",
+        "row_number": 54,
+        "key": "local.a5a496cfac904a5c82997915e0d2aa20"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.a5a496cfac904a5c82997915e0d2aa20",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.a5a496cfac904a5c82997915e0d2aa20\", \"parent_trace\": \"4b41f28934144e048dad07c22a011732\", \"root_trace\": \"4b41f28934144e048dad07c22a011732\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798640301, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"a5a496cfac904a5c82997915e0d2aa20\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.db5d46b3a24948069195fd1569cae66d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 55,
+        "key": "local.db5d46b3a24948069195fd1569cae66d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.db5d46b3a24948069195fd1569cae66d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.db5d46b3a24948069195fd1569cae66d\", \"parent_trace\": \"98936b513aba44779b0a1a619307ade4\", \"root_trace\": \"98936b513aba44779b0a1a619307ade4\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798640315, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"db5d46b3a24948069195fd1569cae66d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.8b79d24efc6b471fa77571edd00a9797",
+      "source": {
+        "table": "cc_config",
+        "row_number": 56,
+        "key": "local.8b79d24efc6b471fa77571edd00a9797"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.8b79d24efc6b471fa77571edd00a9797",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.8b79d24efc6b471fa77571edd00a9797\", \"parent_trace\": \"a8359c893ac44a2d9f9553b45e73726d\", \"root_trace\": \"a8359c893ac44a2d9f9553b45e73726d\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798640338, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"8b79d24efc6b471fa77571edd00a9797\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.4134976e3a4249f0bccf835e39bd9494",
+      "source": {
+        "table": "cc_config",
+        "row_number": 57,
+        "key": "local.4134976e3a4249f0bccf835e39bd9494"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.4134976e3a4249f0bccf835e39bd9494",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.4134976e3a4249f0bccf835e39bd9494\", \"parent_trace\": \"02f41f1e89084801a1fcb24455efe26f\", \"root_trace\": \"02f41f1e89084801a1fcb24455efe26f\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798640342, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"4134976e3a4249f0bccf835e39bd9494\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.c0f81cd2fbde4b41a8cc550f3cd28cfd",
+      "source": {
+        "table": "cc_config",
+        "row_number": 58,
+        "key": "local.c0f81cd2fbde4b41a8cc550f3cd28cfd"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.c0f81cd2fbde4b41a8cc550f3cd28cfd",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.c0f81cd2fbde4b41a8cc550f3cd28cfd\", \"parent_trace\": \"08f56a95b8ed4893bc67c34e7920ea08\", \"root_trace\": \"08f56a95b8ed4893bc67c34e7920ea08\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798640355, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"c0f81cd2fbde4b41a8cc550f3cd28cfd\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.b5adfb5eff284534a7114872b06a1a8e",
+      "source": {
+        "table": "cc_config",
+        "row_number": 59,
+        "key": "local.b5adfb5eff284534a7114872b06a1a8e"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.b5adfb5eff284534a7114872b06a1a8e",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.b5adfb5eff284534a7114872b06a1a8e\", \"parent_trace\": \"5af40bf1979e482d83c0d7e62acde2d1\", \"root_trace\": \"5af40bf1979e482d83c0d7e62acde2d1\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798641294, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"b5adfb5eff284534a7114872b06a1a8e\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.acc8b5353ce04fed806d153895bf9219",
+      "source": {
+        "table": "cc_config",
+        "row_number": 60,
+        "key": "local.acc8b5353ce04fed806d153895bf9219"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.acc8b5353ce04fed806d153895bf9219",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.acc8b5353ce04fed806d153895bf9219\", \"parent_trace\": \"8f76f413c2504f979666030231a7b756\", \"root_trace\": \"8f76f413c2504f979666030231a7b756\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798641449, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"acc8b5353ce04fed806d153895bf9219\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.20613ebcd97441ea86cd08d04a58957a",
+      "source": {
+        "table": "cc_config",
+        "row_number": 61,
+        "key": "local.20613ebcd97441ea86cd08d04a58957a"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.20613ebcd97441ea86cd08d04a58957a",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.20613ebcd97441ea86cd08d04a58957a\", \"parent_trace\": \"4706bd8afcb14d568cdcea7604711e31\", \"root_trace\": \"4706bd8afcb14d568cdcea7604711e31\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798642441, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"20613ebcd97441ea86cd08d04a58957a\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.d0a078f5075348cf84395b2595f2f7ae",
+      "source": {
+        "table": "cc_config",
+        "row_number": 62,
+        "key": "local.d0a078f5075348cf84395b2595f2f7ae"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.d0a078f5075348cf84395b2595f2f7ae",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.d0a078f5075348cf84395b2595f2f7ae\", \"parent_trace\": \"bd6997dcc69e47a3a8b964b635395e22\", \"root_trace\": \"bd6997dcc69e47a3a8b964b635395e22\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643482, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"d0a078f5075348cf84395b2595f2f7ae\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.4884236a732a41e0947d107106c7e124",
+      "source": {
+        "table": "cc_config",
+        "row_number": 63,
+        "key": "local.4884236a732a41e0947d107106c7e124"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.4884236a732a41e0947d107106c7e124",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.4884236a732a41e0947d107106c7e124\", \"parent_trace\": \"e1e3d848f26b4a52a336d00b382b4f7e\", \"root_trace\": \"e1e3d848f26b4a52a336d00b382b4f7e\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643497, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"4884236a732a41e0947d107106c7e124\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.041408ae8e07409198ad70ab5571adf7",
+      "source": {
+        "table": "cc_config",
+        "row_number": 64,
+        "key": "local.041408ae8e07409198ad70ab5571adf7"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.041408ae8e07409198ad70ab5571adf7",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.041408ae8e07409198ad70ab5571adf7\", \"parent_trace\": \"a600add562d34dfb9836e7e05cd942b6\", \"root_trace\": \"a600add562d34dfb9836e7e05cd942b6\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643499, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"041408ae8e07409198ad70ab5571adf7\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.8af540b64ece4452a79b2dba4e0097e2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 65,
+        "key": "local.8af540b64ece4452a79b2dba4e0097e2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.8af540b64ece4452a79b2dba4e0097e2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.8af540b64ece4452a79b2dba4e0097e2\", \"parent_trace\": \"b2c007b78603421eb35d5570796d8708\", \"root_trace\": \"b2c007b78603421eb35d5570796d8708\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643511, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"8af540b64ece4452a79b2dba4e0097e2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.bc17b7867d6441238db5adc1871ae907",
+      "source": {
+        "table": "cc_config",
+        "row_number": 66,
+        "key": "local.bc17b7867d6441238db5adc1871ae907"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.bc17b7867d6441238db5adc1871ae907",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.bc17b7867d6441238db5adc1871ae907\", \"parent_trace\": \"973214fcfdf745058c7eb03544103bd9\", \"root_trace\": \"973214fcfdf745058c7eb03544103bd9\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643528, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"bc17b7867d6441238db5adc1871ae907\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.8c9e61284e584527af79b9f9c3154b9e",
+      "source": {
+        "table": "cc_config",
+        "row_number": 67,
+        "key": "local.8c9e61284e584527af79b9f9c3154b9e"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.8c9e61284e584527af79b9f9c3154b9e",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.8c9e61284e584527af79b9f9c3154b9e\", \"parent_trace\": \"29e6bea74231431a9e257bbc3e6cc86f\", \"root_trace\": \"29e6bea74231431a9e257bbc3e6cc86f\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643529, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"8c9e61284e584527af79b9f9c3154b9e\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.4616f1d7ba6c45abb81754e92cc87688",
+      "source": {
+        "table": "cc_config",
+        "row_number": 68,
+        "key": "local.4616f1d7ba6c45abb81754e92cc87688"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.4616f1d7ba6c45abb81754e92cc87688",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.4616f1d7ba6c45abb81754e92cc87688\", \"parent_trace\": \"e70eb81cf4cd49688d81342bd5854f4e\", \"root_trace\": \"e70eb81cf4cd49688d81342bd5854f4e\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643542, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"4616f1d7ba6c45abb81754e92cc87688\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.9844995157ef4580bf1c7a2b537301d3",
+      "source": {
+        "table": "cc_config",
+        "row_number": 69,
+        "key": "local.9844995157ef4580bf1c7a2b537301d3"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.9844995157ef4580bf1c7a2b537301d3",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.9844995157ef4580bf1c7a2b537301d3\", \"parent_trace\": \"461c1925449442a68aa08ce70384ed5e\", \"root_trace\": \"461c1925449442a68aa08ce70384ed5e\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643554, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"9844995157ef4580bf1c7a2b537301d3\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.086069250a8f4c39b0a442f276ebf997",
+      "source": {
+        "table": "cc_config",
+        "row_number": 70,
+        "key": "local.086069250a8f4c39b0a442f276ebf997"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.086069250a8f4c39b0a442f276ebf997",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.086069250a8f4c39b0a442f276ebf997\", \"parent_trace\": \"1e406e138c9d41958b5dee11a2269c07\", \"root_trace\": \"1e406e138c9d41958b5dee11a2269c07\", \"session\": \"23ac0ee45c4041829d9f91e092d428b2\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798643571, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"086069250a8f4c39b0a442f276ebf997\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.e92ff352620d44ceaecef0a12057ec94",
+      "source": {
+        "table": "cc_config",
+        "row_number": 71,
+        "key": "local.e92ff352620d44ceaecef0a12057ec94"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.e92ff352620d44ceaecef0a12057ec94",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.e92ff352620d44ceaecef0a12057ec94\", \"parent_trace\": \"6652cc17535d4842814c0079cad399e4\", \"root_trace\": \"6652cc17535d4842814c0079cad399e4\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644409, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"e92ff352620d44ceaecef0a12057ec94\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.7fe2798efa4e43c29bca00327a1fad61",
+      "source": {
+        "table": "cc_config",
+        "row_number": 72,
+        "key": "local.7fe2798efa4e43c29bca00327a1fad61"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.7fe2798efa4e43c29bca00327a1fad61",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.7fe2798efa4e43c29bca00327a1fad61\", \"parent_trace\": \"4734b41fb15d446bb22f2de763c5beb3\", \"root_trace\": \"4734b41fb15d446bb22f2de763c5beb3\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644425, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"7fe2798efa4e43c29bca00327a1fad61\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.a23fe5f595214e2680c5bbc544c7cf03",
+      "source": {
+        "table": "cc_config",
+        "row_number": 73,
+        "key": "local.a23fe5f595214e2680c5bbc544c7cf03"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.a23fe5f595214e2680c5bbc544c7cf03",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.a23fe5f595214e2680c5bbc544c7cf03\", \"parent_trace\": \"c77db9dd7f7c44ee8b3c075289f126e5\", \"root_trace\": \"c77db9dd7f7c44ee8b3c075289f126e5\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644426, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"a23fe5f595214e2680c5bbc544c7cf03\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.ed964ec9936a411998879abdf5880cf2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 74,
+        "key": "local.ed964ec9936a411998879abdf5880cf2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.ed964ec9936a411998879abdf5880cf2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.ed964ec9936a411998879abdf5880cf2\", \"parent_trace\": \"f6e1f9726d634f22a76001bbefcfaa69\", \"root_trace\": \"f6e1f9726d634f22a76001bbefcfaa69\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644441, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"ed964ec9936a411998879abdf5880cf2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.aaa5e2404f464580993d6fe04732194d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 75,
+        "key": "local.aaa5e2404f464580993d6fe04732194d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.aaa5e2404f464580993d6fe04732194d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 4, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 4, \"operation_id\": \"local.aaa5e2404f464580993d6fe04732194d\", \"parent_trace\": \"c272467d69974066a8224db765e84e90\", \"root_trace\": \"c272467d69974066a8224db765e84e90\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644442, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"aaa5e2404f464580993d6fe04732194d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.641f9c71debb4cb39bf8ea39ddd7c59d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 76,
+        "key": "local.641f9c71debb4cb39bf8ea39ddd7c59d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.641f9c71debb4cb39bf8ea39ddd7c59d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.641f9c71debb4cb39bf8ea39ddd7c59d\", \"parent_trace\": \"f64fd209bce44a0d89bf765e4c8ae57a\", \"root_trace\": \"f64fd209bce44a0d89bf765e4c8ae57a\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798644738, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"641f9c71debb4cb39bf8ea39ddd7c59d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.8ec9a7b732024c1ea45d1ab72550b4d9",
+      "source": {
+        "table": "cc_config",
+        "row_number": 77,
+        "key": "local.8ec9a7b732024c1ea45d1ab72550b4d9"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.8ec9a7b732024c1ea45d1ab72550b4d9",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.8ec9a7b732024c1ea45d1ab72550b4d9\", \"parent_trace\": \"1d53e0b4467a4ec0b19f68dfcf2057bb\", \"root_trace\": \"1d53e0b4467a4ec0b19f68dfcf2057bb\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798683300, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"8ec9a7b732024c1ea45d1ab72550b4d9\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.50a6228016d2448581b529babd8d854a",
+      "source": {
+        "table": "cc_config",
+        "row_number": 78,
+        "key": "local.50a6228016d2448581b529babd8d854a"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.50a6228016d2448581b529babd8d854a",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.50a6228016d2448581b529babd8d854a\", \"parent_trace\": \"3cad7bd52fa24011ba90051d5e4d27aa\", \"root_trace\": \"3cad7bd52fa24011ba90051d5e4d27aa\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798683738, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"50a6228016d2448581b529babd8d854a\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.ae175cb2cf7a4e389a3e0cc18a86a1f0",
+      "source": {
+        "table": "cc_config",
+        "row_number": 79,
+        "key": "local.ae175cb2cf7a4e389a3e0cc18a86a1f0"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.ae175cb2cf7a4e389a3e0cc18a86a1f0",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.ae175cb2cf7a4e389a3e0cc18a86a1f0\", \"parent_trace\": \"95f9b9421f9a4c0b98545bb8f6521b5c\", \"root_trace\": \"95f9b9421f9a4c0b98545bb8f6521b5c\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798683748, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"ae175cb2cf7a4e389a3e0cc18a86a1f0\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.1ef45e63bc8747a08a7d1972c40c9ca2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 80,
+        "key": "local.1ef45e63bc8747a08a7d1972c40c9ca2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.1ef45e63bc8747a08a7d1972c40c9ca2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.1ef45e63bc8747a08a7d1972c40c9ca2\", \"parent_trace\": \"e811307dea9842468e01dbb46f6f4301\", \"root_trace\": \"e811307dea9842468e01dbb46f6f4301\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798685916, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"1ef45e63bc8747a08a7d1972c40c9ca2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.9480a3a882a1429e8f560ff592a35239",
+      "source": {
+        "table": "cc_config",
+        "row_number": 81,
+        "key": "local.9480a3a882a1429e8f560ff592a35239"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.9480a3a882a1429e8f560ff592a35239",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.9480a3a882a1429e8f560ff592a35239\", \"parent_trace\": \"3145c77ae9914fecb30d3f9ad61116fe\", \"root_trace\": \"3145c77ae9914fecb30d3f9ad61116fe\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798686200, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"9480a3a882a1429e8f560ff592a35239\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.5e24c59d425d45c8991f31e10b41fa69",
+      "source": {
+        "table": "cc_config",
+        "row_number": 82,
+        "key": "local.5e24c59d425d45c8991f31e10b41fa69"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.5e24c59d425d45c8991f31e10b41fa69",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.5e24c59d425d45c8991f31e10b41fa69\", \"parent_trace\": \"40212f2a8404452a85522c8a9cf11be4\", \"root_trace\": \"40212f2a8404452a85522c8a9cf11be4\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798713703, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"5e24c59d425d45c8991f31e10b41fa69\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.ad2648aaefc049fba29d6c550d76bb08",
+      "source": {
+        "table": "cc_config",
+        "row_number": 83,
+        "key": "local.ad2648aaefc049fba29d6c550d76bb08"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.ad2648aaefc049fba29d6c550d76bb08",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.ad2648aaefc049fba29d6c550d76bb08\", \"parent_trace\": \"962cd33cb0274ab6a5ca4d0200b96d3c\", \"root_trace\": \"962cd33cb0274ab6a5ca4d0200b96d3c\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/capabilities\", \"stamp\": 1798713703, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"ad2648aaefc049fba29d6c550d76bb08\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.468c7b65f6f444e78935762e840741b4",
+      "source": {
+        "table": "cc_config",
+        "row_number": 84,
+        "key": "local.468c7b65f6f444e78935762e840741b4"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.468c7b65f6f444e78935762e840741b4",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 2, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 2, \"operation_id\": \"local.468c7b65f6f444e78935762e840741b4\", \"parent_trace\": \"11aa6d1afc3e475c92350883f1fa9598\", \"root_trace\": \"11aa6d1afc3e475c92350883f1fa9598\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/strategy\", \"stamp\": 1798713703, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"468c7b65f6f444e78935762e840741b4\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.1a5b6478d9584ce6ad70aefe1141983d",
+      "source": {
+        "table": "cc_config",
+        "row_number": 85,
+        "key": "local.1a5b6478d9584ce6ad70aefe1141983d"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.1a5b6478d9584ce6ad70aefe1141983d",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.1a5b6478d9584ce6ad70aefe1141983d\", \"parent_trace\": \"6fbaadd8e8e04f57874a61d022184acd\", \"root_trace\": \"6fbaadd8e8e04f57874a61d022184acd\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798713711, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"1a5b6478d9584ce6ad70aefe1141983d\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.10e95ada88c2475c9fb38d043a4cfe79",
+      "source": {
+        "table": "cc_config",
+        "row_number": 86,
+        "key": "local.10e95ada88c2475c9fb38d043a4cfe79"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.10e95ada88c2475c9fb38d043a4cfe79",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.10e95ada88c2475c9fb38d043a4cfe79\", \"parent_trace\": \"1df4c6c8123f4c98a278654c075249cf\", \"root_trace\": \"1df4c6c8123f4c98a278654c075249cf\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/brain\", \"stamp\": 1798713731, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"10e95ada88c2475c9fb38d043a4cfe79\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.d58c47b51b914b2ab429546a32d95484",
+      "source": {
+        "table": "cc_config",
+        "row_number": 87,
+        "key": "local.d58c47b51b914b2ab429546a32d95484"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.d58c47b51b914b2ab429546a32d95484",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 1, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 1, \"operation_id\": \"local.d58c47b51b914b2ab429546a32d95484\", \"parent_trace\": \"8ecac892c0ce4da4a3685117c027f4ab\", \"root_trace\": \"8ecac892c0ce4da4a3685117c027f4ab\", \"session\": \"7a5afc0b5ac74eb98756ef11ecc2a4fc\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/capabilities\", \"stamp\": 1798713738, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"d58c47b51b914b2ab429546a32d95484\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "local.413d2d3d50d6427ba4871c0fa66be9e2",
+      "source": {
+        "table": "cc_config",
+        "row_number": 88,
+        "key": "local.413d2d3d50d6427ba4871c0fa66be9e2"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "call",
+        "id": "local.413d2d3d50d6427ba4871c0fa66be9e2",
+        "payload": "{\"attempts\": [{\"capability_id\": \"QUERY.PLAN\", \"capability_version\": 1, \"instance_id\": \"platform\", \"ms\": 3, \"reason\": \"OK\", \"status\": \"completed\"}], \"elapsed_ms\": 3, \"operation_id\": \"local.413d2d3d50d6427ba4871c0fa66be9e2\", \"parent_trace\": \"19e2760336fa424b94ba8c44e3aa5cd5\", \"root_trace\": \"19e2760336fa424b94ba8c44e3aa5cd5\", \"session\": \"e3ff1c0ebcdf4894bc33d9e3486b779d\", \"snapshot\": {\"capability_id\": \"QUERY.PLAN\", \"entry\": \"query_planner.compile_plan\", \"version\": 1}, \"source\": \"GET /api/coordination\", \"stamp\": 1798864847, \"standard_id\": \"QUERY.PLAN\", \"standard_version\": 1, \"status\": \"completed\", \"trace_id\": \"413d2d3d50d6427ba4871c0fa66be9e2\"}"
+      }
+    },
+    {
+      "config_id": "cc_config",
+      "config_name": "cc_config",
+      "category": "runtime_record",
+      "business_module": "未归类",
+      "reference_type": "unclassified",
+      "business_reference": "health",
+      "source": {
+        "table": "cc_config",
+        "row_number": 89,
+        "key": "health"
+      },
+      "status": "observed",
+      "record": {
+        "kind": "scheduler",
+        "id": "health",
+        "payload": "{\"session\": \"b585dbf44b1d4f3d94169d2c4d5a1446\", \"stamp\": 1798878506}"
+      }
+    }
+  ],
+  "limitations": [
+    "SQLite记录可证明已存在记录，不能单独证明当前业务仍在使用",
+    "未从数据库推断未记录的引用关系"
+  ]
+}
